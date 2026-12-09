@@ -9,6 +9,29 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "api-rest-vs-graphql": () => import("./net/RestVsGraphql.svelte"),
   "api-grpc-call-types": () => import("./net/GrpcCallTypes.svelte"),
   "api-polling-vs-webhook": () => import("./net/PollingVsWebhook.svelte"),
+  "auth-session-vs-jwt": () => import("./net/AuthSessionVsJwt.svelte"),
+  "auth-refresh-rotation": () => import("./net/AuthRefreshRotation.svelte"),
+  "auth-authenticator-retry": () => import("./net/AuthAuthenticator.svelte"),
+  "effective-kotlin-1-mutability-grid": () =>
+    import("./net/Ek1Mutability.svelte"),
+  "effective-kotlin-1-failure-choice": () =>
+    import("./net/Ek1FailureChoice.svelte"),
+  "effective-kotlin-1-sequence-capture": () =>
+    import("./net/Ek1SequenceCapture.svelte"),
+  "rdbms-vs-nosql-order-model": () => import("./net/DbOrderModel.svelte"),
+  "rdbms-vs-nosql-quorum": () => import("./net/DbQuorum.svelte"),
+  "rdbms-vs-nosql-denormalize": () => import("./net/DbDenorm.svelte"),
+  "auth-jwt-anatomy": () => import("./net/AuthJwtAnatomy.svelte"),
+  "auth-alg-confusion": () => import("./net/AuthAlgConfusion.svelte"),
+  "auth-keystore": () => import("./net/AuthKeystore.svelte"),
+  "effective-kotlin-1-platform-type": () =>
+    import("./net/Ek1PlatformType.svelte"),
+  "effective-kotlin-1-require-check": () =>
+    import("./net/Ek1RequireCheck.svelte"),
+  "effective-kotlin-1-use-close": () => import("./net/Ek1UseClose.svelte"),
+  "rdbms-vs-nosql-scale": () => import("./net/DbScale.svelte"),
+  "rdbms-vs-nosql-cap": () => import("./net/DbCap.svelte"),
+  "rdbms-vs-nosql-schema": () => import("./net/DbSchema.svelte"),
   "sort-bubble": () => import("./sort/Bubble.svelte"),
   "sort-selection": () => import("./sort/Selection.svelte"),
   "sort-insertion": () => import("./sort/Insertion.svelte"),
