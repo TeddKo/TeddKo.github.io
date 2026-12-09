@@ -103,4 +103,44 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "aws-azure-gcp-free-tier": () => import("./net/CloudFreeTier.svelte"),
   "aws-azure-gcp-firebase": () => import("./net/CloudFirebase.svelte"),
   "aws-azure-gcp-containers": () => import("./net/CloudContainers.svelte"),
+  "client-server-protocols-stack": () => import("./net/CspStack.svelte"),
+  "client-server-protocols-http-hol": () => import("./net/CspHttpHol.svelte"),
+  "client-server-protocols-quic-migration": () =>
+    import("./net/CspQuic.svelte"),
+  "client-server-protocols-websocket": () => import("./net/CspWs.svelte"),
+  "client-server-protocols-sse": () => import("./net/CspSse.svelte"),
+  "client-server-protocols-push": () => import("./net/CspPush.svelte"),
+  "ws-was-api-server-roles": () => import("./net/WswasRoles.svelte"),
+  "ws-was-api-server-edge-roles": () => import("./net/WswasEdge.svelte"),
+  "ws-was-api-server-layout": () => import("./net/WswasLayout.svelte"),
+  "ws-was-api-server-ajp-ghostcat": () => import("./net/WswasAjp.svelte"),
+  "ws-was-api-server-nginx-proxy": () => import("./net/WswasNginx.svelte"),
+  "ws-was-api-server-embedded-server": () =>
+    import("./net/WswasEmbedded.svelte"),
+  "xml-to-json-timeline": () => import("./net/XjTimeline.svelte"),
+  "xml-to-json-structure": () => import("./net/XjStructure.svelte"),
+  "xml-to-json-model": () => import("./net/XjModel.svelte"),
+  "xml-to-json-xxe": () => import("./net/XjXxe.svelte"),
+  "xml-to-json-gaps": () => import("./net/XjGaps.svelte"),
+  "api-styles-and-load-balancing-soap-rest-rpc-flow": () =>
+    import("./net/ApisStyleCalls.svelte"),
+  "api-styles-and-load-balancing-webhook-verify": () =>
+    import("./net/ApisWebhookVerify.svelte"),
+  "api-styles-and-load-balancing-sticky-session": () =>
+    import("./net/ApisStickySession.svelte"),
+  "api-styles-and-load-balancing-tls-lb-failover": () =>
+    import("./net/ApisTlsHa.svelte"),
+  "api-styles-and-load-balancing-graphql-ops": () =>
+    import("./net/ApisGraphqlOps.svelte"),
+  "hono-express-fastify-elysia-nestjs-runtime-layers": () =>
+    import("./net/HonoRuntimeLayers.svelte"),
+  "hono-express-fastify-elysia-nestjs-middleware": () =>
+    import("./net/HonoMiddleware.svelte"),
+  "hono-express-fastify-elysia-nestjs-validation": () =>
+    import("./net/HonoValidation.svelte"),
+  "hono-express-fastify-elysia-nestjs-di": () => import("./net/HonoDi.svelte"),
+  "hono-express-fastify-elysia-nestjs-benchmark": () =>
+    import("./net/HonoBenchmark.svelte"),
+  "hono-express-fastify-elysia-nestjs-versions": () =>
+    import("./net/HonoVersions.svelte"),
 };
