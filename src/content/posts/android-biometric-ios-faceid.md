@@ -1,7 +1,7 @@
 ---
 title: "지문 인증 성공 콜백만 믿으면 안 됩니다, Android BiometricPrompt 과 iOS Face ID 를 나란히 놓고 보기"
 description: "Android BiometricPrompt 의 인증 강도 등급과 CryptoObject, iOS LocalAuthentication 의 LAContext 와 Keychain 접근 제어를 비교하고, 생체 인증 결과를 boolean 이 아니라 Keystore 와 Secure Enclave 의 키에 묶어 서버가 서명으로 검증하는 방법을 적었습니다."
-pubDatetime: 2026-11-09T10:18:00+09:00
+pubDatetime: 2026-11-24T21:30:00+09:00
 category: mobile
 tags:
   - Android

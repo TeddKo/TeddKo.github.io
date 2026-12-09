@@ -1,7 +1,7 @@
 ---
 title: "Kafka 는 메시지 큐가 아니라 로그입니다: 파티션, 컨슈머 그룹, 복제까지 Kotlin 으로 따라가기"
 description: "Apache Kafka 를 커밋 로그 모델로 풀어서, 토픽과 파티션과 offset, 프로듀서의 acks 와 멱등성, 컨슈머 그룹과 리밸런싱, ISR 복제, 전달 보장과 트랜잭션, KRaft 전환, share group 까지 Kotlin 코드와 CLI 로 정리하고 RabbitMQ, SQS 와 언제 무엇을 고를지 적었습니다."
-pubDatetime: 2026-11-09T10:59:00+09:00
+pubDatetime: 2026-11-30T21:40:00+09:00
 category: server
 tags:
   - Kafka

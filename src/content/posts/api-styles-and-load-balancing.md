@@ -1,7 +1,7 @@
 ---
 title: "API 스타일은 무엇을 고르고, 로드 밸런서는 요청을 어떻게 나눌까"
 description: "SOAP, REST, GraphQL, JSON-RPC, gRPC, tRPC, 웹훅, SSE, WebSocket, 메시지 브로커를 계약, 전송, 페이로드, 강점과 약점으로 비교하고 상황별 선택 기준을 정리합니다. 이어서 로드 밸런서가 L4 와 L7 에서 어떻게 요청을 나누는지, 라운드 로빈부터 일관된 해싱까지 분배 알고리즘이 어떤 한계를 하나씩 풀어 가는지, 헬스 체크와 장애 조치까지 애니메이션으로 따라갑니다."
-pubDatetime: 2026-12-09T10:05:00+09:00
+pubDatetime: 2026-12-08T21:30:00+09:00
 category: server
 tags:
   - API

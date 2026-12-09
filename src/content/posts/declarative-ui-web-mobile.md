@@ -1,7 +1,7 @@
 ---
 title: "선언형 UI 는 무엇이고, 웹과 모바일은 각자 어떻게 구현했나"
 description: "명령형 UI 와 선언형 UI 의 차이에서 시작해 React, Vue, Svelte, SolidJS 같은 웹 프레임워크와 Jetpack Compose, SwiftUI, Flutter, React Native, Compose Multiplatform 이 상태 변화를 화면에 반영하는 방식을 나란히 비교했습니다."
-pubDatetime: 2026-11-09T16:48:00+09:00
+pubDatetime: 2026-12-06T21:30:00+09:00
 category: mobile
 tags:
   - 선언형 UI

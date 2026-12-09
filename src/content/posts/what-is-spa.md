@@ -1,7 +1,7 @@
 ---
 title: "SPA 는 왜 생겼고, 왜 다시 서버로 돌아가는 걸까"
 description: "SPA 와 전통적인 MPA 의 동작 방식 차이, History API 로 만드는 클라이언트 라우팅, SPA 가 치르는 비용과 그에 대한 업계의 대응(SSR, SSG, 아일랜드, RSC, View Transitions), 그래도 SPA 가 맞는 경우를 정리했습니다."
-pubDatetime: 2026-11-09T07:12:00+09:00
+pubDatetime: 2026-11-13T21:40:00+09:00
 category: frontend
 tags:
   - SPA

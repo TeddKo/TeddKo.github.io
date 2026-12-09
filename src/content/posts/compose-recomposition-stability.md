@@ -1,7 +1,7 @@
 ---
 title: "Compose 재구성과 stability: donut-hole skipping 부터 strong skipping 까지"
 description: "Compose 가 재구성 범위를 정하는 방식과 donut-hole skipping, 컴파일러가 파라미터 stability 를 추론하는 규칙, @Stable 과 @Immutable 의 계약, strong skipping 이 기본이 된 뒤 달라진 최적화 기준을 정리했습니다."
-pubDatetime: 2026-11-09T16:21:00+09:00
+pubDatetime: 2025-11-18T21:30:00+09:00
 category: android
 tags:
   - Jetpack Compose

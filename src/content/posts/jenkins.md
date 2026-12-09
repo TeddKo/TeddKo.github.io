@@ -1,7 +1,7 @@
 ---
 title: "Jenkins 는 아직 쓸 만한가, GitHub Actions 와 나란히 놓고 봤습니다"
 description: "CI/CD 가 무엇인지부터 Jenkins 의 controller 와 agent 구조, Jenkinsfile 과 shared library, LTS 와 Java 요구 사항, 플러그인 관리 부담, JCasC 와 Kubernetes agent 를 정리하고, GitHub Actions, GitLab CI, Bitbucket Pipelines 와 비교해 어디서 Jenkins 가 여전히 맞는지 안드로이드 빌드 예제와 함께 적었습니다."
-pubDatetime: 2026-11-09T11:13:00+09:00
+pubDatetime: 2026-12-01T21:30:00+09:00
 category: server
 tags:
   - Jenkins

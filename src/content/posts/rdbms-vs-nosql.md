@@ -1,8 +1,7 @@
 ---
 title: "RDBMS 와 NoSQL, 데이터 모양보다 접근 패턴이 먼저입니다"
 description: "관계형 데이터베이스와 NoSQL 의 차이를 데이터 모델, 일관성, 확장 방식, 모델링 방식으로 나눠 보고, 요즘 두 계열이 서로 닮아 가는 흐름과 워크로드별로 무엇을 먼저 고려할지 적었습니다."
-pubDatetime: 2026-11-08T22:31:00+09:00
-modDatetime: 2026-12-09T11:01:00+09:00
+pubDatetime: 2026-11-09T21:50:00+09:00
 category: server
 tags:
   - RDBMS
