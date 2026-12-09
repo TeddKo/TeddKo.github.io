@@ -135,3 +135,77 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.equal(validate(TYPO, "warn"), "warn");
   assert.equal(validate(V2, "error"), "ok");
 }
+
+{
+  const log = await import("../src/viz/net/kafkaLog.ts");
+  const grp = await import("../src/viz/net/kafkaGroup.ts");
+  const isr = await import("../src/viz/net/kafkaIsr.ts");
+  assert.equal(log.base.length, 3);
+  assert.equal(grp.idleConsumers(5, grp.PARTITIONS), 2);
+  assert.equal(grp.idleConsumers(2, grp.PARTITIONS), 0);
+  assert.equal(isr.RF, 3);
+  assert.ok(isr.writable(2));
+  assert.ok(!isr.writable(1));
+}
+
+{
+  const { GOOD, BAD, rebuilt } = await import("../src/viz/net/dockerBuild.ts");
+  assert.deepEqual(rebuilt(BAD, 1), [false, true, true, true]);
+  assert.deepEqual(rebuilt(GOOD, 3), [false, false, false, true, true]);
+  assert.deepEqual(rebuilt(GOOD, 1), [false, true, true, true, true]);
+}
+
+{
+  const { DESIRED, diff } = await import("../src/viz/net/k8sReconcile.ts");
+  const { STEPS, withinLimits, REPLICAS } = await import("../src/viz/net/k8sRollout.ts");
+  const { startupBudget } = await import("../src/viz/net/k8sProbes.ts");
+  const { desired, TARGET } = await import("../src/viz/net/k8sHpa.ts");
+  assert.equal(diff(DESIRED, 2), 1);
+  assert.equal(diff(DESIRED, 4), -1);
+  assert.ok(STEPS.every(withinLimits));
+  assert.deepEqual([STEPS[0].v1, STEPS.at(-1)!.v2], [REPLICAS, REPLICAS]);
+  assert.equal(startupBudget(), 150);
+  assert.equal(TARGET, 70);
+  assert.equal(desired(2, 105), 3);
+  assert.equal(desired(3, 70), 3);
+  assert.equal(desired(3, 35), 2);
+  assert.equal(desired(2, 10), 2);
+}
+
+{
+  const a = await import("../src/viz/net/jenkinsArchitecture.ts");
+  const p = await import("../src/viz/net/jenkinsPipeline.ts");
+  const r = await import("../src/viz/net/jenkinsRelease.ts");
+  const pl = await import("../src/viz/net/jenkinsPlugins.ts");
+  const k = await import("../src/viz/net/jenkinsK8sAgent.ts");
+  const l = await import("../src/viz/net/jenkinsLibrary.ts");
+  assert.equal(a.BUILT_IN_EXECUTORS, 0);
+  assert.deepEqual(a.AGENTS.map((x) => x.executors), [2, 1, 1]);
+  assert.equal(p.POST.length, 6);
+  assert.equal(p.POST[p.POST.length - 1], "cleanup");
+  assert.equal(r.LTS_WEEKS, 12);
+  assert.deepEqual(r.PATCHES.map((x) => x.v), ["2.580.1", "2.580.2"]);
+  const end = r.JAVA.map((j) => r.X(j.end[0], j.end[1]));
+  assert.ok(end[0] < end[1] && end[1] < end[2]);
+  assert.deepEqual(r.JAVA.map((j) => j.end.join("-")), ["2026-3", "2027-9", "2029-9"]);
+  assert.equal(pl.CHAIN.length, 5);
+  assert.deepEqual([...k.POD], ["jnlp", "builder"]);
+  assert.equal(k.FIXED_AGENTS, 3);
+  assert.deepEqual(l.LIB_DIRS.map((d) => d.dir), ["vars/", "src/", "resources/"]);
+  assert.deepEqual(l.BRANCHES.filter((b) => b.jenkinsfile).length, 2);
+}
+
+{
+  const { LEVELS, MG_DEPTH } = await import("../src/viz/net/cloudHierarchy.ts");
+  const { SUD_SERIES, sudApplies } = await import("../src/viz/net/cloudPricing.ts");
+  const { CREDITS, FREE_E2_REGIONS, e2Free } = await import("../src/viz/net/cloudFreeTier.ts");
+  assert.deepEqual([LEVELS.aws.length, LEVELS.azure.length, LEVELS.gcp.length], [3, 5, 3]);
+  assert.equal(MG_DEPTH, 6);
+  assert.deepEqual(SUD_SERIES, ["N1", "N2", "N2D", "C2", "M1", "M2"]);
+  assert.ok(sudApplies("N2"));
+  assert.ok(!sudApplies("E2"));
+  assert.deepEqual({ ...CREDITS }, { aws: 200, azure: 200, gcp: 300 });
+  assert.equal(FREE_E2_REGIONS.length, 3);
+  assert.ok(e2Free("us-central1"));
+  assert.ok(!e2Free("asia-northeast3"));
+}
