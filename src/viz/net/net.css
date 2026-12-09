@@ -1,0 +1,104 @@
+.net-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  overflow: visible;
+}
+.net-svg text {
+  fill: var(--viz-ink);
+  font-family: var(--font-app);
+  font-size: 12px;
+}
+.net-svg text.b {
+  font-weight: 700;
+}
+.net-svg text.h {
+  font-size: 13px;
+  font-weight: 700;
+}
+.net-svg text.mono {
+  font-family: var(--font-mono);
+}
+.net-svg text.sm {
+  font-size: 11px;
+}
+.net-svg text.mut {
+  fill: var(--viz-muted);
+}
+.net-svg text.hot {
+  fill: var(--viz-accent);
+}
+.net-svg text.blue {
+  fill: var(--viz-blue);
+}
+.net-svg text.inv {
+  fill: var(--background);
+}
+.net-svg .box {
+  fill: var(--background);
+  stroke: var(--viz-ink);
+  stroke-width: 1.2;
+}
+.net-svg .soft {
+  fill: none;
+  stroke: var(--viz-rule);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 3;
+}
+.net-svg .panel {
+  fill: none;
+  stroke: var(--viz-rule);
+  stroke-width: 1.2;
+}
+.net-svg .cmp {
+  fill: var(--viz-tint);
+  stroke: var(--viz-accent);
+  stroke-width: 1.6;
+}
+.net-svg .act {
+  fill: var(--viz-accent);
+  stroke: var(--viz-accent);
+}
+.net-svg .bluebox {
+  fill: var(--viz-blue);
+  stroke: var(--viz-blue);
+}
+.net-svg .off {
+  fill: var(--viz-rule);
+  stroke: var(--viz-muted);
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+.net-svg .wire {
+  fill: none;
+  stroke: var(--viz-muted);
+  stroke-width: 1.4;
+}
+.net-svg .wire.hot {
+  stroke: var(--viz-accent);
+  stroke-width: 2;
+}
+.net-svg .wire.blue {
+  stroke: var(--viz-blue);
+  stroke-width: 2;
+}
+.net-svg .wire.dash {
+  stroke-dasharray: 4 3;
+}
+.net-svg .wire.faint {
+  stroke: var(--viz-rule);
+}
+.net-svg .ah {
+  fill: var(--viz-muted);
+}
+.net-svg .ah.hot {
+  fill: var(--viz-accent);
+}
+.net-svg .ah.blue {
+  fill: var(--viz-blue);
+}
+.net-svg .wire.ink {
+  stroke: var(--viz-ink);
+  stroke-width: 2;
+}

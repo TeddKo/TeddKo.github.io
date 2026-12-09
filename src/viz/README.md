@@ -24,3 +24,10 @@ That is all. `src/scripts/viz.ts` (loaded by `PostLayout.astro`) finds
 `#article img` whose src starts with `/<basename>.`, lazy-loads the component
 near the viewport, mounts it before the img and hides the img. It unmounts on
 `astro:before-swap` and re-inits on `astro:page-load`.
+
+## net group
+
+Instead of a Frames file, each module in `src/viz/net/` exports one `viz`
+(`NetViz`: `title`, `label`, `W`, `H`, `scenes()`), and `NetPlayer.svelte` draws
+its `scenes()`. The GIF is rendered from the same `scenes()` (the renderer lives
+outside the repo). Numeric asserts go in `scripts/check-net.ts`.
