@@ -9,6 +9,18 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "api-rest-vs-graphql": () => import("./net/RestVsGraphql.svelte"),
   "api-grpc-call-types": () => import("./net/GrpcCallTypes.svelte"),
   "api-polling-vs-webhook": () => import("./net/PollingVsWebhook.svelte"),
+  "auth-session-vs-jwt": () => import("./net/AuthSessionVsJwt.svelte"),
+  "auth-refresh-rotation": () => import("./net/AuthRefreshRotation.svelte"),
+  "auth-authenticator-retry": () => import("./net/AuthAuthenticator.svelte"),
+  "effective-kotlin-1-mutability-grid": () =>
+    import("./net/Ek1Mutability.svelte"),
+  "effective-kotlin-1-failure-choice": () =>
+    import("./net/Ek1FailureChoice.svelte"),
+  "effective-kotlin-1-sequence-capture": () =>
+    import("./net/Ek1SequenceCapture.svelte"),
+  "rdbms-vs-nosql-order-model": () => import("./net/DbOrderModel.svelte"),
+  "rdbms-vs-nosql-quorum": () => import("./net/DbQuorum.svelte"),
+  "rdbms-vs-nosql-denormalize": () => import("./net/DbDenorm.svelte"),
   "sort-bubble": () => import("./sort/Bubble.svelte"),
   "sort-selection": () => import("./sort/Selection.svelte"),
   "sort-insertion": () => import("./sort/Insertion.svelte"),

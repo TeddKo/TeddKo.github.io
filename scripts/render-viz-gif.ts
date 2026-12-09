@@ -60,7 +60,7 @@ ${font("gsc-700.woff2", "Google Sans Code", "700")}
 :root{--viz-ink:#1d1d1f;--viz-muted:#6e6e73;--viz-rule:#d2d2d7;--viz-accent:#7c3aed;--viz-blue:#0066cc;--viz-tint:rgba(124,58,237,.08);--background:#ffffff;
 --font-app:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo",sans-serif;--font-mono:"Google Sans Code",ui-monospace,Menlo,monospace;}
 *{box-sizing:border-box}
-html,body{margin:0;background:#fff;width:${PAGE_W}px;font-family:var(--font-app);color:#1d1d1f}
+html,body{margin:0;display:flow-root;background:#fff;width:${PAGE_W}px;font-family:var(--font-app);color:#1d1d1f}
 h1{margin:18px 0 0;text-align:center;font-size:18px;font-weight:700;line-height:1.4}
 .panel{margin:14px 10px 0;border:1px solid #d2d2d7;border-radius:8px;padding:10px}
 .cap{margin:14px 20px;text-align:center;font-size:14px;font-weight:600;line-height:1.45;min-height:calc(2 * 1.45em)}

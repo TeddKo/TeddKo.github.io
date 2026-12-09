@@ -56,3 +56,35 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.deepEqual(c.map((x) => x.failed), [0, 2, 2, 0, 0, 0]);
   assert.deepEqual(c.map((x) => x.reqs), [[2, 2, 2], [2, 2, 2], [2, 2, 2], [3, 0, 3], [3, 0, 3], [2, 2, 2]]);
 }
+
+{
+  const { authenticatorSim } = await import("../src/viz/net/authAuthenticator.ts");
+  const { rotationSim } = await import("../src/viz/net/authRefreshRotation.ts");
+  const a = authenticatorSim(3);
+  assert.equal(a.refreshCalls, 1);
+  assert.deepEqual(a.retried, ["T2", "T2", "T2"]);
+  const r = rotationSim();
+  assert.deepEqual([r[1].r1, r[1].r2], ["used", "valid"]);
+  assert.deepEqual([r[2].r1, r[2].r2], ["revoked", "revoked"]);
+}
+
+{
+  const { CELLS, changePaths } = await import("../src/viz/net/ek1Mutability.ts");
+  const { AFTER_FIRST, AFTER_SECOND, consume } = await import("../src/viz/net/ek1SequenceCapture.ts");
+  assert.deepEqual(CELLS.map(changePaths), [0, 1, 1, 2]);
+  assert.equal(AFTER_FIRST, 4);
+  assert.equal(AFTER_SECOND, 8);
+  assert.deepEqual(consume(0).result, [2, 4]);
+}
+
+{
+  const { READ_UNITS } = await import("../src/viz/net/dbOrderModel.ts");
+  const { RF, quorum, overlaps } = await import("../src/viz/net/dbQuorum.ts");
+  const { ORDERS, updates } = await import("../src/viz/net/dbDenorm.ts");
+  assert.deepEqual({ ...READ_UNITS }, { relational: 3, mongo: 1, dynamo: 1 });
+  assert.equal(quorum(RF), 2);
+  assert.ok(overlaps(2, 2, RF));
+  assert.ok(!overlaps(1, 1, RF));
+  assert.deepEqual({ ...updates }, { normalized: 1, embedded: ORDERS });
+  assert.equal(ORDERS, 3);
+}
