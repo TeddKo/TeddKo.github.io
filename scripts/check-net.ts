@@ -209,3 +209,30 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.ok(e2Free("us-central1"));
   assert.ok(!e2Free("asia-northeast3"));
 }
+// 수치·상태를 주장하는 viz 없음: assert 추가 불필요
+// 수치 주장 viz 없음: assert 블록 불필요
+{
+  const { BYTES, ratio } = await import("../src/viz/net/xjStructure.ts");
+  assert.equal(ratio(BYTES.minified.xmlEl, BYTES.minified.json), 1.77);
+  assert.equal(ratio(BYTES.minified.xmlAttr, BYTES.minified.json), 1.23);
+  assert.ok(BYTES.indented.xmlAttr < BYTES.indented.json);
+  assert.ok(BYTES.gzip.json < BYTES.gzip.xmlAttr && BYTES.gzip.xmlAttr < BYTES.gzip.xmlEl);
+}
+{
+  const apis = await Promise.all(
+    ["apisStyleCalls", "apisWebhookVerify", "apisStickySession", "apisTlsHa", "apisGraphqlOps"].map(
+      (n) => import(`../src/viz/net/${n}.ts`)
+    )
+  );
+  assert.deepEqual(apis.map((m) => m.viz.scenes().length), [6, 7, 5, 6, 5]);
+  assert.ok(apis.every((m) => m.viz.scenes().every((s: { caption: string }) => s.caption.length > 0)));
+}
+{
+  const b = await import("../src/viz/net/honoBenchmark.ts");
+  assert.ok(b.FASTIFY.get > b.EXPRESS.get && b.FASTIFY.post > b.EXPRESS.post);
+  assert.ok(b.ELYSIA_BUN > b.HONO_BUN);
+  assert.equal(b.barW(b.FASTIFY.get, b.FASTIFY.get), 360);
+  assert.ok(b.barW(b.EXPRESS.get, b.FASTIFY.get) < 360);
+  const v = await import("../src/viz/net/honoVersions.ts");
+  assert.deepEqual({ ...v.LATEST }, { Hono: "4.13.17", Express: "5.3.0", Fastify: "5.12.8", Elysia: "2.0.0-rc.4", NestJS: "12.4.0" });
+}
