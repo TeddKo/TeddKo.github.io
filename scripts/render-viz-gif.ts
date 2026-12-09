@@ -79,7 +79,7 @@ async function pool<T>(n: number, items: T[], fn: (x: T, i: number) => Promise<v
 }
 
 const pad = (i: number) => String(i).padStart(2, "0");
-const htmls = scenes.map((s: any, i: number) => { const p = join(outDir, pad(i) + ".html"); writeFileSync(p, page(s)); return p; });
+const htmls: string[] = scenes.map((s: any, i: number) => { const p = join(outDir, pad(i) + ".html"); writeFileSync(p, page(s)); return p; });
 
 const heights: number[] = [];
 await pool(6, htmls, async (h, i) => {
@@ -87,7 +87,7 @@ await pool(6, htmls, async (h, i) => {
   heights[i] = Number(/<title>(\d+)<\/title>/.exec(stdout)?.[1]);
 });
 const H = Math.max(...heights);
-await pool(6, htmls, async (h, i) => {
+await pool(6, htmls, async (h) => {
   await chrome(["--window-size=" + PAGE_W + "," + H, "--screenshot=" + h.replace(".html", ".png"), "file://" + h]);
 });
 
