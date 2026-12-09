@@ -1,7 +1,7 @@
 ---
 title: "Kubernetes 는 컨테이너를 돌리는 도구가 아니라 원하는 상태를 맞추는 도구였습니다"
 description: "Kubernetes 가 왜 필요한지, 컨트롤 플레인과 노드의 구조, 선언형 모델과 조정 루프, Deployment 와 Service 같은 핵심 오브젝트, Spring Boot 앱용 매니페스트 예제, 관리형 서비스와 쓰지 않아도 되는 경우까지 안드로이드 개발자의 시점으로 정리했습니다."
-pubDatetime: 2026-11-09T10:47:00+09:00
+pubDatetime: 2026-11-28T21:20:00+09:00
 category: server
 tags:
   - Kubernetes

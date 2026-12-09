@@ -1,8 +1,7 @@
 ---
 title: "JWT 냐 세션이냐, 웹 서비스라면 저는 세션부터 봅니다"
 description: "서버 세션과 JWT 를 상태 저장 위치, 폐기, 확장, 쿠키 속성, XSS 와 CSRF 관점에서 비교하고, 짧은 access token 과 refresh token rotation, 안드로이드에서의 토큰 보관과 OkHttp Authenticator 까지 적었습니다."
-pubDatetime: 2026-11-09T09:02:00+09:00
-modDatetime: 2026-12-09T10:59:00+09:00
+pubDatetime: 2026-11-21T21:10:00+09:00
 category: server
 tags:
   - JWT

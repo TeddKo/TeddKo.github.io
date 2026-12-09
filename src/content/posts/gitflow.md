@@ -1,7 +1,7 @@
 ---
 title: "Git Flow 는 아직 쓸 만합니다, 다만 맞는 제품이 따로 있습니다"
 description: "Vincent Driessen 의 Git Flow 브랜치 모델을 main, develop, feature, release, hotfix 브랜치의 흐름과 명령어로 따라가 보고, GitHub Flow, GitLab Flow, trunk-based development 와 비교해 어떤 팀과 제품에 맞는지 정리했습니다."
-pubDatetime: 2026-11-09T11:44:00+09:00
+pubDatetime: 2026-12-03T21:20:00+09:00
 category: git
 tags:
   - Git

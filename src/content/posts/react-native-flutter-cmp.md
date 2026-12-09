@@ -1,7 +1,7 @@
 ---
 title: "Android 개발자가 다시 보는 React Native, Flutter, Compose Multiplatform"
 description: "React Native, Flutter, Compose Multiplatform 의 렌더링 구조와 코드 공유 방식, 도구, 네이티브 연동을 나란히 놓고 최신 버전과 Android/Kotlin 개발자 관점의 선택 기준을 적었습니다."
-pubDatetime: 2026-11-08T23:27:00+09:00
+pubDatetime: 2026-11-11T21:30:00+09:00
 category: mobile
 tags:
   - React Native

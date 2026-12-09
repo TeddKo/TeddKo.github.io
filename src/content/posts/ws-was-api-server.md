@@ -1,7 +1,7 @@
 ---
 title: "웹 서버, WAS, API 서버는 제품 이름이 아니라 맡은 일입니다"
 description: "웹 서버와 WAS 와 API 서버가 각각 무엇을 하는지, 리버스 프록시와 로드 밸런서와 API 게이트웨이는 어디에 끼는지 정리했습니다. 국내 기업형 WEB-WAS-DB 구성과 AJP 보안 이슈, Spring Boot 내장 서버 이후 경계가 흐려진 현재 구성까지 다룹니다."
-pubDatetime: 2026-11-09T08:33:00+09:00
+pubDatetime: 2026-11-19T22:00:00+09:00
 category: server
 tags:
   - WAS

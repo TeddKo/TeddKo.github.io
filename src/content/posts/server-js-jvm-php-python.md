@@ -1,7 +1,7 @@
 ---
 title: "백엔드 언어를 고를 때 문법보다 먼저 봐야 할 것: JS, JVM, PHP, Python, Ruby, Go, Rust"
 description: "JS, JVM, PHP, Python, Ruby, Go, Rust 서버가 요청을 처리하는 방식의 차이를 같은 엔드포인트 코드로 살펴보고, 버전 현황과 선택 기준을 적었습니다."
-pubDatetime: 2026-11-08T21:38:00+09:00
+pubDatetime: 2026-11-08T22:10:00+09:00
 category: server
 tags:
   - Node.js

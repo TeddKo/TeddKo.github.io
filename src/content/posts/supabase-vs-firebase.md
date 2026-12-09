@@ -1,7 +1,7 @@
 ---
 title: "Supabase 와 Firebase, 모바일 개발자가 백엔드를 고르는 기준"
 description: "Supabase 와 Firebase 를 데이터 모델, 인증, 실시간, 스토리지, 서버리스 함수, 요금, 락인, 모바일 SDK 로 나눠 비교하고, 최근 달라진 점과 선택 기준을 적었습니다."
-pubDatetime: 2026-11-08T23:04:00+09:00
+pubDatetime: 2026-11-09T23:00:00+09:00
 category: server
 tags:
   - Supabase

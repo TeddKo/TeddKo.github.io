@@ -1,7 +1,7 @@
 ---
 title: "merge 냐 rebase 냐, 제 브랜치와 공유 브랜치를 나눠서 생각합니다"
 description: "git merge 와 rebase 가 history 에 남기는 모양, fast-forward 와 squash, rebase -i, --update-refs, force push 안전장치, revert 와 bisect 에 미치는 영향, GitHub 과 GitLab 의 머지 방식까지 한 번에 정리했습니다."
-pubDatetime: 2026-11-09T09:27:00+09:00
+pubDatetime: 2024-04-16T21:40:00+09:00
 category: git
 tags:
   - Git

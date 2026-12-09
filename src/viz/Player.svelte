@@ -19,7 +19,7 @@
   const total = frames.length;
   let i = $state(0);
   let playing = $state(false);
-  let speed = $state(1);
+  let speed = $state(0.5);
   let userPaused = false;
   let visible = false;
   let root: HTMLElement;
@@ -53,8 +53,7 @@
     if (!playing) return;
     const cur = i;
     const t = setTimeout(() => {
-      i = Math.min(cur + 1, total - 1);
-      if (i >= total - 1) playing = false;
+      i = (cur + 1) % total;
     }, 550 / speed);
     return () => clearTimeout(t);
   });
@@ -64,7 +63,7 @@
       ([e]) => {
         visible = e.isIntersecting;
         if (!visible) pause();
-        else if (!reduced && !userPaused && i < total - 1) play();
+        else if (!reduced && !userPaused) play();
       },
       { threshold: 0.4 }
     );

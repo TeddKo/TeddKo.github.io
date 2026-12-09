@@ -1,7 +1,7 @@
 ---
 title: "Docker 는 가벼운 VM 이 아니라 격리된 프로세스입니다"
 description: "컨테이너가 namespace 와 cgroup 위에서 어떻게 동작하는지, 이미지 레이어와 overlayfs, Dockerfile 작성 요령, Docker Engine 에서 containerd 와 runc 로 이어지는 구조, Compose, Docker Desktop 라이선스와 대안, Apple silicon 멀티 아키텍처 빌드, Spring Boot 멀티 스테이지 예제까지 정리했습니다."
-pubDatetime: 2026-11-09T10:34:00+09:00
+pubDatetime: 2026-11-26T21:50:00+09:00
 category: server
 tags:
   - Docker
