@@ -40,9 +40,11 @@ tags:
 
 클라우드 사업자와 연동하는 cloud-controller-manager 도 선택 구성 요소입니다.
 
-![kubectl apply 가 apiserver 와 etcd 에 저장되고 scheduler 가 노드를 배정하면 kubelet 이 CRI 로 컨테이너 런타임에 요청해 Pod 를 띄우며, 컴포넌트들이 모두 apiserver 만 바라보는 과정을 보여 주는 애니메이션](@/assets/images/kubernetes-control-plane-flow.gif)
+눈여겨볼 점은 컴포넌트끼리 직접 대화하지 않는다는 것입니다. 모든 요청은 kube-apiserver 를 거치고 etcd 에는 apiserver 만 접근합니다.
 
-> `kubectl apply` 로 오브젝트가 etcd 에 저장되면 나머지 컴포넌트는 apiserver 를 감시하다가 자기 일을 합니다. 컴포넌트끼리는 직접 대화하지 않고 etcd 에는 apiserver 만 접근합니다.
+![kubectl apply 선언이 apiserver 를 거쳐 etcd 에 저장되고 scheduler 의 노드 배정, kubelet 의 CRI 호출로 Pod 가 뜨며 모든 컴포넌트가 apiserver 만 바라보는 애니메이션](@/assets/images/kubernetes-control-plane-flow.gif)
+
+> 나머지 컴포넌트는 apiserver 를 감시하다가 변화가 생기면 자기 일을 하는 구조라서, `kubectl apply` 는 그 연쇄의 첫 변화일 뿐입니다.
 
 ### 컨테이너 런타임과 dockershim
 
@@ -52,11 +54,11 @@ kubelet 은 컨테이너 런타임과 CRI(Container Runtime Interface)로 통신
 
 ## 선언형 모델과 조정 루프
 
-가장 먼저 바꿔야 하는 생각은 "명령"이 아니라 "상태"를 적는다는 점입니다. "컨테이너를 세 개 띄워라"가 아니라 "이 앱의 복제본은 세 개여야 한다"를 YAML 로 선언합니다. 그러면 컨트롤러가 현재 상태를 관측하고 선언과 다르면 차이를 메우는 동작을 반복합니다. 이것이 조정 루프(reconciliation loop)입니다.
+가장 먼저 바꿔야 하는 생각은 "명령"이 아니라 "상태"를 적는다는 점입니다. "컨테이너를 세 개 띄워라"가 아니라 "이 앱의 복제본은 세 개여야 한다"를 YAML 로 선언합니다. 그러면 컨트롤러가 현재 상태를 관측하고 선언과 다르면 차이를 메우는 동작을 끊임없이 반복합니다. 이것이 조정 루프(reconciliation loop)입니다.
 
-![복제본 3으로 선언한 Deployment 에서 Pod 가 죽으면 컨트롤러가 하나 새로 만들고 수동으로 Pod 를 더 만들면 하나를 지우는 조정 루프를 보여 주는 애니메이션](@/assets/images/kubernetes-reconcile-loop.gif)
+![복제본 3 선언에서 Pod 가 죽으면 컨트롤러가 새로 만들고, 사람이 수동으로 늘린 Pod 는 컨트롤러가 지워 3 으로 맞추는 조정 루프 애니메이션](@/assets/images/kubernetes-reconcile-loop.gif)
 
-> 루프가 차이를 메우므로 **수동으로 만진 것은 결국 원래대로 돌아갑니다**. 관측한 Pod 가 2개면 하나 만들고 4개면 하나 지웁니다.
+> **수동으로 만진 것은 결국 원래대로 돌아갑니다**. 장애를 알아채고 대응하는 쪽도 사람이 아니라 루프입니다.
 
 안드로이드 개발자에게는 Compose 의 상태 기반 UI 와 닮았습니다. UI 를 직접 조작하는 대신 상태를 바꾸면 프레임워크가 화면을 맞추듯, 서버 인프라를 직접 조작하는 대신 선언을 바꾸면 클러스터가 현실을 맞춥니다.
 
@@ -64,21 +66,27 @@ kubelet 은 컨테이너 런타임과 CRI(Container Runtime Interface)로 통신
 
 ### Pod, ReplicaSet, Deployment
 
-Pod 는 배포의 최소 단위로, 컨테이너 하나 이상과 공유 네트워크, 스토리지를 묶은 것입니다. 보통은 컨테이너 하나가 들어갑니다. Pod 는 언제든 교체되는 일회용입니다.
+Pod 는 배포의 최소 단위로, 컨테이너 하나 이상과 공유 네트워크, 스토리지를 묶은 것입니다. 보통은 컨테이너 하나가 들어갑니다. Pod 는 언제든 죽고 교체되는 일회용으로 보는 게 맞습니다. IP 도 바뀝니다.
 
-Pod 는 Deployment 로 만듭니다. 공식 문서 표현으로 Deployment 는 Pod 와 ReplicaSet 에 대한 선언적 업데이트를 제공합니다.
+Pod 를 직접 만들지는 않고 Deployment 로 만듭니다. 공식 문서 표현으로 Deployment 는 Pod 와 ReplicaSet 에 대한 선언적 업데이트를 제공합니다. Deployment 의 Pod 템플릿을 바꾸면 새 ReplicaSet 이 만들어지고, 새것은 점점 늘리고 이전 것은 점점 줄여 가며 교체합니다. 문서는 Deployment 가 소유한 ReplicaSet 을 직접 건드리지 말라고 경고합니다. 롤백은 이전 ReplicaSet 으로 되돌리는 동작이라서 `kubectl rollout undo` 한 줄이면 됩니다.
 
-![Deployment 의 Pod 템플릿을 바꾸면 새 ReplicaSet 이 만들어지고 maxSurge 1, maxUnavailable 0 으로 Pod 가 하나씩 교체되며 rollout undo 로 이전 ReplicaSet 으로 되돌리는 과정을 보여 주는 애니메이션](@/assets/images/kubernetes-rolling-update.gif)
+![Pod 템플릿을 v2 로 바꾸면 새 ReplicaSet 의 Pod 가 ready 가 된 뒤 v1 Pod 가 하나씩 내려가고, rollout undo 로 v1 으로 되돌아가는 애니메이션](@/assets/images/kubernetes-rolling-update.gif)
 
-> 문서는 Deployment 가 소유한 ReplicaSet 을 직접 건드리지 말라고 경고합니다. 롤백은 `kubectl rollout undo` 한 줄입니다.
+> 새 Pod 가 ready 가 된 뒤에야 이전 Pod 를 내립니다. 교체 한도인 maxSurge 와 maxUnavailable 은 rollingUpdate 설정으로 정합니다.
 
 ### Service
 
-Service 가 Pod 앞단의 고정 주소 역할을 합니다. 타입은 ClusterIP(기본값), NodePort, LoadBalancer 를 주로 씁니다.
+Pod 의 IP 는 바뀌므로 앞단에 고정된 주소가 필요합니다. Service 가 라벨 셀렉터로 Pod 들을 묶고 하나의 안정된 이름과 가상 IP 를 줍니다. 타입은 세 가지를 주로 씁니다.
 
-![Service 가 라벨 셀렉터로 Pod 들을 묶어 고정된 이름과 가상 IP 를 주고 ClusterIP, NodePort, LoadBalancer 가 노출 범위가 다른 과정을 보여 주는 애니메이션](@/assets/images/kubernetes-service-types.gif)
+- **ClusterIP**: 기본값이고 서비스끼리의 호출에 씁니다.
+- **NodePort**: 각 노드의 고정 포트로 노출하며 테스트나 외부 LB 를 직접 붙일 때 씁니다.
+- **LoadBalancer**: 클라우드 로드 밸런서를 붙여 외부에 바로 노출합니다.
 
-> Pod IP 가 바뀌어도 호출하는 쪽은 Service 이름만 알면 됩니다. 앱 설정에는 `서비스이름.네임스페이스` DNS 이름을 씁니다.
+ClusterIP 로 만든 서비스는 클러스터 안에서 `서비스이름.네임스페이스` 같은 DNS 이름으로 부를 수 있습니다. 앱 설정에 다른 서비스의 주소를 적을 때 이 이름을 씁니다.
+
+![Service 가 라벨 셀렉터로 Pod 를 묶고 Pod IP 가 바뀌어도 주소가 같으며, ClusterIP 는 내부 호출만, NodePort 와 LoadBalancer 는 외부 요청을 받는 애니메이션](@/assets/images/kubernetes-service-types.gif)
+
+> ClusterIP 는 클러스터 안에서만, NodePort 와 LoadBalancer 는 외부 요청도 받습니다.
 
 ### Ingress 와 Gateway API
 
@@ -96,23 +104,29 @@ Deployment 의 Pod 는 서로 구분이 안 되는 복제본입니다. 그렇지
 
 ![Deployment, StatefulSet, DaemonSet, Job, CronJob 을 관리 대상, Pod 정체성, 저장소, 확장 방식, 주된 용도로 비교한 표](@/assets/images/kubernetes-matrix.png)
 
-StatefulSet 은 Pod 에 고정된 이름과 순번, 전용 볼륨을 줍니다. DB 나 메시지 브로커처럼 정체성이 있는 것에 쓰는데, DB 를 Kubernetes 안에서 직접 운영하는 건 만만치 않아서 저는 DB 는 관리형 서비스에 맡기고 클러스터에는 무상태 앱만 올립니다. DaemonSet 은 로그 수집기처럼 노드마다 하나씩 떠야 하는 것에, Job 과 CronJob 은 일회성 작업과 주기 배치에 씁니다.
+StatefulSet 은 Pod 에 고정된 이름과 순번, 전용 볼륨을 줍니다. DB 나 메시지 브로커처럼 정체성이 있는 것에 쓰는데, DB 를 Kubernetes 안에서 직접 운영하는 건 만만치 않아서 저는 DB 는 관리형 서비스에 맡기고 클러스터에는 무상태 앱만 올리는 구성을 기본으로 생각합니다. DaemonSet 은 로그 수집기처럼 노드마다 하나씩 떠야 하는 것에, Job 과 CronJob 은 일회성 작업과 주기 배치에 씁니다.
 
 ### HPA
 
-HorizontalPodAutoscaler 는 지표를 보고 복제본 수를 자동 조절하며 계산식은 `desiredReplicas = ceil[currentReplicas × (현재 지표값 / 목표 지표값)]` 입니다.
+HorizontalPodAutoscaler 는 지표를 보고 복제본 수를 자동 조절하며 계산식은 `desiredReplicas = ceil[currentReplicas × (현재 지표값 / 목표 지표값)]` 입니다. CPU 사용률을 목표로 쓰려면 먼저 두 가지가 맞아야 합니다. 지표를 제공하는 Metrics Server 가 별도로 설치되어 있어야 하고, 컨테이너에 CPU 요청값(requests)이 설정되어 있어야 합니다. 사용률은 요청값 대비 퍼센트로 계산하기 때문에, 요청값이 없는 컨테이너가 있으면 HPA 는 그 지표에 대해 아무 동작도 하지 않습니다. 컨트롤러는 기본적으로 15초 간격으로 지표를 확인합니다.
 
-![HPA 가 Metrics Server 의 CPU 지표를 15초 간격으로 보고 desiredReplicas 공식으로 복제본을 늘리고 줄이며 requests 가 없으면 동작하지 않는 과정을 보여 주는 애니메이션](@/assets/images/kubernetes-hpa.gif)
+![HPA 가 Metrics Server 의 CPU 지표를 15초 간격으로 읽어 복제본을 늘리고 줄이며, 최소 2 에서 멈추고 requests 가 없으면 동작하지 않는 애니메이션](@/assets/images/kubernetes-hpa.gif)
 
-> CPU 사용률 목표에는 Metrics Server 와 CPU requests 가 필요하고, requests 가 없는 컨테이너가 있으면 HPA 는 그 지표에 동작하지 않습니다. 컨트롤러는 기본적으로 15초 간격으로 지표를 확인합니다.
+> 평균 사용률이 목표를 넘으면 복제본이 늘고, 계산값이 `minReplicas` 아래면 거기서 멈춥니다.
 
 ## 프로브와 리소스 설정
 
-배포가 무중단이 되려면 앱이 "준비됐는지"를 클러스터가 알아야 합니다. 이를 위한 것이 프로브이고, readiness, liveness, startup 세 가지입니다.
+배포가 무중단이 되려면 앱이 "준비됐는지"를 클러스터가 알아야 합니다. 이를 위한 것이 프로브입니다.
 
-![startup 프로브가 기동을 기다리는 동안 liveness 와 readiness 를 미루고 readiness 실패는 Service 대상에서만 빼며 liveness 실패는 컨테이너를 재시작하는 과정을 보여 주는 애니메이션](@/assets/images/kubernetes-probes.gif)
+- **readiness**: 트래픽을 받아도 되는지. 실패하면 Service 의 대상에서 빠지고 컨테이너는 재시작되지 않습니다.
+- **liveness**: 컨테이너가 망가져 재시작이 필요한 상태인지. 실패하면 kubelet 이 컨테이너를 죽이고 다시 띄웁니다.
+- **startup**: 느리게 뜨는 앱을 위한 것. 성공할 때까지 나머지 두 프로브를 미룹니다.
 
-> **readiness** 실패는 Service 대상에서만 빼고 **liveness** 실패는 컨테이너를 재시작합니다. liveness 에 DB 확인을 넣으면 DB 장애 때 모든 Pod 가 한꺼번에 재시작되므로 외부 상태 확인은 readiness 에 둡니다.
+JVM 앱은 기동이 느려서 startup 프로브가 쓸모 있습니다. 이게 없으면 부팅 중인 앱을 liveness 가 죽였다 살리기를 반복하는 상황이 생깁니다. 그리고 liveness 에 DB 연결 같은 외부 의존성 확인을 넣으면 DB 장애 때 모든 Pod 가 한꺼번에 재시작되는 연쇄가 일어나므로, 외부 상태 확인은 readiness 쪽에 둡니다.
+
+![startup 이 통과하기 전 liveness 와 readiness 가 보류되고, readiness 실패는 Service 대상에서만 빼며 liveness 실패는 재시작하고, DB 확인 위치에 따라 결과가 갈리는 애니메이션](@/assets/images/kubernetes-probes.gif)
+
+> readiness 실패는 트래픽만 끊고, liveness 실패는 컨테이너를 재시작합니다.
 
 리소스는 requests 와 limits 로 지정합니다. requests 는 스케줄러가 노드를 고를 때 쓰는 보장량, limits 는 상한이고, 메모리가 limit 을 넘으면 OOMKilled 입니다. JVM 은 메모리 제한을 인식해 힙 크기를 정하지만 힙 외 메모리도 있어서 `limits.memory` 를 힙 크기와 같게 잡으면 죽기 쉽습니다. 여유를 넉넉히 두세요.
 
@@ -204,7 +218,7 @@ spec:
           averageUtilization: 70
 ```
 
-예제에서 CPU limit 은 일부러 두지 않았는데, CPU 상한은 JVM 기동 때 스로틀링으로 느려지는 원인이 되기도 해서 requests 만 지정하는 구성을 많이 씁니다. 이건 팀마다 의견이 갈리니 환경에 맞게 정하면 됩니다. HPA 의 70% 는 `requests.cpu` 250m 기준이라 실제 사용량과 동떨어지면 확장 시점도 엉뚱해집니다.
+`maxUnavailable: 0`, `maxSurge: 1` 은 새 Pod 가 ready 가 된 뒤에야 이전 Pod 를 내리라는 설정입니다. 한 대씩 안전하게 교체되는 대신 배포가 조금 느려집니다. startup 프로브는 5초 간격으로 최대 30번, 곧 150초까지 기동을 기다려 줍니다. 예제에서 CPU limit 은 일부러 두지 않았는데, CPU 상한은 JVM 기동 때 스로틀링으로 느려지는 원인이 되기도 해서 requests 만 지정하는 구성을 많이 씁니다. 이건 팀마다 의견이 갈리니 환경에 맞게 정하면 됩니다. 예제에서 세 프로브는 모두 `httpGet` 이고 liveness 와 readiness 는 각각 `/actuator/health/liveness`, `/actuator/health/readiness` 를 호출합니다. 예제 HPA 의 `minReplicas` 와 `maxReplicas` 는 각각 2 와 6 입니다. HPA 의 70% 는 `requests.cpu` 250m 기준이라 실제 사용량과 동떨어지면 확장 시점도 엉뚱해집니다.
 
 적용과 확인은 이렇게 합니다.
 
@@ -223,7 +237,7 @@ kubectl rollout undo deployment/orders-api
 
 컨트롤 플레인을 직접 설치하고 업그레이드하는 일은 피하는 게 현실적입니다. 클라우드 3사가 모두 관리형을 제공합니다. AWS 는 EKS, Azure 는 AKS, Google Cloud 는 GKE 입니다. 컨트롤 플레인 운영은 사업자가 맡고 사용자는 워커 노드와 워크로드를 다룹니다.
 
-GKE 의 Autopilot 모드는 노드와 인프라 관리까지 Google 이 맡고, 일반 워크로드는 Pod 단위로 과금해 노드 크기와 개수를 고민할 부담이 줄어듭니다.
+GKE 의 Autopilot 모드는 노드와 인프라 관리까지 Google 이 맡고, 일반 워크로드는 노드가 아니라 Pod 단위로 과금하는 방식이라 노드 크기와 개수를 고민할 부담이 줄어듭니다.
 
 ## Kubernetes 가 과한 경우
 
@@ -246,7 +260,7 @@ Kubernetes 는 SemVer(x.y.z)를 따르고 릴리스 브랜치는 가장 최근 m
 | 1.35  | 1.35.9 (2026-09-15)  | 2027-02-28 |
 | 1.34  | 1.34.12 (2026-09-15) | 2026-10-27 |
 
-가장 최신 minor 는 1.37 입니다. 지원 기간이 1년 남짓이라 직접 운영하는 클러스터는 업그레이드를 꾸준히 따라가야 하고, 이 부담이 관리형을 고르는 이유가 됩니다. 관리형은 사업자의 지원 버전을 문서로 확인해야 합니다.
+가장 최신 minor 는 1.37 입니다. 지원 기간이 1년 남짓이라 직접 운영하는 클러스터는 업그레이드를 꾸준히 따라가야 하고, 이 부담도 관리형을 고르는 이유가 됩니다. 관리형은 사업자의 지원 버전을 문서로 확인해야 합니다.
 
 ## 참고 자료
 

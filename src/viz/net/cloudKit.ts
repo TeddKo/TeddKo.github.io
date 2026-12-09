@@ -1,53 +1,41 @@
-import { arrow, rect, text } from "./svg.ts";
+import { circle, lerp, rect, text, type Scene } from "./svg.ts";
+
+export type P = [number, number];
 
 export const head = (s: string) => text(16, 24, s, "h", "start");
 
-/** 왼쪽 정렬 설명 줄. hot 번째 줄만 강조한다. */
-export const notes = (y: number, lines: string[], hot = -1) =>
-  lines
-    .map((s, i) => text(24, y + i * 22, s, i === hot ? "b hot" : "", "start"))
-    .join("");
-
-/** 제목 한 줄과 작은 설명 줄들을 가진 박스. */
-export const card = (
-  x: number,
-  y: number,
+/** 중심 좌표 기준 박스와 이름표. */
+export const nb = (
+  cx: number,
+  cy: number,
   w: number,
   h: number,
-  cls: string,
-  title: string,
-  lines: string[] = [],
-  titleCls = "b"
-) =>
-  rect(x, y, w, h, cls, 6) +
-  text(x + w / 2, y + 24, title, titleCls) +
-  lines.map((s, i) => text(x + w / 2, y + 44 + i * 18, s, "sm mut")).join("");
+  label: string,
+  cls = "box",
+  tcls = "b"
+) => rect(cx - w / 2, cy - h / 2, w, h, cls, 6) + text(cx, cy + 4, label, tcls);
 
-export type Node = { name: string; sub?: string; cls?: string; tcls?: string };
+export const dot = (p: P, cls = "act", r = 6) => circle(p[0], p[1], r, cls);
 
-/** 가로 한 줄 체인. 가운데 정렬하고 사이를 화살표로 잇는다. */
-export function chain(
-  nodes: Node[],
-  y: number,
-  bw: number,
-  gap: number
-): string {
-  const total = nodes.length * bw + (nodes.length - 1) * gap;
-  const x0 = (680 - total) / 2;
-  let g = "";
-  nodes.forEach((n, i) => {
-    const x = x0 + i * (bw + gap);
-    g += card(
-      x,
-      y,
-      bw,
-      56,
-      n.cls ?? "box",
-      n.name,
-      n.sub ? [n.sub] : [],
-      n.tcls
-    );
-    if (i < nodes.length - 1) g += arrow(x + bw, y + 28, x + bw + gap, y + 28);
-  });
-  return g;
-}
+/** 이름표가 붙은 둥근 칩. */
+export const chip = (p: P, label: string, cls = "cmp", tcls = "sm b hot") => {
+  const w =
+    16 + [...label].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 11 : 6.2), 0);
+  return (
+    rect(p[0] - w / 2, p[1] - 10, w, 20, cls, 10) +
+    text(p[0], p[1] + 4, label, tcls)
+  );
+};
+
+export const mix = (a: P, b: P, t: number): P => [
+  lerp(a[0], b[0], t),
+  lerp(a[1], b[1], t),
+];
+
+/** 하위 프레임 묶음을 한 장면으로. */
+export const mk = (caption: string, steps: string[], stepMs = 140): Scene => ({
+  svg: steps[steps.length - 1],
+  steps,
+  caption,
+  stepMs,
+});

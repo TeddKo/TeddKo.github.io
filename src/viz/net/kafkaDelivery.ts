@@ -1,136 +1,233 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  circle,
+  moveAlong,
+  rect,
+  text,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
 
-type N = { cls: string; tag?: string };
-const idle: N = { cls: "box" };
+type Box = [number, number, number, number];
+const ORD: Box = [30, 70, 120, 56];
+const APP: Box = [280, 70, 120, 56];
+const INV: Box = [530, 70, 120, 56];
+const COM: Box = [280, 170, 120, 40];
+const DWN: Box = [530, 244, 120, 32];
+const DB: Box = [30, 244, 120, 30];
+const READ: [number, number][] = [
+  [150, 98],
+  [278, 98],
+];
+const WRITE: [number, number][] = [
+  [402, 98],
+  [528, 98],
+];
+const TOCOM: [number, number][] = [
+  [340, 128],
+  [340, 168],
+];
+const TODB: [number, number][] = [
+  [290, 128],
+  [150, 242],
+];
+const TODWN: [number, number][] = [
+  [590, 128],
+  [590, 242],
+];
 
-function draw(
-  app: N,
-  inT: N,
-  outT: N,
-  off: N,
-  arrows: string,
-  note: string,
-  extra = ""
-): string {
-  const node = (
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    label: string,
-    n: N
-  ) =>
-    rect(x, y, w, h, n.cls, 6) +
-    text(
-      x + w / 2,
-      y + h / 2 + 4,
-      label,
-      "b" + (n.cls === "cmp" ? " hot" : "")
-    ) +
-    (n.tag ? text(x + w / 2, y + h + 16, n.tag, "sm mut") : "");
-  return (
-    extra +
-    node(30, 80, 120, 56, "orders 토픽", inT) +
-    node(280, 80, 120, 56, "처리 앱", app) +
-    node(530, 80, 120, 56, "invoices 토픽", outT) +
-    node(280, 190, 120, 40, "offset 커밋", off) +
-    arrows +
-    text(340, 268, note, "b hot")
-  );
-}
+const pts = (a: [number, number], b: [number, number], n: number) =>
+  moveAlong([a, b], n, (x, y) => [x, y] as [number, number]);
+const dot = (p: [number, number], cls = "act") => circle(p[0], p[1], 6, cls);
 
-const read = arrow(152, 108, 278, 108, "wire hot");
-const write = arrow(402, 108, 528, 108, "wire hot");
-const commit = arrow(372, 138, 372, 188, "wire blue");
-const box = (cls: string) => rect(14, 50, 652, 210, cls, 10);
+type N = { cls?: string; chips?: string[]; tag?: string };
+const node = ([x, y, w, h]: Box, label: string, n: N = {}) => {
+  let g =
+    rect(x, y, w, h, n.cls ?? "box", 6) +
+    text(x + w / 2, y + 20, label, "b" + (n.cls === "cmp" ? " hot" : ""));
+  (n.chips ?? []).forEach((c, i) => {
+    g += rect(x + 12 + i * 22, y + h - 22, 18, 12, c, 3);
+  });
+  return g + (n.tag ? text(x + w / 2, y + h + 16, n.tag, "sm mut") : "");
+};
+
+type S = { ord?: N; app?: N; inv?: N; com?: N; dwn?: N; db?: N; tx?: string };
+const draw = (s: S, under = "", over = "") =>
+  (s.tx
+    ? rect(268, 46, 398, 190, "soft", 10) +
+      text(278, 62, s.tx, "sm hot", "start")
+    : "") +
+  under +
+  node(ORD, "orders 토픽", { chips: ["act"], ...s.ord }) +
+  node(APP, "처리 앱", s.app) +
+  node(INV, "invoices 토픽", s.inv) +
+  node(COM, "offset 커밋", { tag: "offset 0", ...s.com }) +
+  (s.dwn ? node(DWN, "다운스트림", s.dwn) : "") +
+  (s.db ? node(DB, "외부 DB", s.db) : "") +
+  over;
+
+const sc = (caption: string, steps: string[]): Scene => ({
+  svg: steps[steps.length - 1],
+  steps,
+  stepMs: 150,
+  caption,
+});
+const mv = (path: [number, number][], n: number, cls = "act") =>
+  pts(path[0], path[1], n).map(p => dot(p, cls));
+const die: N = { cls: "off", tag: "장애" };
+const AT = (t: string): N => ({ tag: t });
 
 export const viz: NetViz = {
   title: "offset 커밋 시점이 전달 보장을 정합니다",
   label:
-    "처리 전 커밋은 유실, 처리 후 커밋은 중복, 출력과 offset 을 한 트랜잭션으로 묶으면 exactly-once 가 되고 외부 DB 는 트랜잭션 밖인 과정",
+    "처리 전 커밋은 유실, 처리 후 커밋은 중복, 출력과 offset 을 한 트랜잭션으로 묶으면 함께 확정되거나 취소되고 외부 DB 는 트랜잭션 밖인 과정",
   W: 680,
   H: 280,
   scenes(): Scene[] {
+    const most = [
+      ...mv(READ, 3).map(d => draw({ app: { cls: "cmp" } }, d)),
+      ...mv(TOCOM, 2).map((d, i) =>
+        draw(
+          {
+            app: { cls: "cmp" },
+            com: i === 1 ? { cls: "cmp", tag: "offset 1" } : {},
+          },
+          d
+        )
+      ),
+      draw(
+        {
+          app: { ...die, tag: "처리 전 장애" },
+          com: { cls: "cmp", tag: "offset 1" },
+        },
+        "",
+        text(590, 142, "유실", "b hot")
+      ),
+    ];
+
+    const least = [
+      ...mv(READ, 2).map(d => draw({ app: { cls: "cmp" } }, d)),
+      ...mv(WRITE, 2).map((d, i) =>
+        draw({ app: { cls: "cmp" }, inv: { chips: i === 1 ? ["act"] : [] } }, d)
+      ),
+      draw({ app: { ...die, tag: "커밋 전 장애" }, inv: { chips: ["act"] } }),
+      ...mv(READ, 2, "box").map(d =>
+        draw({ app: { cls: "cmp", tag: "재시작" }, inv: { chips: ["act"] } }, d)
+      ),
+      ...mv(WRITE, 2, "box").map((d, i) =>
+        draw(
+          {
+            app: { cls: "cmp" },
+            inv: { chips: i === 1 ? ["act", "act"] : ["act"] },
+          },
+          d
+        )
+      ),
+    ];
+    least[least.length - 1] = draw(
+      { app: { cls: "cmp" }, inv: { chips: ["act", "act"] } },
+      "",
+      text(590, 142, "중복", "b hot")
+    );
+
+    const wait: N = { chips: ["off"] };
+    const exact = [
+      ...mv(READ, 2).map(d =>
+        draw({ tx: "트랜잭션", app: { cls: "cmp" }, dwn: { cls: "off" } }, d)
+      ),
+      ...mv(WRITE, 2).map((d, i) =>
+        draw(
+          {
+            tx: "트랜잭션",
+            app: { cls: "cmp" },
+            inv: i === 1 ? wait : {},
+            dwn: { cls: "off" },
+          },
+          d + mv(TOCOM, 2)[i]
+        )
+      ),
+      draw({
+        tx: "트랜잭션 commit",
+        app: { cls: "cmp" },
+        inv: { chips: ["act"] },
+        com: { cls: "cmp", tag: "offset 1" },
+        dwn: { cls: "off" },
+      }),
+      ...mv(TODWN, 2).map((d, i) =>
+        draw(
+          {
+            tx: "트랜잭션 commit",
+            app: { cls: "cmp" },
+            inv: { chips: ["act"] },
+            com: { cls: "cmp", tag: "offset 1" },
+            dwn: { cls: i === 1 ? "cmp" : "off" },
+          },
+          d
+        )
+      ),
+    ];
+
+    const PEND = rect(374, 190, 18, 12, "off", 3);
+    const abort = [
+      ...mv(READ, 2).map(d =>
+        draw(
+          { tx: "트랜잭션", app: { cls: "cmp" }, dwn: { cls: "off" }, db: {} },
+          d
+        )
+      ),
+      ...mv(WRITE, 2).map((d, i) =>
+        draw(
+          {
+            tx: "트랜잭션",
+            app: { cls: "cmp" },
+            inv: i === 1 ? wait : {},
+            dwn: { cls: "off" },
+            db: {},
+          },
+          d + mv(TODB, 2)[i] + mv(TOCOM, 2)[i],
+          i === 1 ? PEND : ""
+        )
+      ),
+      draw(
+        {
+          tx: "트랜잭션",
+          app: { cls: "cmp" },
+          inv: wait,
+          dwn: { cls: "off" },
+          db: { chips: ["act"] },
+        },
+        "",
+        PEND
+      ),
+      draw(
+        {
+          tx: "트랜잭션 abort",
+          app: { tag: "abort" },
+          dwn: { cls: "off" },
+          db: { chips: ["act"] },
+        },
+        "",
+        text(590, 142, "취소", "b hot") +
+          text(160, 263, "남음", "b hot", "start")
+      ),
+    ];
+
     return [
-      {
-        svg: draw(
-          { cls: "off", tag: "처리 전에 죽음" },
-          idle,
-          { cls: "box", tag: "출력 없음" },
-          { cls: "cmp", tag: "① 먼저 커밋" },
-          read + commit,
-          "at-most-once: 처리 전에 커밋 → 죽으면 레코드를 잃습니다"
-        ),
-        caption:
-          "처리 전에 offset 을 커밋하면 중간에 죽어도 그 레코드는 다시 오지 않습니다. 유실될 수 있고 중복은 없습니다.",
-      },
-      {
-        svg: draw(
-          { cls: "off", tag: "커밋 전에 죽음" },
-          idle,
-          { cls: "cmp", tag: "② 출력 완료" },
-          { cls: "box", tag: "커밋 안 됨" },
-          read + write,
-          "at-least-once: 처리 후 커밋 → 죽으면 다시 받아 중복됩니다"
-        ),
-        caption:
-          "처리 후에 커밋하면 유실은 없지만, 처리를 마치고 커밋 전에 죽으면 같은 레코드를 다시 받아 중복 출력이 생깁니다. 이쪽이 기본 성향입니다.",
-      },
-      {
-        svg: draw(
-          { cls: "cmp", tag: "transactional.id" },
-          idle,
-          idle,
-          idle,
-          read + write + commit,
-          "exactly-once: 읽기-처리-쓰기-커밋을 하나의 트랜잭션으로 묶습니다",
-          box("soft") + text(34, 70, "트랜잭션", "sm hot", "start")
-        ),
-        caption:
-          "프로듀서에 transactional.id 를 주고, 컨슈머는 isolation.level=read_committed(기본 read_uncommitted)와 enable.auto.commit=false 로 둡니다.",
-      },
-      {
-        svg: draw(
-          { cls: "cmp" },
-          idle,
-          { cls: "cmp", tag: "read_committed 에 보임" },
-          { cls: "cmp", tag: "sendOffsetsToTransaction" },
-          read + write + commit,
-          "commitTransaction: 출력 레코드와 offset 이 함께 확정됩니다",
-          box("soft") + text(34, 70, "트랜잭션 commit", "sm hot", "start")
-        ),
-        caption:
-          "offset 이 출력 레코드와 같은 트랜잭션에 들어가므로 둘이 함께 확정되고, 중복 출력이 생기지 않습니다.",
-      },
-      {
-        svg: draw(
-          { cls: "box", tag: "abortTransaction" },
-          idle,
-          { cls: "off", tag: "read_committed 에 안 보임" },
-          { cls: "off", tag: "offset 도 취소" },
-          read,
-          "abort: 출력과 offset 이 함께 취소되어 마지막 커밋 offset 부터 다시 처리합니다",
-          box("soft") + text(34, 70, "트랜잭션 abort", "sm mut", "start")
-        ),
-        caption:
-          "실패하면 둘이 함께 취소됩니다. 복구 불가능한 ProducerFencedException 은 abort 가 아니라 프로듀서를 닫아야 합니다.",
-      },
-      {
-        svg: draw(
-          { cls: "cmp" },
-          idle,
-          { cls: "cmp" },
-          { cls: "cmp" },
-          read + write + commit + arrow(380, 138, 560, 200, "wire blue dash"),
-          "범위는 Kafka 안: 외부 DB 갱신이나 HTTP 호출은 트랜잭션 밖입니다",
-          box("soft") +
-            text(34, 70, "Kafka 트랜잭션", "sm hot", "start") +
-            rect(500, 200, 140, 40, "off", 6) +
-            text(570, 224, "외부 DB / HTTP", "b")
-        ),
-        caption:
-          "exactly-once 의 범위는 Kafka 안의 읽기-처리-쓰기입니다. 외부 시스템에는 멱등한 쓰기나 아웃박스 패턴이 필요합니다.",
-      },
+      sc(
+        "처리 전에 offset 을 커밋하면, 처리 중 죽은 레코드는 다시 오지 않아 유실됩니다.",
+        most
+      ),
+      sc(
+        "처리 후에 커밋하면, 출력을 내고 커밋 전에 죽은 레코드를 다시 받아 같은 출력이 두 번 쌓입니다.",
+        least
+      ),
+      sc(
+        "트랜잭션 안에서는 출력과 offset 이 함께 commit 되고, 그 뒤에야 다운스트림 컨슈머에게 보입니다.",
+        exact
+      ),
+      sc(
+        "abort 하면 출력과 offset 은 함께 취소되지만, 트랜잭션 밖의 외부 DB 쓰기는 남습니다.",
+        abort
+      ),
     ];
   },
 };

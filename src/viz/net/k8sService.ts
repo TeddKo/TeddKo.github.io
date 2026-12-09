@@ -1,117 +1,214 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  circle,
+  line,
+  path,
+  rect,
+  text,
+  tween,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
+import { along, chip, scene, solid } from "./k8sKit.ts";
 
-const PX = [330, 450, 570];
+const PODX = 505;
+const PODY = [30, 80, 130, 180];
+const podMid = (i: number): [number, number] => [PODX + 75, PODY[i] + 20];
+const SVC: [number, number] = [380, 125];
+const OUT: [number, number] = [45, 125];
+const ENTRY: [number, number] = [272, 125];
+const LBP: [number, number] = [150, 125];
+const INNER: [number, number] = [268, 195];
 
-function pods(ips: string[], on = [true, true, true]): string {
-  let g = "";
-  PX.forEach((x, i) => {
-    g += rect(x, 150, 90, 56, on[i] ? "box" : "off", 6);
-    g += text(x + 45, 172, "Pod " + (i + 1), "b");
-    g += text(x + 45, 190, ips[i], "sm mut");
-    g += text(x + 45, 222, "app=orders-api", "sm mut");
+type Pod = { s: number; ip: string };
+type O = {
+  pods?: Pod[];
+  wires?: number[];
+  under?: string;
+  entry?: string;
+  lb?: string;
+  out?: boolean;
+  inner?: boolean;
+  hot?: boolean;
+};
+
+const normal: Pod[] = [
+  { s: 1, ip: "IP A" },
+  { s: 1, ip: "IP B" },
+  { s: 1, ip: "IP C" },
+];
+
+function draw(o: O): string {
+  const pods = o.pods ?? normal;
+  let g =
+    rect(215, 10, 455, 226, "panel", 8) +
+    text(228, 28, "클러스터", "h", "start");
+  for (const i of o.wires ?? [])
+    g += line(430, 125, PODX, podMid(i)[1], "wire hot");
+  if (o.entry)
+    g +=
+      line(80, 125, 222, 125, "wire hot") +
+      line(322, 125, 330, 125, "wire hot");
+  if (o.inner) g += line(310, 195, 360, 142, "wire hot");
+  g += o.under ?? "";
+  if (o.out) g += solid(10, 103, 70, 44, "box") + text(45, 130, "외부", "b");
+  if (o.lb)
+    g += solid(100, 103, 100, 44, "cmp") + text(150, 130, o.lb, "b hot");
+  if (o.entry)
+    g += solid(222, 103, 100, 44, "cmp") + text(272, 130, o.entry, "b hot");
+  if (o.inner)
+    g += solid(228, 177, 80, 36, "box") + text(268, 200, "내부 서비스", "b");
+  g +=
+    solid(330, 103, 100, 44, o.hot ? "cmp" : "box") +
+    text(380, 123, "Service", "b" + (o.hot ? " hot" : "")) +
+    text(380, 139, "가상 IP", "sm mut");
+  pods.forEach((p, i) => {
+    if (p.s <= 0.02) return;
+    const h = 40 * p.s;
+    g += solid(PODX, PODY[i] + (40 - h) / 2, 150, h, "box");
+    if (p.s > 0.6)
+      g +=
+        text(PODX + 10, PODY[i] + 17, "Pod " + (i + 1), "b", "start") +
+        text(PODX + 140, PODY[i] + 17, p.ip, "sm mut", "end") +
+        text(PODX + 10, PODY[i] + 32, "app=orders-api", "sm mut", "start");
   });
+  g +=
+    rect(PODX, PODY[3], 150, 40, "off", 6) +
+    text(PODX + 10, PODY[3] + 17, "Pod 4", "b mut", "start") +
+    text(PODX + 140, PODY[3] + 17, "IP E", "sm mut", "end") +
+    text(PODX + 10, PODY[3] + 32, "app=batch", "sm mut", "start");
   return g;
 }
 
-function svc(hot: boolean) {
-  return (
-    rect(110, 64, 160, 44, hot ? "cmp" : "box", 6) +
-    text(190, 83, "Service orders-api", "b" + (hot ? " hot" : "")) +
-    text(190, 100, "가상 IP, 셀렉터 app=orders-api", "sm mut")
-  );
-}
+const dot = (p: [number, number], cls = "act") => circle(p[0], p[1], 6, cls);
 
-const fan = PX.map(x => arrow(270, 100, x + 45, 148, "wire hot")).join("");
+/** 요청 점들이 경로를 시차를 두고 지난다. u 는 전체 진행도. */
+function stream(
+  n: number,
+  routes: [number, number][][],
+  o: (u: number) => O,
+  lag = 0.3
+) {
+  return tween(n, t => {
+    let under = "";
+    routes.forEach((r, i) => {
+      const u = t * (1 + lag * (routes.length - 1)) - i * lag;
+      if (u > 0 && u < 1) under += dot(along(r, u));
+    });
+    const base = o(t);
+    return draw({ ...base, under: under + (base.under ?? "") });
+  });
+}
 
 export const viz: NetViz = {
   title: "Service 가 바뀌는 Pod 앞에 고정 주소를 주는 방식",
   label:
-    "Service 가 라벨 셀렉터로 Pod 를 묶어 고정된 이름과 가상 IP 를 주고, ClusterIP, NodePort, LoadBalancer 가 외부에 노출되는 범위가 다른 과정",
+    "Service 가 라벨 셀렉터로 Pod 를 묶어 가상 IP 를 주고, Pod 가 교체되어도 주소가 같으며, ClusterIP 는 클러스터 안에서만 NodePort 와 LoadBalancer 는 외부에서 들어오는 과정",
   W: 680,
-  H: 250,
+  H: 246,
   scenes(): Scene[] {
-    const ipA = ["IP A", "IP B", "IP C"];
+    const toPod = (i: number): [number, number][] => [SVC, podMid(i)];
+    const s1 = tween(9, t => {
+      let under = "";
+      for (const i of [0, 1, 2])
+        under += dot(along(toPod(i), Math.min(1, t * 1.2)), "bluebox");
+      under += dot(along(toPod(3), 0.5 * Math.sin(Math.PI * t)), "off");
+      return draw({ wires: t >= 0.85 ? [0, 1, 2] : [], under, hot: true });
+    });
+    const calls = [0, 1, 2].map(
+      i => [INNER, SVC, podMid(i)] as [number, number][]
+    );
+    const s2 = stream(9, calls, () => ({
+      wires: [0, 1, 2],
+      hot: true,
+      inner: true,
+    }));
+    const swap = (s: number, ip: string): Pod[] => [
+      { s: 1, ip: "IP A" },
+      { s, ip },
+      { s: 1, ip: "IP C" },
+    ];
+    const s3 = [
+      ...tween(4, t =>
+        draw({
+          pods: swap(1 - t, "IP B"),
+          wires: [0, 2],
+          hot: true,
+          inner: true,
+        })
+      ),
+      ...tween(4, t =>
+        draw({
+          pods: swap(t, "IP D"),
+          wires: [0, 1, 2],
+          hot: true,
+          inner: true,
+        })
+      ),
+      ...stream(6, [[INNER, SVC, podMid(1)]], () => ({
+        pods: swap(1, "IP D"),
+        wires: [0, 1, 2],
+        hot: true,
+        inner: true,
+      })),
+    ];
+    const s4 = [
+      ...tween(6, t =>
+        draw({
+          wires: [0, 1, 2],
+          hot: true,
+          inner: true,
+          out: true,
+          under:
+            dot(along([INNER, SVC, podMid(2)], t)) +
+            dot(along([OUT, [205, 125]], Math.min(1, t * 1.2)), "bluebox"),
+        })
+      ),
+      ...tween(5, t =>
+        draw({
+          wires: [0, 1, 2],
+          hot: true,
+          inner: true,
+          out: true,
+          under:
+            dot(along([[205, 125], OUT], t), "bluebox") +
+            text(205, 118, "✕", "b hot"),
+        })
+      ),
+    ];
+    const enter = (label: string, lb?: string) => {
+      const head: [number, number][] = lb
+        ? [OUT, LBP, ENTRY, SVC]
+        : [OUT, ENTRY, SVC];
+      return stream(
+        8,
+        [0, 1, 2].map(i => [...head, podMid(i)]),
+        () => ({ wires: [0, 1, 2], hot: true, out: true, entry: label, lb }),
+        0.2
+      );
+    };
     return [
-      {
-        svg:
-          text(16, 24, "클러스터 내부 (ClusterIP)", "h", "start") +
-          rect(16, 64, 70, 44, "box", 6) +
-          text(51, 90, "호출자", "b") +
-          arrow(88, 86, 108, 86, "wire hot") +
-          svc(true) +
-          fan +
-          pods(ipA) +
-          text(
-            340,
-            244,
-            "라벨 셀렉터로 Pod 들을 묶어 이름과 가상 IP 하나를 준다",
-            "b hot"
-          ),
-        caption:
-          "Pod 의 IP 는 바뀌므로 앞단에 고정된 주소가 필요합니다. Service 가 라벨 셀렉터로 Pod 들을 묶어 하나의 안정된 이름과 가상 IP 를 줍니다.",
-      },
-      {
-        svg:
-          text(16, 24, "Pod 2 가 교체되면", "h", "start") +
-          svc(false) +
-          arrow(270, 100, 495, 148, "wire hot") +
-          arrow(270, 100, 375, 148, "wire hot") +
-          arrow(270, 100, 615, 148, "wire hot") +
-          pods(["IP A", "IP D", "IP C"]) +
-          text(340, 244, "Pod IP 는 바뀌어도 Service 주소는 그대로", "b hot"),
-        caption:
-          "Pod 는 언제든 죽고 교체되는 일회용이고 IP 도 바뀝니다. 호출하는 쪽은 Service 이름만 알면 됩니다.",
-      },
-      {
-        svg:
-          text(16, 24, "ClusterIP: 클러스터 내부", "h", "start") +
-          rect(16, 64, 70, 44, "box", 6) +
-          text(51, 90, "내부 서비스", "b") +
-          arrow(88, 86, 108, 86, "wire hot") +
-          svc(true) +
-          rect(16, 140, 70, 44, "off", 6) +
-          text(51, 166, "외부", "b mut") +
-          pods(ipA) +
-          fan +
-          text(
-            340,
-            244,
-            "orders-api.<네임스페이스> 같은 DNS 이름으로 호출",
-            "b hot"
-          ),
-        caption:
-          "ClusterIP 는 기본값이고 서비스끼리의 호출에 씁니다. 클러스터 안에서 서비스이름.네임스페이스 DNS 이름으로 부를 수 있습니다.",
-      },
-      {
-        svg:
-          text(16, 24, "NodePort: 각 노드의 고정 포트", "h", "start") +
-          rect(16, 64, 70, 44, "cmp", 6) +
-          text(51, 90, "외부", "b hot") +
-          arrow(88, 86, 108, 86, "wire hot") +
-          rect(110, 64, 160, 44, "cmp", 6) +
-          text(190, 83, "노드 IP : 고정 포트", "b hot") +
-          text(190, 100, "Service 로 전달", "sm mut") +
-          fan +
-          pods(ipA) +
-          text(340, 244, "테스트나 외부 로드 밸런서를 직접 붙일 때", "b hot"),
-        caption:
-          "NodePort 는 각 노드의 고정 포트로 서비스를 노출합니다. 테스트나 외부 LB 를 직접 붙일 때 씁니다.",
-      },
-      {
-        svg:
-          text(16, 24, "LoadBalancer: 클라우드 로드 밸런서", "h", "start") +
-          rect(16, 64, 70, 44, "cmp", 6) +
-          text(51, 90, "외부", "b hot") +
-          arrow(88, 86, 108, 86, "wire hot") +
-          rect(110, 64, 160, 44, "cmp", 6) +
-          text(190, 83, "클라우드 LB", "b hot") +
-          text(190, 100, "외부에 바로 노출", "sm mut") +
-          fan +
-          pods(ipA) +
-          text(340, 244, "외부에 바로 노출할 때 쓴다", "b hot"),
-        caption:
-          "LoadBalancer 는 클라우드 로드 밸런서를 붙여 외부에 바로 노출합니다.",
-      },
+      scene(
+        s1,
+        "Service 는 라벨 셀렉터로 Pod 들을 묶어 가상 IP 를 줍니다.",
+        100
+      ),
+      scene(s2, "호출은 Service 로 들어가 묶인 Pod 중 하나에 닿습니다.", 85),
+      scene(
+        s3,
+        "Pod 가 교체되어 IP 가 바뀌어도 호출하는 주소는 그대로입니다.",
+        100
+      ),
+      scene(s4, "ClusterIP 는 클러스터 안의 호출만 받고 외부는 막힙니다.", 85),
+      scene(
+        enter("노드 고정 포트"),
+        "NodePort 는 각 노드의 고정 포트로 외부 요청을 받습니다.",
+        100
+      ),
+      scene(
+        enter("노드 고정 포트", "클라우드 LB"),
+        "LoadBalancer 는 클라우드 로드 밸런서를 앞에 붙입니다.",
+        100
+      ),
     ];
   },
 };
