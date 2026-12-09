@@ -54,7 +54,41 @@ const marker = (id: string, cls: string) =>
 export const DEFS = `<defs>${marker("net-ah", "ah")}${marker("net-ah-hot", "ah hot")}${marker("net-ah-blue", "ah blue")}</defs>`;
 
 /** 한 장면: SVG 본문과 캡션. */
-export type Scene = { svg: string; caption: string };
+export type Scene = {
+  svg: string;
+  caption: string;
+  /** 같은 캡션 아래 짧은 간격으로 재생하는 하위 프레임. 마지막 프레임이 svg 와 같아야 한다. */
+  steps?: string[];
+  stepMs?: number;
+};
+
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** t = 1/n … 1 로 n 번 호출한 결과. 시작 상태는 포함하지 않는다. */
+export const tween = <T>(n: number, f: (t: number) => T): T[] =>
+  Array.from({ length: n }, (_, i) => f((i + 1) / n));
+
+/** 꺾은선 points 를 따라 n 걸음 이동하며 걸음마다 draw(x, y) 결과를 모은다. */
+export function moveAlong<T>(
+  points: [number, number][],
+  n: number,
+  draw: (x: number, y: number) => T
+): T[] {
+  const len = points
+    .slice(1)
+    .map((p, i) => Math.hypot(p[0] - points[i][0], p[1] - points[i][1]));
+  const total = len.reduce((a, b) => a + b, 0);
+  return tween(n, t => {
+    let d = t * total;
+    let k = 0;
+    while (k < len.length - 1 && d > len[k]) d -= len[k++];
+    const u = len[k] ? Math.min(1, d / len[k]) : 1;
+    return draw(
+      lerp(points[k][0], points[k + 1][0], u),
+      lerp(points[k][1], points[k + 1][1], u)
+    );
+  });
+}
 
 /** 시각화 하나의 정의. NetPlayer 가 scenes() 로 그리고, 레포 밖 GIF 렌더러도 같은 scenes() 를 쓴다. */
 export type NetViz = {
