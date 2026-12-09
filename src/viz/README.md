@@ -29,5 +29,12 @@ near the viewport, mounts it before the img and hides the img. It unmounts on
 
 Instead of a Frames file, each module in `src/viz/net/` exports one `viz`
 (`NetViz`: `title`, `label`, `W`, `H`, `scenes()`), and `NetPlayer.svelte` draws
-its `scenes()`. The GIF is rendered from the same `scenes()` (the renderer lives
-outside the repo). Numeric asserts go in `scripts/check-net.ts`.
+its `scenes()`. The GIF is rendered from the same `scenes()` by
+`scripts/render-viz-gif.ts` (headless Chrome + ffmpeg; set `CHROME_PATH` if
+Chrome is not at the macOS default path). Fonts and frame PNGs are cached in
+`.cache/viz-gif/`. Numeric asserts go in `scripts/check-net.ts`.
+
+```bash
+node --experimental-strip-types scripts/render-viz-gif.ts \
+  src/viz/net/lbHashRing.ts src/assets/images/lb-modulo-vs-consistent-hash.gif
+```
