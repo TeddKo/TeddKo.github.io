@@ -23,6 +23,9 @@ pnpm-debug.log*
 # jetbrains setting folder
 .idea/
 
+# viz gif renderer cache (fonts, frames)
+.cache/
+
 # pagefind
 public/pagefind
 
