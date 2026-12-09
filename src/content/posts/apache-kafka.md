@@ -17,53 +17,49 @@ Kafka 를 처음 만나면 "메시지 큐의 빠른 버전" 정도로 이해하�
 
 ## 로그, 토픽, 파티션, offset
 
-Kafka 의 기본 단위는 **토픽(topic)** 이고, 토픽은 하나 이상의 **파티션(partition)** 으로 나뉩니다. 파티션 하나가 곧 순서가 있는 로그 하나입니다. 레코드가 들어오면 파티션 맨 끝에 붙고, 파티션 안에서 0, 1, 2 순으로 증가하는 번호인 **offset** 을 받습니다. 읽는 쪽은 "나는 offset 41 까지 읽었다"를 기억할 뿐이고, 읽었다고 레코드가 사라지지 않습니다.
+Kafka 의 기본 단위는 **토픽(topic)** 이고, 토픽은 하나 이상의 **파티션(partition)** 으로 나뉩니다. 파티션 하나가 곧 순서가 있는 로그 하나입니다. 레코드는 파티션 맨 끝에 붙고, 파티션 안에서 0, 1, 2 순으로 증가하는 번호인 **offset** 을 받습니다.
 
-여기서 두 가지 성질이 따라옵니다. 순서는 **파티션 안에서만** 보장되고, 파티션끼리는 순서가 없습니다. 그리고 같은 데이터를 여러 소비자가 각자의 속도로 읽거나, offset 을 뒤로 돌려 다시 읽을 수 있습니다.
+![토픽 orders 의 파티션 P0, P1, P2 에 프로듀서가 key 해시로 레코드를 붙이고, 두 소비자가 각자의 offset 으로 읽으며, delete 정책이 세그먼트를 지우고 compact 정책이 key 별 마지막 값만 남기는 애니메이션](@/assets/images/apache-kafka-partition-log.gif)
 
-![producer 가 key 로 정한 파티션의 leader 에 쓰고, follower 가 복제하며, consumer group 이 파티션별 offset 을 따로 기록해 읽는 구조입니다. 하단에는 메타데이터를 관리하는 KRaft controller quorum 이 있습니다.](@/assets/images/apache-kafka-architecture.png)
+> 읽은 레코드는 그대로 남고, 소비자마다 자기 offset 을 따로 갖습니다. 순서는 파티션 안에서만 보장됩니다.
 
-디스크에서는 파티션이 **세그먼트 파일**의 연속입니다. 활성 세그먼트가 `segment.bytes`(기본 1 GiB)에 닿으면 새 세그먼트로 넘어가고, 오래된 세그먼트는 파일 단위로 지워집니다. 보존 정책은 두 갈래입니다.
+보존은 세그먼트 파일 단위로 동작하고, 정책은 두 갈래입니다.
 
 | 정책    | 설정                          | 동작                                                                              |
 | ------- | ----------------------------- | --------------------------------------------------------------------------------- |
 | delete  | `cleanup.policy=delete`(기본) | `retention.ms`(기본 7일)나 `retention.bytes`(기본 제한 없음)를 넘긴 세그먼트 삭제 |
 | compact | `cleanup.policy=compact`      | key 마다 최소한 마지막 값은 남김, null 값은 삭제 표시(tombstone)                  |
 
-compaction 은 offset 을 바꾸거나 순서를 섞지 않습니다. "사용자 프로필의 최신 상태"처럼 key 별 최신값만 의미 있는 토픽에 어울립니다. 컨슈머가 다시 시작해도 최신 상태를 처음부터 복원할 수 있기 때문입니다.
+compaction 은 offset 이나 순서를 바꾸지 않아서, "사용자 프로필의 최신 상태"처럼 key 별 최신값만 의미 있는 토픽에 어울립니다. 컨슈머가 다시 시작해도 최신 상태를 처음부터 복원할 수 있습니다.
 
 ## 프로듀서: key, acks, 멱등성, 배치
 
-프로듀서가 레코드에 key 를 주면 key 의 해시로 파티션이 정해집니다. 같은 key 는 같은 파티션으로 가므로 "사용자 한 명의 이벤트는 순서대로"가 이 방식으로 보장됩니다. key 가 없으면 파티션이 알아서 분산됩니다. 파티션 수를 나중에 늘리면 key 와 파티션의 대응이 바뀌므로, 순서가 중요한 토픽은 처음부터 여유 있게 잡는 편이 낫습니다.
+프로듀서가 레코드에 key 를 주면 key 의 해시로 파티션이 정해집니다. 같은 key 는 같은 파티션으로 가므로 "사용자 한 명의 이벤트는 순서대로"가 이 방식으로 보장됩니다. 파티션 수를 나중에 늘리면 key 와 파티션의 대응이 바뀌므로, 순서가 중요한 토픽은 처음부터 여유 있게 잡는 편이 낫습니다.
 
-`acks` 는 "누가 받아야 성공으로 칠 것인가"입니다.
+![프로듀서의 acks 0, 1, all 성공 시점, acks=1 에서 leader 장애 시 유실, 시퀀스 번호 멱등성, batch.size 와 linger.ms 배치 전송 애니메이션](@/assets/images/apache-kafka-acks.gif)
 
-- `acks=0`: 기다리지 않습니다. 보내고 잊습니다.
-- `acks=1`: leader 가 자기 로그에 쓰면 성공입니다. leader 가 복제 직전에 죽으면 그 레코드는 사라질 수 있습니다.
-- `acks=all`: ISR 의 복제본이 모두 받아야 성공입니다. 현재 클라이언트의 기본값이 이쪽입니다.
+> `acks=all` 과 `enable.idempotence=true` 가 현재 기본값이고, 멱등성 덕분에 재시도해도 같은 레코드가 두 번 쌓이지 않습니다.
 
-`enable.idempotence` 도 기본이 `true` 입니다. 브로커가 프로듀서마다 ID 를 주고 시퀀스 번호로 중복을 걸러내므로, 재시도가 일어나도 같은 레코드가 두 번 쌓이지 않습니다. 이 옵션은 `acks=all`, `retries > 0`, `max.in.flight.requests.per.connection ≤ 5` 를 요구하고, 이 조건과 충돌하는 값을 명시적으로 켜 두면 `ConfigException` 이 납니다.
-
-처리량은 배치가 좌우합니다. 프로듀서는 파티션별로 레코드를 모아 보내는데, `batch.size`(기본 16 KB)가 차거나 `linger.ms`(기본 5 ms)가 지나면 내보냅니다. linger 를 키우면 요청 수가 줄고 처리량이 늘지만 지연이 그만큼 붙습니다. 실패 처리는 `retries` 횟수를 만지기보다 `delivery.timeout.ms`(기본 2분)로 상한을 두는 쪽이 문서의 권장입니다.
+실패 처리는 `retries` 횟수를 만지기보다 `delivery.timeout.ms`(기본 2분)로 상한을 두는 쪽이 문서의 권장입니다.
 
 ## 컨슈머 그룹과 리밸런싱
 
-같은 `group.id` 를 가진 컨슈머들이 한 그룹이 되어 **파티션을 나눠 맡습니다.** 파티션 하나는 그룹 안에서 컨슈머 한 명에게만 할당됩니다. 그래서 파티션이 3개인 토픽에 컨슈머를 5명 붙이면 2명은 놉니다. 병렬도의 상한이 파티션 수라는 이야기이고, 앞에서 말한 "컨슈머를 늘려도 그대로"의 원인이 이것이었습니다. 반대로 다른 그룹은 같은 토픽을 완전히 독립적으로 읽습니다. 그림의 billing 과 search 처럼 offset 도 그룹별로 따로 기록됩니다.
+같은 `group.id` 를 가진 컨슈머들이 한 그룹이 되어 **파티션을 나눠 맡습니다.** 파티션 하나는 그룹 안에서 컨슈머 한 명에게만 할당되므로, 병렬도의 상한은 파티션 수입니다. 앞에서 말한 "컨슈머를 늘려도 그대로"의 원인이 이것이었습니다.
 
-컨슈머가 합류하거나 죽으면 파티션을 다시 나누는 **리밸런싱**이 일어납니다. 클래식 프로토콜에서는 리밸런싱 동안 그룹 전체가 멈추는 구간이 있어 운영에서 가장 골치 아픈 부분이었습니다. 이를 줄이는 길이 두 가지 있습니다.
+![컨슈머 5명이 파티션 3개를 나눠 맡아 2명이 놀고, 장애 때 classic 은 그룹 전체가 멈추고 cooperative 는 일부만 옮기며 KIP-848 은 브로커가 할당하는 애니메이션](@/assets/images/apache-kafka-consumer-group.gif)
 
-1. 클라이언트의 `partition.assignment.strategy` 기본값에 들어 있는 `CooperativeStickyAssignor` 로, 바뀌지 않는 파티션은 그대로 둔 채 옮길 것만 옮기는 방식
-2. KIP-848 의 새 컨슈머 그룹 프로토콜. 할당 계산을 브로커의 그룹 코디네이터가 맡고 하트비트 기반으로 증분 진행되며, **4.0 에서 GA** 가 되었습니다.
-
-브로커 쪽은 4.0 부터 기본으로 켜져 있지만 클라이언트는 `group.protocol=consumer` 로 직접 선택해야 합니다(기본은 `classic`). 이 프로토콜에서는 `session.timeout.ms` 와 `partition.assignment.strategy` 를 클라이언트가 정하지 않고, 할당기는 서버의 `uniform` 이나 `range` 중에서 `group.remote.assignor` 로 고릅니다. 클라이언트 쪽 커스텀 할당기는 아직 지원되지 않습니다.
+> 리밸런싱 중 클래식은 그룹 전체가 멈추지만, KIP-848 은 4.0 에서 GA 가 되어 브로커가 할당을 맡습니다.
+> 새 프로토콜에서는 `session.timeout.ms` 와 `partition.assignment.strategy` 를 클라이언트가 정하지 않고, 클라이언트 커스텀 할당기는 지원되지 않습니다.
 
 offset 커밋은 기본이 `enable.auto.commit=true` 로 5초마다 자동입니다. 처리 도중 죽으면 이미 커밋된 offset 때문에 레코드를 놓치거나, 처리는 했는데 커밋 전에 죽어서 다시 받습니다. 중요한 처리라면 자동 커밋을 끄고 처리 후에 직접 커밋합니다. `auto.offset.reset` 은 커밋된 offset 이 없을 때의 시작 위치이고 기본이 `latest` 라서, 새 그룹이 과거 데이터를 읽고 싶다면 `earliest` 로 바꿔야 합니다.
 
 ## 복제: leader, follower, ISR
 
-파티션마다 leader 하나와 follower 들이 있습니다. 읽기와 쓰기는 모두 leader 로 가고, follower 는 leader 를 pull 해서 같은 로그를 따라갑니다. **ISR(in-sync replicas)** 은 leader 를 충분히 따라오고 있는 복제본의 집합이고, `replica.lag.time.max.ms` 를 넘겨 뒤처진 복제본은 ISR 에서 빠집니다. ISR 의 복제본이 모두 받아야 레코드가 commit 되고, 그때부터 컨슈머에게 보입니다.
+파티션마다 leader 하나와 follower 들이 있습니다. **ISR(in-sync replicas)** 은 leader 를 충분히 따라오고 있는 복제본의 집합이고, `replica.lag.time.max.ms` 를 넘겨 뒤처진 복제본은 ISR 에서 빠집니다.
 
-여기서 `min.insync.replicas`(토픽 기본 1)가 안전망 역할을 합니다. `acks=all` 쓰기는 ISR 크기가 이 값 이상일 때만 성공하고, 모자라면 거절됩니다. replication factor 3 에 `min.insync.replicas=2` 로 두면 브로커 한 대가 죽어도 쓰기가 계속되고, 두 대가 죽으면 쓰기를 멈추는 대신 유실도 막습니다. 이 조합은 가용성보다 일관성을 고르는 선택입니다. leader 가 죽으면 컨트롤러가 ISR 안에서 새 leader 를 뽑고, ISR 밖의 복제본을 뽑는 unclean election 은 `unclean.leader.election.enable` 로 기본 꺼져 있습니다.
+![follower 의 pull 복제와 ISR 전원 수신 시 commit, 뒤처진 복제본의 ISR 이탈, min.insync.replicas 미만 쓰기 거절, ISR 안에서 새 leader 선출 애니메이션](@/assets/images/apache-kafka-replication-isr.gif)
+
+> ISR 이 `min.insync.replicas`(토픽 기본 1)보다 작으면 `acks=all` 쓰기는 거절됩니다. ISR 밖을 뽑는 unclean election 은 `unclean.leader.election.enable` 로 기본 꺼져 있습니다.
 
 ## 전달 보장과 트랜잭션
 
@@ -75,7 +71,9 @@ Kafka 문서는 전달 보장을 세 가지로 나눕니다.
 | at-least-once | 유실은 없고 중복될 수 있음 | 처리 후에 offset 커밋 (기본 성향)                   |
 | exactly-once  | 정확히 한 번 처리          | 멱등 프로듀서 + 트랜잭션, 컨슈머는 `read_committed` |
 
-exactly-once 는 "읽고, 처리하고, 다른 토픽에 쓰고, offset 을 커밋"하는 흐름을 하나의 트랜잭션으로 묶어서 얻습니다. 프로듀서에 `transactional.id` 를 주고, 컨슈머는 `isolation.level=read_committed`(기본은 `read_uncommitted`)와 `enable.auto.commit=false` 로 둡니다. 이 보장의 범위는 **Kafka 안에서 일어나는 읽기-처리-쓰기**입니다. 처리 중에 외부 DB 를 갱신하거나 HTTP 를 호출하면 그 부분은 트랜잭션 밖입니다. 외부 시스템에는 멱등한 쓰기를 설계하거나, [아웃박스 패턴](/posts/cqrs-event-sourcing/)처럼 다른 방법이 필요합니다.
+![offset 을 처리 전에 커밋하면 유실, 처리 후에 커밋하면 중복이 생기고, 읽기와 쓰기와 offset 커밋을 한 트랜잭션으로 묶으면 함께 확정되거나 취소되며 외부 DB 는 트랜잭션 밖인 애니메이션](@/assets/images/apache-kafka-delivery.gif)
+
+> 보장의 범위는 **Kafka 안의 읽기-처리-쓰기**입니다. 외부 DB 나 HTTP 는 멱등한 쓰기나 [아웃박스 패턴](/posts/cqrs-event-sourcing/)이 필요합니다.
 
 ## KRaft, 그리고 ZooKeeper 의 퇴장
 
@@ -114,7 +112,7 @@ bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic orders \
 bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group billing
 ```
 
-`--describe` 출력의 `Leader`, `Replicas`, `Isr` 세 열이 앞의 그림과 그대로 대응합니다. `kafka-consumer-groups.sh` 의 `LAG` 열은 "로그 끝 offset 에서 커밋된 offset 을 뺀 값"으로, 컨슈머가 밀리고 있는지 보는 가장 먼저 볼 지표입니다.
+`--describe` 출력의 `Leader`, `Replicas`, `Isr` 세 열이 복제 절의 ISR 그림과 그대로 대응합니다. `kafka-consumer-groups.sh` 의 `LAG` 열은 "로그 끝 offset 에서 커밋된 offset 을 뺀 값"으로, 컨슈머가 밀리고 있는지 보는 가장 먼저 볼 지표입니다.
 
 ## Kotlin 프로듀서와 컨슈머
 
@@ -233,7 +231,11 @@ offset 커밋이 `sendOffsetsToTransaction` 으로 출력 레코드와 같은 �
 
 Kafka 는 클라이언트 라이브러리 위에 두 가지 도구를 얹어 둡니다. **Kafka Streams** 는 토픽을 읽어 집계, 조인, 윈도우 연산을 하는 라이브러리이고 별도 클러스터 없이 애플리케이션 안에서 돕니다. **Kafka Connect** 는 DB 나 객체 스토리지 같은 외부 시스템과 토픽 사이의 입출력을 코드 없이 설정으로 잇는 프레임워크입니다. 보통 "DB 변경분을 토픽으로, 토픽을 검색 엔진으로"라는 파이프라인을 이 둘로 만듭니다.
 
-그리고 최근에 눈에 띄는 변화가 KIP-932 의 **share group**, 이른바 Queues for Kafka 입니다. 컨슈머 그룹에서는 파티션 하나를 컨슈머 한 명이 독점했지만, share group 에서는 여러 컨슈머가 같은 파티션의 레코드를 함께 처리하고 레코드 단위로 ack 합니다. 컨슈머가 파티션보다 많아도 되고, 레코드마다 전달 횟수를 세어 처리 못 하는 레코드를 따로 다룰 수 있습니다. 4.1 에서 프리뷰로 들어왔고 **4.2(2026년 2월 17일 릴리스)에서 production-ready** 가 되었습니다. 4.2 에는 처리 시간이 긴 레코드의 잠금을 연장하는 RENEW ack 타입도 함께 들어갔습니다. "작업 큐가 필요해서 Kafka 말고 별도 큐를 하나 더 운영한다"는 이유가 약해진 셈입니다. 다만 share group 은 순서 보장을 포기하는 대신 병렬도를 얻는 모델이라, 파티션 순서가 필요한 곳에는 여전히 컨슈머 그룹을 씁니다.
+최근에 눈에 띄는 변화가 KIP-932 의 **share group**, 이른바 Queues for Kafka 입니다. 컨슈머 그룹의 파티션 독점 대신 여러 컨슈머가 같은 파티션을 함께 처리하고 레코드 단위로 ack 합니다. 4.1 에서 프리뷰로 들어왔고 **4.2(2026년 2월 17일 릴리스)에서 production-ready** 가 되었습니다. "작업 큐가 필요해서 Kafka 말고 별도 큐를 하나 더 운영한다"는 이유가 약해진 셈입니다.
+
+![컨슈머 그룹은 파티션을 한 명이 독점하지만 share group 은 여러 컨슈머가 같은 파티션을 레코드 단위로 ack 하고 RENEW 로 잠금을 연장하는 애니메이션](@/assets/images/apache-kafka-share-group.gif)
+
+> 컨슈머가 파티션보다 많아도 되지만 순서를 포기합니다. 파티션 순서가 필요하면 컨슈머 그룹을 씁니다.
 
 ## RabbitMQ, SQS 와 무엇이 다른가
 
