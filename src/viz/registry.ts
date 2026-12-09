@@ -2,6 +2,13 @@ import type { Component } from "svelte";
 
 /** GIF basename (no hash, no extension) -> lazy visualization component. */
 export const registry: Record<string, () => Promise<{ default: Component }>> = {
+  "lb-round-robin-vs-least-connections": () => import("./net/LbRrVsLc.svelte"),
+  "lb-l4-vs-l7": () => import("./net/LbL4VsL7.svelte"),
+  "lb-modulo-vs-consistent-hash": () => import("./net/LbHashRing.svelte"),
+  "lb-health-check-failover": () => import("./net/LbHealthCheck.svelte"),
+  "api-rest-vs-graphql": () => import("./net/RestVsGraphql.svelte"),
+  "api-grpc-call-types": () => import("./net/GrpcCallTypes.svelte"),
+  "api-polling-vs-webhook": () => import("./net/PollingVsWebhook.svelte"),
   "sort-bubble": () => import("./sort/Bubble.svelte"),
   "sort-selection": () => import("./sort/Selection.svelte"),
   "sort-insertion": () => import("./sort/Insertion.svelte"),

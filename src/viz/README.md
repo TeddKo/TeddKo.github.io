@@ -24,3 +24,17 @@ That is all. `src/scripts/viz.ts` (loaded by `PostLayout.astro`) finds
 `#article img` whose src starts with `/<basename>.`, lazy-loads the component
 near the viewport, mounts it before the img and hides the img. It unmounts on
 `astro:before-swap` and re-inits on `astro:page-load`.
+
+## net group
+
+Instead of a Frames file, each module in `src/viz/net/` exports one `viz`
+(`NetViz`: `title`, `label`, `W`, `H`, `scenes()`), and `NetPlayer.svelte` draws
+its `scenes()`. The GIF is rendered from the same `scenes()` by
+`scripts/render-viz-gif.ts` (headless Chrome + ffmpeg; set `CHROME_PATH` if
+Chrome is not at the macOS default path). Fonts and frame PNGs are cached in
+`.cache/viz-gif/`. Numeric asserts go in `scripts/check-net.ts`.
+
+```bash
+node --experimental-strip-types scripts/render-viz-gif.ts \
+  src/viz/net/lbHashRing.ts src/assets/images/lb-modulo-vs-consistent-hash.gif
+```
