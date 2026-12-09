@@ -79,12 +79,22 @@ async function pool<T>(n: number, items: T[], fn: (x: T, i: number) => Promise<v
 }
 
 const pad = (i: number) => String(i).padStart(2, "0");
-const htmls: string[] = scenes.map((s: any, i: number) => { const p = join(outDir, pad(i) + ".html"); writeFileSync(p, page(s)); return p; });
+type Frame = { html: string; scene: number; last: boolean };
+const frames: Frame[] = [];
+scenes.forEach((s: any, i: number) => {
+  const steps: string[] = s.steps ?? [s.svg];
+  steps.forEach((svg, k) => {
+    const p = join(outDir, pad(i) + "_" + pad(k) + ".html");
+    writeFileSync(p, page({ svg, caption: s.caption }));
+    frames.push({ html: p, scene: i, last: k === steps.length - 1 });
+  });
+});
+const htmls = frames.map(f => f.html);
 
 const heights: number[] = [];
-await pool(6, htmls, async (h, i) => {
-  const { stdout } = await chrome(["--window-size=" + PAGE_W + ",2000", "--dump-dom", "file://" + h]);
-  heights[i] = Number(/<title>(\d+)<\/title>/.exec(stdout)?.[1]);
+await pool(6, frames.filter(f => f.last), async f => {
+  const { stdout } = await chrome(["--window-size=" + PAGE_W + ",2000", "--dump-dom", "file://" + f.html]);
+  heights[f.scene] = Number(/<title>(\d+)<\/title>/.exec(stdout)?.[1]);
 });
 const H = Math.max(...heights);
 await pool(6, htmls, async (h) => {
@@ -92,7 +102,9 @@ await pool(6, htmls, async (h) => {
 });
 
 const dur = (i: number) => (i === scenes.length - 1 ? 3.2 : scenes[i].caption.length > 40 ? 2.2 : 1.6);
-const list = scenes.map((_: unknown, i: number) => `file '${join(outDir, pad(i) + ".png")}'\nduration ${dur(i)}`).join("\n") + `\nfile '${join(outDir, pad(scenes.length - 1) + ".png")}'\n`;
+const png = (f: Frame) => f.html.replace(".html", ".png");
+const delay = (f: Frame) => (f.last ? dur(f.scene) : ((scenes[f.scene].stepMs ?? 140) * 1.5) / 1000);
+const list = frames.map(f => `file '${png(f)}'\nduration ${delay(f)}`).join("\n") + `\nfile '${png(frames[frames.length - 1])}'\n`;
 writeFileSync(join(outDir, "list.txt"), list);
 await run("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(outDir, "list.txt"),
   "-vf", "split[a][b];[a]palettegen=max_colors=96:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",

@@ -1,4 +1,15 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  arrow,
+  circle,
+  line,
+  lerp,
+  moveAlong,
+  rect,
+  text,
+  tween,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
 
 export const SERVERS = 3;
 export const LONG_TICKS = 7;
@@ -52,76 +63,122 @@ function leastConnections(servers: Req[][]): number {
 }
 
 const PW = 325;
-const PH = 250;
+const PH = 230;
 const PY = 28;
 const PX = [10, 345];
-const ROW0 = 46;
-const ROW_H = 62;
+const MAX = 3;
+const CAP = 2;
+const D = 1;
+const M = 3;
+const F = 1;
+const GROUP = 3;
 
-function panel(
-  px: number,
-  label: string,
-  sub: string,
-  t: Tick | null,
-  nextServer: number | null,
-  peaks: number[],
-  hotPeak: boolean
-): string {
-  let g = rect(px, PY, PW, PH, "panel", 8);
-  g += text(px + PW / 2, PY + 20, label, "h");
-  g += text(px + PW / 2, PY + 37, sub, "sm mut");
+type St = {
+  lens: number[];
+  dot: { x: number; y: number; long: boolean } | null;
+  hl: number;
+  peaks: number[] | null;
+};
+
+const mid = (s: number) => PY + 52 + s * 62;
+const CY = mid(1);
+
+function panel(px: number, label: string, st: St): string {
+  let g =
+    rect(px, PY, PW, PH, "panel", 8) + text(px + PW / 2, PY + 22, label, "h");
+  if (st.dot)
+    g += st.dot.long
+      ? circle(st.dot.x, st.dot.y, 7, "act")
+      : circle(st.dot.x, st.dot.y, 5, "box");
+  g +=
+    rect(px + 10, CY - 15, 44, 30, "box", 6) +
+    text(px + 32, CY + 4, "요청", "b");
+  g +=
+    rect(px + 86, CY - 15, 40, 30, "box", 6) +
+    text(px + 106, CY + 4, "LB", "b");
+  g += arrow(px + 54, CY, px + 85, CY, "wire");
   for (let s = 0; s < SERVERS; s++) {
-    const top = PY + ROW0 + s * ROW_H;
-    const mid = top + 27;
-    const chosen = t !== null && t.server === s;
-    g += rect(px + 8, top, PW - 16, 54, chosen ? "cmp" : "panel", 6);
-    g += rect(px + 16, mid - 15, 34, 30, "box", 6);
-    g += text(px + 33, mid + 4, "S" + (s + 1), "b");
-    if (nextServer === s) g += arrow(px + 5, mid, px + 15, mid, "wire");
-    const list = t ? t.servers[s] : [];
-    let cx = px + 68;
-    for (const r of list) {
-      const w = r.long ? 52 : 36;
-      const isNew = t !== null && r.id === t.req.id;
+    const m = mid(s);
+    const n = Math.min(MAX, st.lens[s]);
+    g += line(px + 126, CY, px + 160, m, "wire faint");
+    g += rect(px + 162, m - 24, PW - 170, 48, st.hl === s ? "cmp" : "panel", 6);
+    g +=
+      rect(px + 170, m - 15, 30, 30, "box", 6) +
+      text(px + 185, m + 4, "S" + (s + 1), "b");
+    g += rect(px + 208, m - 7, 90, 14, "panel", 3);
+    if (n > 0.02)
       g += rect(
-        cx,
-        mid - 12,
-        w,
-        24,
-        isNew ? "act" : r.long ? "bluebox" : "box",
-        5
+        px + 208,
+        m - 7,
+        n * 30,
+        14,
+        st.lens[s] > CAP ? "act" : "bluebox",
+        3
       );
+    g += line(px + 268, m - 10, px + 268, m + 10, "wire dash");
+    g += text(px + 312, m + 4, Math.round(st.lens[s]), "b", "end");
+    if (st.peaks)
       g += text(
-        cx + w / 2,
-        mid + 4,
-        "R" + r.id,
-        isNew || r.long ? "b inv" : "b"
+        px + 298,
+        m + 21,
+        "피크 " + st.peaks[s],
+        st.peaks[s] > CAP ? "sm hot b" : "sm mut",
+        "end"
       );
-      cx += w + 4;
-    }
-    if (chosen) g += arrow(px + 52, mid, px + 64, mid, "wire hot");
-    g += text(px + PW - 14, mid - 2, "활성 " + list.length, "b", "end");
-    const hot = hotPeak && peaks[s] > 1 && peaks[s] === Math.max(...peaks);
-    g += text(
-      px + PW - 14,
-      mid + 13,
-      "피크 " + peaks[s],
-      hot ? "sm hot b" : "sm mut",
-      "end"
-    );
   }
+  g += text(px + 268, mid(0) - 29, "한계 " + CAP, "sm mut");
   return g;
 }
 
 function legend(y: number): string {
   return (
-    rect(176, y - 10, 28, 14, "bluebox", 4) +
-    text(210, y + 1, "긴 요청 (" + LONG_TICKS + "틱)", "sm mut", "start") +
-    rect(312, y - 10, 18, 14, "box", 4) +
-    text(336, y + 1, "짧은 요청 (1틱)", "sm mut", "start") +
-    rect(462, y - 10, 18, 14, "act", 4) +
-    text(486, y + 1, "방금 배정", "sm mut", "start")
+    circle(210, y - 3, 7, "act") +
+    text(224, y + 1, "긴 요청", "sm mut", "start") +
+    circle(318, y - 3, 5, "box") +
+    text(329, y + 1, "짧은 요청", "sm mut", "start") +
+    rect(430, y - 10, 24, 14, "bluebox", 3) +
+    text(460, y + 1, "활성 연결", "sm mut", "start")
   );
+}
+
+const draw = (head: string, a: St, b: St, foot = legend(PY + PH + 22)) =>
+  text(340, 16, head, "b") +
+  panel(PX[0], "라운드 로빈", a) +
+  panel(PX[1], "최소 연결", b) +
+  foot;
+
+const still = (lens: number[], peaks: number[] | null = null): St => ({
+  lens,
+  dot: null,
+  hl: -1,
+  peaks,
+});
+
+/** 이전 틱 상태에서 끝난 요청이 빠지고(D), 점이 서버로 날아가고(M), 막대가 찬다(F). */
+function timeline(px: number, prev: Req[][], tick: number, t: Tick): St[] {
+  const pre = prev.map(a => a.length);
+  const post = prev.map(a => a.filter(r => r.end > tick).length);
+  const after = t.servers.map(a => a.length);
+  const mix = (x: number[], y: number[], f: number) =>
+    x.map((v, i) => lerp(v, y[i], f));
+  return [
+    ...tween(D, f => still(mix(pre, post, f))),
+    ...moveAlong(
+      [
+        [px + 32, CY],
+        [px + 106, CY],
+        [px + 150, mid(t.server)],
+      ],
+      M,
+      (x, y) => ({
+        lens: post,
+        dot: { x, y, long: t.req.long },
+        hl: -1,
+        peaks: null,
+      })
+    ),
+    ...tween(F, f => ({ ...still(mix(post, after, f)), hl: t.server })),
+  ];
 }
 
 const fmt = (a: number[]) =>
@@ -132,129 +189,94 @@ export const viz: NetViz = {
   label:
     "서버 세 대에 요청 아홉 개를 라운드 로빈과 최소 연결 방식으로 배정하는 과정",
   W: 680,
-  H: 310,
+  H: 304,
   scenes(): Scene[] {
     const rr = simulate("rr");
     const lc = simulate("lc");
-    const none = [0, 0, 0];
-    const frame = (
-      head: string,
-      a: Tick | null,
-      b: Tick | null,
-      na: number | null,
-      nb: number | null,
-      pa: number[],
-      pb: number[],
-      hot: boolean,
-      foot = legend(PY + PH + 20)
-    ) =>
-      text(340, 16, head, "b") +
-      panel(
-        PX[0],
-        "Round Robin",
-        na === null ? "차례대로 돌아가며 배정" : "다음 차례: S" + (na + 1),
-        a,
-        na,
-        pa,
-        hot
-      ) +
-      panel(
-        PX[1],
-        "Least Connections",
-        nb === null
-          ? "활성 연결이 가장 적은 서버에 배정"
-          : "활성 최소: S" + (nb + 1),
-        b,
-        nb,
-        pb,
-        hot
-      ) +
-      foot;
+    const zero = [0, 0, 0];
     const scenes: Scene[] = [
       {
-        svg: frame(
-          "서버 3대 · 요청 R1~R9 가 한 틱에 하나씩 도착",
-          null,
-          null,
-          0,
-          0,
-          none,
-          none,
-          false
-        ),
+        svg: draw("요청 R1~R9 · 서버 3대", still(zero), still(zero)),
         caption:
-          "동일 사양 서버 3대에 요청 9개가 한 틱에 하나씩 옵니다. R1, R4, R7 은 긴 요청입니다.",
+          "동일 사양 서버 3대에 요청 9개가 한 틱에 하나씩 오고, R1, R4, R7 은 긴 요청입니다.",
       },
     ];
-    for (let i = 0; i < REQUESTS; i++) {
-      const a = rr[i];
-      const b = lc[i];
-      const r = a.req;
-      const head =
-        "틱 " + a.tick + " · R" + r.id + " 도착" + (r.long ? " (긴 요청)" : "");
-      const caption = r.long
-        ? "R" +
-          r.id +
-          " 는 긴 요청입니다. RR 은 S" +
-          (a.server + 1) +
-          " 에 활성 " +
-          a.servers[a.server].length +
-          "개, LC 는 S" +
-          (b.server + 1) +
-          " 에 활성 " +
-          b.servers[b.server].length +
-          "개로 둡니다."
-        : "R" +
-          r.id +
-          " 도착. RR 은 S" +
-          (a.server + 1) +
-          " 에, LC 는 S" +
-          (b.server + 1) +
-          " 에 배정합니다.";
+    for (let g = 0; g < REQUESTS; g += GROUP) {
+      const steps: string[] = [];
+      for (let i = g; i < g + GROUP; i++) {
+        const a = rr[i];
+        const b = lc[i];
+        const ta = timeline(
+          PX[0],
+          i ? rr[i - 1].servers : [[], [], []],
+          a.tick,
+          a
+        );
+        const tb = timeline(
+          PX[1],
+          i ? lc[i - 1].servers : [[], [], []],
+          b.tick,
+          b
+        );
+        const head =
+          "R" + a.req.id + " 도착" + (a.req.long ? " (긴 요청)" : "");
+        ta.forEach((st, k) => steps.push(draw(head, st, tb[k])));
+      }
+      const ids = rr.slice(g, g + GROUP);
+      const to = (t: Tick[]) =>
+        t
+          .slice(g, g + GROUP)
+          .map(x => "S" + (x.server + 1))
+          .join("·");
       scenes.push({
-        svg: frame(head, a, b, a.next, b.next, a.peaks, b.peaks, false),
-        caption,
+        svg: steps[steps.length - 1],
+        steps,
+        stepMs: 90,
+        caption:
+          "R" +
+          ids[0].req.id +
+          "~R" +
+          ids[GROUP - 1].req.id +
+          " 도착, 긴 요청은 R" +
+          ids.find(x => x.req.long)!.req.id +
+          ". 배정은 RR " +
+          to(rr) +
+          ", LC " +
+          to(lc) +
+          ".",
       });
     }
-    const settled = (t: Tick): Tick => ({
-      ...t,
-      server: -1,
-      req: { ...t.req, id: -1 },
-    });
-    const ra = settled(rr[REQUESTS - 1]);
-    const la = settled(lc[REQUESTS - 1]);
+    const ra = rr[REQUESTS - 1];
+    const la = lc[REQUESTS - 1];
+    const fin = (head: string, foot?: string) =>
+      draw(
+        head,
+        still(
+          ra.servers.map(x => x.length),
+          ra.peaks
+        ),
+        still(
+          la.servers.map(x => x.length),
+          la.peaks
+        ),
+        foot
+      );
     scenes.push({
-      svg: frame(
-        "피크 활성 수 (서버별 최대)",
-        ra,
-        la,
-        null,
-        null,
-        ra.peaks,
-        la.peaks,
-        true
-      ),
+      svg: fin("서버별 피크 활성 수"),
       caption:
         "피크 활성 수는 RR 이 " +
         fmt(ra.peaks) +
         ", LC 는 " +
         fmt(la.peaks) +
-        " 입니다. RR 은 S1 에 몰립니다.",
+        " 이고 RR 은 S1 에 몰립니다.",
     });
     scenes.push({
-      svg: frame(
+      svg: fin(
         "정리",
-        ra,
-        la,
-        null,
-        null,
-        ra.peaks,
-        la.peaks,
-        true,
         text(
           340,
-          PY + PH + 20,
-          "서버 사양이 다르면 서버마다 가중치(weight)를 줍니다",
+          PY + PH + 22,
+          "서버별 가중치 (weight) 로 사양 차이 반영",
           "sm mut"
         )
       ),

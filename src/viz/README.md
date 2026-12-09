@@ -34,6 +34,13 @@ its `scenes()`. The GIF is rendered from the same `scenes()` by
 Chrome is not at the macOS default path). Fonts and frame PNGs are cached in
 `.cache/viz-gif/`. Numeric asserts go in `scripts/check-net.ts`.
 
+Motion: a `Scene` may carry `steps?: string[]` (sub-frame SVGs sharing the
+caption; the last must equal `svg`) and `stepMs?` (default 140). Player plays
+them at `stepMs / speed`, then dwells as usual; prev/next/seek stay per scene,
+and reduced-motion shows only the last step. The GIF renderer writes every step
+with its own delay (`stepMs * 1.5`). `svg.ts` has `tween`, `lerp` and
+`moveAlong(points, n, draw)` to build the steps; keep the GIF under 150KB.
+
 ```bash
 node --experimental-strip-types scripts/render-viz-gif.ts \
   src/viz/net/lbHashRing.ts src/assets/images/lb-modulo-vs-consistent-hash.gif
