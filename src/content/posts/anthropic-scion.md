@@ -1,7 +1,7 @@
 ---
 title: "Anthropic 이 git 을 버리고 Scion 을 만든 이유, 그리고 우리 팀에 필요한가"
 description: "Anthropic 엔지니어링 블로그가 공개한 소스 컨트롤 시스템 Scion 의 설계를 Sapling, Mononoke, EdenFS, git 의 partial clone 과 sparse-checkout 에 견주어 보고, 일반 팀이 가져갈 부분을 정리했습니다."
-pubDatetime: 2026-11-09T12:04:00+09:00
+pubDatetime: 2026-12-04T21:40:00+09:00
 category: git
 tags:
   - Git

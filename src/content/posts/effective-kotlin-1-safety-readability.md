@@ -2,7 +2,6 @@
 title: "Effective Kotlin 정리 1편: 안전성과 가독성 (Item 1~18)"
 description: "Marcin Moskała 의 Effective Kotlin 1장과 2장을 정리했습니다. 가변성과 스코프, 플랫폼 타입, require/check, null 과 Failure, use, 연산자 오버로딩, 프로퍼티와 함수의 구분까지 18개 항목을 짧은 예제와 함께 훑습니다."
 pubDatetime: 2024-11-26T21:30:00+09:00
-modDatetime: 2026-12-09T10:59:34+09:00
 category: kotlin
 tags:
   - Effective Kotlin

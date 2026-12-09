@@ -1,7 +1,7 @@
 ---
 title: "React, Vue, Svelte, Angular, SolidJS 중 무엇을 고를까"
 description: "React, Vue, Svelte, Angular, SolidJS 의 렌더링 모델, 반응성, 메타 프레임워크를 나란히 놓고, 최신 버전과 프로젝트 성격별 선택 기준을 적었습니다."
-pubDatetime: 2026-11-08T20:47:00+09:00
+pubDatetime: 2026-11-06T21:30:00+09:00
 category: frontend
 tags:
   - React

@@ -1,7 +1,7 @@
 ---
 title: "서버 응답은 왜 XML 에서 JSON 으로 넘어왔을까"
 description: "SOAP 과 XSD 가 중심이던 XML 시대에서 REST 와 JSON 으로 옮겨 온 이유를 데이터 모델, 용량, 파싱 보안, 도구 측면에서 같은 payload 로 비교하고, XML 이 지금도 쓰이는 곳과 JSON 의 약점, 바이너리 포맷까지 정리했습니다."
-pubDatetime: 2026-11-09T07:41:00+09:00
+pubDatetime: 2026-11-15T21:20:00+09:00
 category: server
 tags:
   - XML

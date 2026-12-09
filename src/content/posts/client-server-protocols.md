@@ -1,7 +1,7 @@
 ---
 title: "REST 로 충분한 줄 알았는데, 모바일 앱은 프로토콜을 하나씩 더 쓰게 됩니다"
 description: "TCP, UDP 와 TLS 1.3 위에서 HTTP/1.1, HTTP/2, HTTP/3 이 어떻게 달라졌는지 보고, 그 위에 올라가는 REST, GraphQL, gRPC, WebSocket, SSE, MQTT, 푸시를 요청-응답, 서버 푸시, 양방향 스트리밍으로 나눠 언제 무엇을 고를지 정리했습니다."
-pubDatetime: 2026-11-09T08:09:00+09:00
+pubDatetime: 2026-11-17T21:30:00+09:00
 category: server
 tags:
   - HTTP

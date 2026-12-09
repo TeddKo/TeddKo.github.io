@@ -1,7 +1,7 @@
 ---
 title: "git 이 불편해서가 아니라 스택 PR 때문에 jj 와 Sapling 을 열어 봤습니다"
 description: "Jujutsu(jj), Meta 의 Sapling, Graphite·ghstack·git-branchless 같은 스택 도구를 plain git 과 비교했습니다. 데이터 모델, undo, 충돌 처리, 기존 GitHub 원격과의 호환, 팀 도입 비용을 명령어 대조표와 함께 정리했습니다."
-pubDatetime: 2026-11-09T09:55:00+09:00
+pubDatetime: 2026-11-23T21:40:00+09:00
 category: git
 tags:
   - Git

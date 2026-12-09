@@ -1,7 +1,7 @@
 ---
 title: "AWS, Azure, GCP 를 서비스 이름표로 외우지 않고 고르는 법"
 description: "세 클라우드의 서비스 대응표, 계정과 권한 구조의 차이, 요금 할인 모델, 서울 리전, 프리티어를 정리하고, 모바일 개발자 입장에서 Firebase 가 얹힌 GCP 를 포함해 상황별로 무엇을 먼저 볼지 적었습니다."
-pubDatetime: 2026-11-09T11:26:00+09:00
+pubDatetime: 2026-12-02T22:00:00+09:00
 category: server
 tags:
   - AWS

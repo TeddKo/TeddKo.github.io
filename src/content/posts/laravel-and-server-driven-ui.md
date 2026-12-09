@@ -1,7 +1,7 @@
 ---
 title: "프런트엔드를 서버 프레임워크로 만든다면, Laravel 부터 LiveView 와 Blazor 까지"
 description: "Laravel 의 Blade, Livewire, Inertia 를 중심으로 Symfony UX, Rails Hotwire, Phoenix LiveView, Django, Blazor 가 화면 상태와 상호작용을 어디서 처리하는지 비교하고, 언제 JS SPA 로 넘어가야 하는지 적었습니다."
-pubDatetime: 2026-11-08T20:59:00+09:00
+pubDatetime: 2026-11-07T21:10:00+09:00
 category: frontend
 tags:
   - Laravel

@@ -1,7 +1,7 @@
 ---
 title: "MySQL, Oracle, PostgreSQL 은 같은 SQL 을 써도 같은 데이터베이스가 아닙니다"
 description: "MySQL(MariaDB), Oracle, PostgreSQL 의 라이선스, MVCC, 기본 격리 수준, upsert 와 JSON 문법, 벡터 검색을 나란히 놓고 최신 버전과 인기 지표, 어떤 상황에 무엇을 고를지까지 적었습니다."
-pubDatetime: 2026-11-08T22:06:00+09:00
+pubDatetime: 2026-11-09T20:40:00+09:00
 category: server
 tags:
   - MySQL

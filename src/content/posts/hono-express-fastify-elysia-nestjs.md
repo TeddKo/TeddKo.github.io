@@ -1,7 +1,7 @@
 ---
 title: "Hono, Express, Fastify, Elysia, NestJS 중 무엇을 쓸까, 같은 엔드포인트로 비교해 봤습니다"
 description: "Web Standard 위의 Hono 와 Elysia, Node http 위의 Express 와 Fastify, 구조를 강제하는 NestJS 를 같은 GET 엔드포인트로 나란히 놓고 런타임, 검증, DI, 성능 수치 읽는 법, 버전 상태와 선택 기준을 적었습니다."
-pubDatetime: 2026-11-08T21:13:00+09:00
+pubDatetime: 2026-11-08T20:30:00+09:00
 category: server
 tags:
   - Hono

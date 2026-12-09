@@ -1,7 +1,7 @@
 ---
 title: "Vercel 은 BaaS 가 아니라 프론트엔드 배포 플랫폼입니다"
 description: "Vercel 이 실제로 무엇을 해 주는 서비스인지, Fluid compute 와 Routing Middleware, 저장소, AI Gateway, 요금제, 락인 문제까지 정리하고 Cloudflare 와 셀프 호스팅 대안도 함께 비교했습니다."
-pubDatetime: 2026-11-08T22:52:00+09:00
+pubDatetime: 2026-11-07T22:30:00+09:00
 category: frontend
 tags:
   - Vercel
