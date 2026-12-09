@@ -16,15 +16,17 @@ tags:
 
 ## 세션은 번호표입니다
 
-로그인하면 서버가 사용자 정보와 만료 시각을 저장소에 기록하고, 그 레코드를 가리키는 무작위 ID 만 쿠키로 내려줍니다. 요청마다 서버가 그 ID 로 저장소를 조회합니다. ID 는 의미 없는 불투명(opaque)한 값이라 정보는 전부 서버에 있습니다.
+아래 그림이 두 방식의 로그인, 요청, 만료 후 갱신을 나란히 보여줍니다. 세션의 ID 는 의미 없는 불투명(opaque)한 값이라 정보는 전부 서버에 있습니다.
 
-![세션은 로그인 때 서버 저장소에 기록하고 요청마다 sid 쿠키로 조회하며, JWT 는 서명한 access token 을 Bearer 로 보내 서명과 exp, aud 만 검증하고 만료되면 refresh token 으로 갱신하는 흐름](@/assets/images/auth-session-vs-jwt.gif)
+![세션은 로그인 때 저장소에 기록하고 무작위 ID 를 sid 쿠키로 내려 요청마다 조회, JWT 는 Bearer 로 서명·exp·aud 만 검증하고 만료되면 refresh 로 갱신](@/assets/images/auth-session-vs-jwt.gif)
+
+> 세션은 서버 저장소에 사용자 정보를 두고 무작위 ID 만 쿠키로 내려 요청마다 조회합니다. JWT 는 서명한 토큰을 내려 서버가 서명, exp, aud 만 확인합니다. 세션은 매번 저장소를 읽는 대신 즉시 폐기할 수 있습니다.
 
 - ID 는 추측 불가여야 합니다. OWASP 는 최소 64비트 엔트로피, 직접 만든다면 CSPRNG 로 128비트 이상을 권합니다.
 - 로그인 직후 ID 를 재발급해 session fixation 을 막습니다.
 - 로그아웃은 쿠키만 지우지 말고 서버 레코드를 무효화합니다. 유출된 ID 가 살아 있기 때문입니다.
 - 서버 메모리 저장은 서버가 여러 대면 sticky session 과 쏠림이 생기고 서버가 죽으면 세션이 사라지므로, 보통 Redis 같은 공유 저장소에 모아 서버는 무상태로 둡니다([RDBMS 와 NoSQL](/posts/rdbms-vs-nosql/)).
-- 요청마다 읽는 비용이 드는 대신 **사용자를 즉시 쫓아낼 수 있습니다.** 비밀번호를 바꾼 사용자의 다른 기기 세션을 전부 지우는 것도 레코드 삭제 한 줄입니다.
+- 비밀번호를 바꾼 사용자의 다른 기기 세션을 전부 지우는 것도 레코드 삭제 한 줄입니다.
 
 ### 쿠키 속성이 보안의 절반입니다
 
@@ -47,7 +49,11 @@ eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.<payload>.<signature>
  └ header                              └ claims   └ 서명
 ```
 
-앞의 둘은 JSON 의 base64url 이고 서명은 JWS(RFC 7515)입니다. **payload 는 암호화가 아니라 인코딩입니다.** 누구나 읽을 수 있고, 서명은 "누가 바꾸지 못했다"를 보장할 뿐 "누가 못 본다"를 보장하지 않으므로 민감값은 넣지 않습니다. 숨겨야 한다면 JWE(RFC 7516)가 있습니다. payload 를 읽는 코드는 이렇습니다.
+![JWT 의 header.payload.signature 를 base64url 디코드하면 JSON 이 그대로 읽히고, payload 를 바꾸면 서명 검증에서 거부되는 과정](@/assets/images/auth-jwt-anatomy.gif)
+
+> JWT 는 header.payload.signature 세 덩어리이고 앞의 둘은 JSON 을 base64url 로 인코딩한 값이라 디코드만 하면 읽힙니다. 암호화가 아니므로 민감값은 넣지 않습니다. 서명은 변조를 막을 뿐 열람은 막지 못해서, payload 를 바꾸면 서명 검증에서 거부됩니다.
+
+서명은 JWS(RFC 7515)입니다. 숨겨야 한다면 JWE(RFC 7516)가 있습니다. payload 를 읽는 코드는 이렇습니다.
 
 ```kotlin
 import android.util.Base64
@@ -83,10 +89,12 @@ fun decodeJwtPayload(token: String): JSONObject {
 
 "조회 없이 검증"이라는 장점이 그대로 단점이 됩니다. 서버가 기억하지 않으니 `exp` 전에 폐기할 수 없고, 기기를 분실하거나 비밀번호를 바꿔도 만료까지 통과합니다. 해법입니다.
 
-- access token 은 5~15분으로 짧게 두어 탈취돼도 피해 시간을 제한하고, refresh token 은 길게 둡니다. refresh token 은 JWT 일 필요 없이 **서버가 기록하는 불투명 값**이고, 폐기는 이것을 삭제합니다. 결국 상태를 서버에 두는 부분이 refresh 쪽으로 옮겨 갔을 뿐입니다.
-- rotation: refresh 마다 새로 발급하고 이전 것은 폐기하며, 재사용되면 탈취로 보고(`400 invalid_grant` 로 거부) 그 계열을 전부 무효화합니다.
+- access token 은 5~15분으로 짧게 두어 탈취돼도 피해 시간을 제한하고, refresh token 은 길게 둡니다. refresh token 은 JWT 일 필요 없이 **서버가 기록하는 불투명 값**이고, 폐기는 이것을 삭제합니다.
+- rotation 과 재사용 탐지는 아래 그림과 같습니다.
 
-![refresh token R1 을 쓰면 새 R2 가 발급되고 R1 은 사용됨이 되며, 탈취된 R1 이 다시 오면 서버가 재사용으로 보고 R1 과 R2 계열 전체를 폐기하는 과정](@/assets/images/auth-refresh-rotation.gif)
+![rotation: R1 을 쓰면 새 R2 발급·R1 사용됨, 탈취된 R1 재사용 시 400 invalid_grant 와 R1·R2 계열 전체 폐기](@/assets/images/auth-refresh-rotation.gif)
+
+> refresh 마다 서버가 쓴 R1 을 사용됨으로 바꾸고 새 R2 를 발급하는 것이 rotation 입니다. 이미 쓴 R1 이 다시 들어오면 탈취로 보고 그 계열을 전부 폐기하므로 정상 앱도 다시 로그인해야 하지만, 탈취된 토큰은 더 쓸 수 없습니다. JWT 는 상태가 없어진 것이 아니라 refresh 쪽으로 옮겨 갔을 뿐입니다.
 
 - RFC 9700(OAuth 2.0 보안 BCP): 퍼블릭 클라이언트의 refresh token 은 sender-constrained 이거나 rotation 필수입니다. 모바일 앱이 퍼블릭 클라이언트입니다.
 - 즉시 폐기가 필요하면 denylist(폐기한 `jti` 를 만료까지만 보관하니 목록이 작습니다)나 token version(클레임과 사용자 레코드를 비교, 비밀번호 변경 시 증가)을 씁니다. 둘 다 조회가 들어가 세션과 비용이 비슷해집니다.
@@ -95,8 +103,11 @@ fun decodeJwtPayload(token: String): JSONObject {
 
 RFC 8725(JWT BCP)가 정리한 검증 실수입니다.
 
-- **`alg=none`**: 서명 없는 JWT 표현입니다. 라이브러리가 헤더를 믿으면 서명을 지운 토큰이 통과합니다. 호출자가 명시하지 않으면 none 토큰을 만들지도 받아들이지도 않아야 합니다.
-- **알고리즘 혼동**: RS256 서버에서 검증이 헤더 `alg` 를 따르면, `HS256` 으로 바꾸고 공개키를 HMAC 비밀로 쓴 토큰이 통과합니다. 허용 알고리즘을 서버에서 고정하고 키마다 알고리즘을 묶어 둡니다. 헤더는 참고 정보일 뿐 결정권이 없어야 합니다.
+![alg=none 과 RS256 공개키를 HS256 비밀로 쓴 위조 토큰이 헤더 alg 를 따르는 서버는 통과하고 알고리즘을 RS256 으로 고정한 서버는 거부](@/assets/images/auth-alg-confusion.gif)
+
+> alg=none 토큰과 RS256 공개키를 HS256 비밀로 서명한 토큰은 서버가 헤더 alg 를 믿으면 통과합니다. 서버가 허용 알고리즘을 RS256 으로 고정하고 키마다 알고리즘을 묶으면 둘 다 거부됩니다.
+
+- **`alg` 신뢰(`none`, 알고리즘 혼동)**: 호출자가 명시하지 않으면 none 토큰을 만들지도 받아들이지도 않아야 합니다.
 - **`iss`, `aud` 검증 누락**: 같은 인증 서버가 여러 서비스용 토큰을 발급한다면 A 서비스용 토큰으로 B 서비스를 호출할 수 있습니다. 발급자와 대상을 검증해 종류가 다른 JWT 는 서로 거부되게 합니다.
 - **헤더 값 맹신**: `kid` 를 DB 조회·파일 경로에 그대로 쓰거나 `jku`, `x5u` 를 따라가면 인젝션과 SSRF 가 됩니다.
 
@@ -108,9 +119,12 @@ RFC 8725(JWT BCP)가 정리한 검증 실수입니다.
 
 ## 모바일 앱에서는 어떻게 다른가
 
-앱에는 쿠키 자동 전송도 CSRF 도 없고, 문제는 **토큰을 어디에 안전하게 두느냐**입니다. access token 은 메모리에 둬도 되지만, 앱을 재시작해도 로그인이 유지되려면 refresh token 은 디스크에 있어야 합니다. 평문 SharedPreferences 는 루팅·백업 유출에 읽힙니다.
+앱에는 쿠키 자동 전송도 CSRF 도 없고, 문제는 **토큰을 어디에 안전하게 두느냐**입니다. access token 은 메모리에 둬도 되지만, 앱을 재시작해도 로그인이 유지되려면 refresh token 은 디스크에 있어야 합니다.
+`androidx.security:security-crypto` 1.1.0(2025년 7월 30일)에서 `EncryptedSharedPreferences` 를 포함한 모든 API 가 deprecated 되었고 이후 릴리스는 없습니다. 대체는 플랫폼 API 와 Android Keystore 직접 사용이며, 흐름은 아래와 같습니다. 기존 코드는 당장 깨지지 않지만 마이그레이션 계획이 필요합니다.
 
-`androidx.security:security-crypto` 1.1.0(2025년 7월 30일)에서 `EncryptedSharedPreferences` 를 포함한 모든 API 가 deprecated 되었고 이후 릴리스는 없습니다. 대체는 플랫폼 API 와 Android Keystore 직접 사용입니다. Keystore 에 AES-GCM 키를 만들고, 암호화한 refresh token 을 DataStore 나 파일에 저장합니다. 키 재료는 앱 프로세스로 들어오지 않고 기기에 따라 TEE 나 StrongBox 에 묶여 꺼낼 수 없습니다. 기존 코드는 당장 깨지지 않지만 마이그레이션 계획이 필요합니다.
+![Keystore 의 AES-GCM 키로 refresh token 을 암호화해 IV 와 이어 저장하고 재시작 때 복호화, 평문 저장과 달리 저장소·백업이 유출돼도 암호문뿐](@/assets/images/auth-keystore.gif)
+
+> Keystore 에 만든 AES-GCM 256비트 키는 기기 안에 묶여 앱으로 꺼낼 수 없고, 암호화와 복호화는 키 옆에서 일어납니다. refresh token 은 IV 12바이트에 암호문(태그 16바이트 포함)을 이어 붙여 DataStore 나 파일에 저장하고, 재시작하면 앞 12바이트를 IV 로 떼어 복호화합니다. 평문 SharedPreferences 와 달리 저장소 파일이나 백업이 유출돼도 암호문뿐입니다. 다만 루팅된 기기에서는 앱 UID 로 Keystore 에 복호화를 시킬 수 있어 막지 못합니다.
 
 ```kotlin
 import android.security.keystore.KeyGenParameterSpec
@@ -147,7 +161,7 @@ fun encrypt(plain: ByteArray): ByteArray {
 }
 ```
 
-복호화는 앞 12바이트를 IV 로 떼어 `GCMParameterSpec(128, iv)` 로 초기화합니다. Keystore 호출은 느릴 수 있으니 메인 스레드에서 피합니다. iOS 는 Keychain 입니다. 원칙은 같아서, 토큰은 앱 전용의 보호된 저장소에 두고 로그에 찍지 않으며 백업에서 뺍니다.
+복호화는 `GCMParameterSpec(128, iv)` 로 초기화합니다. Keystore 호출은 느릴 수 있으니 메인 스레드에서 피합니다. iOS 는 Keychain 입니다. 원칙은 같아서, 토큰은 앱 전용의 보호된 저장소에 두고 로그에 찍지 않으며 백업에서 뺍니다.
 
 ### OkHttp Authenticator 로 갱신 처리
 
@@ -186,11 +200,13 @@ class TokenAuthenticator(
 }
 ```
 
-- `synchronized`: 동시 401 이 흔합니다. rotation 서버에서 같은 refresh token 을 두 번 내면 재사용 판정으로 로그인이 풀리므로, 먼저 락을 잡은 요청만 갱신하고 나머지는 새 토큰으로 재시도합니다.
+- `synchronized`: 동시 401 이 흔하니 락을 둡니다.
 
-![요청 A, B, C 가 만료된 T1 으로 동시에 401 을 받으면 A 만 synchronized 락을 잡고 refresh 를 한 번 호출해 T2 를 저장하고, B 와 C 는 저장된 토큰이 다른 걸 보고 갱신 없이 T2 로 재시도하는 과정](@/assets/images/auth-authenticator-retry.gif)
+![동시 401 에서 먼저 락을 잡은 A 만 별도 클라이언트로 refresh 해 T2 저장, B·C 는 갱신 없이 T2 로 재시도. 두 번 갱신하면 로그인이 풀림](@/assets/images/auth-authenticator-retry.gif)
 
-- 갱신 호출은 Authenticator 가 없는 별도 클라이언트로 보내야 무한 루프가 없고, `responseCount` 로 횟수를 제한합니다. 실패하면 토큰 삭제, `null`, 로그인 화면입니다.
+> 동시 401 에서는 먼저 락을 잡은 A 만 Authenticator 가 붙지 않은 별도 클라이언트로 refresh 해 T2 를 저장합니다. 같은 클라이언트면 refresh 의 401 이 다시 Authenticator 로 들어가 무한 루프가 되기 때문입니다. B 와 C 는 저장된 토큰이 자기가 보낸 것과 다른 걸 보고 갱신 없이 T2 로 재시도합니다. R1 을 두 번 내면 rotation 서버가 재사용으로 보아 로그인이 풀리므로 갱신은 한 번이어야 합니다.
+
+- `responseCount` 로 재시도 횟수를 제한합니다. 갱신에 실패하면 토큰 삭제, `null`, 로그인 화면입니다.
 
 ## OAuth 2.0 과 OIDC 안에서
 

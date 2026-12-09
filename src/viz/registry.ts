@@ -21,6 +21,17 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "rdbms-vs-nosql-order-model": () => import("./net/DbOrderModel.svelte"),
   "rdbms-vs-nosql-quorum": () => import("./net/DbQuorum.svelte"),
   "rdbms-vs-nosql-denormalize": () => import("./net/DbDenorm.svelte"),
+  "auth-jwt-anatomy": () => import("./net/AuthJwtAnatomy.svelte"),
+  "auth-alg-confusion": () => import("./net/AuthAlgConfusion.svelte"),
+  "auth-keystore": () => import("./net/AuthKeystore.svelte"),
+  "effective-kotlin-1-platform-type": () =>
+    import("./net/Ek1PlatformType.svelte"),
+  "effective-kotlin-1-require-check": () =>
+    import("./net/Ek1RequireCheck.svelte"),
+  "effective-kotlin-1-use-close": () => import("./net/Ek1UseClose.svelte"),
+  "rdbms-vs-nosql-scale": () => import("./net/DbScale.svelte"),
+  "rdbms-vs-nosql-cap": () => import("./net/DbCap.svelte"),
+  "rdbms-vs-nosql-schema": () => import("./net/DbSchema.svelte"),
   "sort-bubble": () => import("./sort/Bubble.svelte"),
   "sort-selection": () => import("./sort/Selection.svelte"),
   "sort-insertion": () => import("./sort/Insertion.svelte"),

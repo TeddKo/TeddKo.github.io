@@ -170,7 +170,7 @@ export const viz: NetViz = {
       {
         svg: mongo(),
         caption:
-          "MongoDB 는 항목을 주문 문서 안에 내장합니다. 문서 한 개를 한 번에 읽습니다.",
+          "MongoDB 는 항목을 주문 문서 안에 내장합니다. 한 번에 읽고, 단일 문서 연산은 원자적입니다.",
       },
       {
         svg: dynamo(false),

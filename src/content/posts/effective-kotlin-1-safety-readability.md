@@ -20,12 +20,13 @@ Marcin Moskała 의 『Effective Kotlin』 초판은 52개 항목을 안전성, 
 
 상태 변화는 추적 비용이 들고, 상태가 늘면 서로의 관계까지 함께 이해해야 합니다. 멀티스레드에서는 충돌 후보이며 테스트 조합도 늘어납니다. 도구는 `val`, 읽기 전용 컬렉션, data class `copy` 입니다.
 
-- `val` 이 막는 것은 재할당뿐이라, 가변 객체를 가리키면 내용은 바뀝니다.
 - 커스텀 getter 프로퍼티는 호출할 때마다 값이 달라질 수 있어 스마트 캐스트도 되지 않습니다.
 - `Iterable`, `Collection`, `List`, `Set` 은 읽기 전용이고 `Mutable*` 이 변경 메서드를 더합니다.
 - 읽기 전용 타입을 `as MutableList` 로 내려 캐스팅하면 구현체에 따라 동작이 달라지거나 예외가 납니다. 변경이 필요하면 `toMutableList()` 로 복사합니다.
 
-![val 과 var, List 와 MutableList 네 조합에 재할당과 add 를 시도하는 애니메이션. val 은 재할당을, List 는 add 를 막아 변경 경로가 0, 1, 1, 2개가 됩니다.](@/assets/images/effective-kotlin-1-mutability-grid.gif)
+![val 과 var, List 와 MutableList 네 조합에 재할당과 add 를 시도하는 애니메이션. val 은 재할당만 막고 변경 경로는 0, 1, 1, 2개이며, 변경 지점이 재할당 한 곳인 var + List 가 낫습니다.](@/assets/images/effective-kotlin-1-mutability-grid.gif)
+
+> val 은 재할당만 막고, 내용 변경은 읽기 전용 `List` 타입이 막습니다. 변경 경로는 `val` + `List` 0개, `val` + `MutableList` 1개, `var` + `List` 1개, `var` + `MutableList` 2개입니다. 변경이 꼭 필요하면 `var` + `List` 가 낫습니다. 변경 지점이 재할당 한 곳으로 모이기 때문입니다.
 
 불변 객체는 여러 곳에서 공유해도 충돌하지 않고, 참조가 바뀌지 않아 캐시하기 쉬우며 방어적 복사도 필요 없고 `Set`/`Map` 의 키로도 안전합니다. 가변 객체를 키로 쓰다 값을 바꾸면 해시 테이블에서 그 원소를 찾을 수 없습니다. 그래서 노출 타입은 읽기 전용으로 두고 변경 통로는 클래스 안에 가둡니다.
 
@@ -41,7 +42,7 @@ data class Player(val id: Int, val name: String)
 val renamed = player.copy(name = "Thor")
 ```
 
-가변이 꼭 필요하면 `var` + `List` 가 `val` + `MutableList` 보다 변경 지점이 재할당 한 곳으로 모여 관찰하기 쉽습니다. `Delegates.observable` 을 붙이면 목록이 바뀔 때마다 로그를 남길 수 있습니다.
+`Delegates.observable` 을 붙이면 목록이 바뀔 때마다 로그를 남길 수 있습니다.
 
 ```kotlin
 var items: List<Item> by Delegates.observable(emptyList()) { _, old, new ->
@@ -49,9 +50,11 @@ var items: List<Item> by Delegates.observable(emptyList()) { _, old, new ->
 }
 ```
 
-스코프(Item 2)는 프로퍼티보다 지역 변수, 넓은 블록보다 좁은 블록, `var` 보다 `val` 을 우선합니다. 스코프가 좁으면 변수가 바뀔 수 있는 구간이 짧아지고 읽는 사람이 확인할 범위도 줄어듭니다. 람다가 변수를 캡처할 때는 특히 위험한데, 지연 평가되는 시퀀스 안에서 `var` 를 건드리면 소비할 때마다 값이 바뀌어 의도와 다른 결과가 나옵니다.
+스코프(Item 2)는 프로퍼티보다 지역 변수, 넓은 블록보다 좁은 블록, `var` 보다 `val` 을 우선합니다. 스코프가 좁으면 변수가 바뀔 수 있는 구간이 짧아지고 읽는 사람이 확인할 범위도 줄어듭니다. 람다가 변수를 캡처할 때 특히 위험하며, 지연 평가되는 시퀀스가 그 예입니다.
 
-![지연 평가되는 시퀀스의 filter 람다가 var count 를 캡처해 toList 를 두 번 호출하면 count 가 4 에서 8 이 되는 과정을 보여 주는 애니메이션입니다.](@/assets/images/effective-kotlin-1-sequence-capture.gif)
+![지연 평가되는 시퀀스의 filter 람다가 var count 를 캡처해 toList 를 소비할 때마다 count 가 4, 8 로 바뀌는 과정을 보여 주는 애니메이션입니다.](@/assets/images/effective-kotlin-1-sequence-capture.gif)
+
+> 시퀀스는 지연 평가라 선언만으로는 람다가 실행되지 않고, `toList()` 를 부를 때마다 람다가 처음부터 다시 돌아 캡처한 `var` 가 소비 횟수만큼 바뀝니다. 스코프를 좁히고 `var` 를 피하는 이유입니다.
 
 ```kotlin
 var count = 0
@@ -62,7 +65,15 @@ evens.toList()   // count 는 이제 8
 
 ### 타입 정보를 정확히 남깁니다 (Item 3, 4)
 
-Java 에서 넘어온 값은 널 가능성을 알 수 없어 플랫폼 타입(`String!`)이 됩니다. 컴파일러가 널 검사를 요구하지 않아서 `null` 이 들어 있어도 실행 중에 NPE 가 납니다(Item 3). Java 쪽에 `@Nullable`/`@NotNull` 을 달 수 있으면 달고, 그럴 수 없으면 Kotlin 에서 받는 즉시 타입을 명시해 플랫폼 타입이 코드 안으로 퍼지지 않게 합니다.
+Java 에서 넘어온 값은 플랫폼 타입이 됩니다(Item 3).
+
+![Java 의 null 이 String! 로 받으면 컬렉션 저장 같은 검사 없는 경로로 퍼지다 사용 지점에서 NPE 가 나고, String? 로 명시하면 사용 지점에서 컴파일 오류가 나는 과정입니다.](@/assets/images/effective-kotlin-1-platform-type.gif)
+
+> - `@Nullable` 표시가 없으면 Kotlin 은 null 가능성을 알 수 없어, 타입을 적지 않으면 플랫폼 타입 `String!` 이 되고 널 검사가 요구되지 않습니다.
+> - null 이 Java 메서드 전달이나 컬렉션 저장처럼 검사 없는 경로로 퍼지다 선언에서 먼 사용 지점에서야 NPE 가 납니다.
+> - `String?` 로 명시하면 같은 사용 지점 `title.length` 에서 컴파일 오류가 납니다. 오류는 null 값이 아니라 널 가능 타입에 대한 것이라 실행 전에 걸립니다.
+
+Java 쪽에 `@Nullable`/`@NotNull` 을 달 수 있으면 달고, 그럴 수 없으면 Kotlin 에서 받는 즉시 타입을 명시합니다.
 
 ```kotlin
 val title: String? = javaApi.getTitle()
@@ -77,7 +88,13 @@ val defaultAnimal: Animal = Dog()    // 구현을 바꿔도 공개 타입은 그
 
 ### 기대를 코드로 적습니다 (Item 5, 6)
 
-입력과 동작 가능한 상태는 문서보다 코드로 적는 편이 확실합니다. 인자 기대는 `require`(`IllegalArgumentException`), 상태 기대는 `check`(`IllegalStateException`)입니다. 메시지를 람다로 넘기면 조건이 깨졌을 때만 만들어집니다. `assert` 는 JVM `-ea` 옵션이 켜졌을 때만 `AssertionError` 를 던지므로 운영 검증보다 테스트용에 가깝습니다.
+입력과 동작 가능한 상태는 문서보다 코드로 적는 편이 확실합니다. 메시지를 람다로 넘기면 조건이 깨졌을 때만 만들어집니다.
+
+![require 는 IllegalArgumentException, check 는 IllegalStateException, assert 는 -ea 일 때만 AssertionError 를 던지고 통과하면 스마트 캐스트됩니다.](@/assets/images/effective-kotlin-1-require-check.gif)
+
+> - 조건이 거짓이면 `require` 는 `IllegalArgumentException`(인자), `check` 는 `IllegalStateException`(상태)을 던집니다.
+> - `assert` 는 JVM `-ea` 옵션을 켜야만 `AssertionError` 를 던지므로 운영 검증에는 쓸 수 없습니다.
+> - `require`/`check` 를 통과한 조건은 이후 참으로 간주되어 널 가능 타입이 스마트 캐스트됩니다.
 
 ```kotlin
 fun factorial(n: Int): Long {
@@ -90,7 +107,7 @@ fun send(message: String) {
 }
 ```
 
-`require`/`check` 로 확인한 조건은 이후 코드에서 참으로 간주되어 스마트 캐스트로 이어지며 `requireNotNull`, `checkNotNull` 도 같습니다. 널 처리에서는 엘비스 오른쪽에 `return`/`throw` 를 자주 두고, 오른쪽에 동작이 여럿이면 `run` 으로 묶습니다.
+널 처리에서는 엘비스 오른쪽에 `return`/`throw` 를 자주 두고, 오른쪽에 동작이 여럿이면 `run` 으로 묶습니다.
 
 ```kotlin
 val email = user.email ?: run {
@@ -112,11 +129,12 @@ val email = user.email ?: run {
 
 ### 결과가 없을 때 (Item 7, 8)
 
-서버 요청 실패, 원소 없음, 파싱 불가처럼 결과를 못 만들 때는 `null`(또는 sealed 클래스)을 돌려주거나 예외를 던집니다(Item 7). 예외는 정보 전달이 아니라 예외적인 상황을 위한 장치입니다. Kotlin 예외는 모두 unchecked 라 호출자가 처리를 빠뜨릴 수 있습니다. 또 책은 예외가 명시적 검사보다 느리고 try 블록 안 코드의 최적화가 제한된다고 설명합니다(JVM/JIT 에 따라 차이).
+결과를 만들 수 없을 때는 `null`(또는 sealed 클래스)을 돌려주거나 예외를 던집니다(Item 7). 예외는 정보 전달이 아니라 예외적인 상황을 위한 장치입니다. 또 책은 예외가 명시적 검사보다 느리고 try 블록 안 코드의 최적화가 제한된다고 설명합니다(JVM/JIT 에 따라 차이).
 
-어느 정도 예측되는 실패는 `null`/`Failure` 로, 정말 예외적이고 예측하기 어려운 오류는 예외로 다룹니다. 둘의 차이는 실패 이유를 담느냐입니다. 이유가 필요 없으면 `null`(`toIntOrNull`, `firstOrNull` 같은 `~OrNull`), 호출자에게 알려야 하면 sealed 클래스입니다.
+![결과를 못 만들 때 예측 가능성과 실패 이유 필요 여부로 null(~OrNull), sealed Failure, 예외 중 하나를 고르는 흐름도 애니메이션입니다. 예외는 unchecked 라 호출자가 빠뜨릴 수 있습니다.](@/assets/images/effective-kotlin-1-failure-choice.gif)
 
-![결과를 못 만들 때 예측 가능성과 실패 이유 필요 여부로 null, sealed Failure, 예외 중 하나를 고르는 흐름도를 단계별로 보여 주는 애니메이션입니다.](@/assets/images/effective-kotlin-1-failure-choice.gif)
+> - 예측하기 어려운 정말 예외적인 오류는 예외입니다. Kotlin 예외는 모두 unchecked 라 호출자가 빠뜨릴 수 있습니다.
+> - 어느 정도 예측되는 실패에서 이유가 필요 없으면 `null`(`~OrNull`), 이유를 알려야 하면 sealed 클래스의 `Failure` 입니다.
 
 ```kotlin
 sealed class Outcome<out T> {
@@ -143,7 +161,11 @@ class Screen {
 
 ### 자원은 닫고 코드는 테스트합니다 (Item 9, 10)
 
-자원은 닫지 않으면 누수가 되고 `finally` 로 직접 닫는 코드는 길고 실수하기 쉽습니다. `Closeable` 이면 `use` 가 블록이 끝나거나 예외가 났을 때도 닫아 주고, 줄 단위로 읽을 때는 `useLines` 가 있습니다.
+`Closeable` 이면 `use`, 줄 단위로 읽을 때는 `useLines` 를 씁니다.
+
+![use 와 try/finally 는 정상 종료와 예외 모두에서 자원을 닫고, finally 없이 close 만 호출하면 예외 때 누수가 납니다.](@/assets/images/effective-kotlin-1-use-close.gif)
+
+> `use` 는 블록이 정상 종료되든 예외가 나든 자원을 닫고 예외는 그대로 넘깁니다. `try/finally` 로 직접 쓰면 같은 결과지만 코드가 길어 실수하기 쉽고, `finally` 없이 `close` 만 호출하면 예외 때 닫기를 건너뛰어 누수가 납니다.
 
 ```kotlin
 val lineCount = File(path).useLines { lines -> lines.count() }

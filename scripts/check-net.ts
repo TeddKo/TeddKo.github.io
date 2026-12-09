@@ -88,3 +88,50 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.deepEqual({ ...updates }, { normalized: 1, embedded: ORDERS });
   assert.equal(ORDERS, 3);
 }
+{
+  const j = await import("../src/viz/net/authJwtAnatomy.ts");
+  const { accepts, TOKENS } = await import("../src/viz/net/authAlgConfusion.ts");
+  const k = await import("../src/viz/net/authKeystore.ts");
+  assert.ok(j.signingInput(j.HEADER, j.PAYLOAD).startsWith("eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."));
+  assert.equal(j.unb64url(j.b64url(JSON.stringify(j.PAYLOAD))), JSON.stringify(j.PAYLOAD));
+  assert.ok(!/[+/=]/.test(j.signingInput(j.HEADER, j.PAYLOAD)));
+  assert.notEqual(j.signingInput(j.HEADER, j.PAYLOAD), j.signingInput(j.HEADER, j.TAMPERED));
+  const t = [TOKENS.none, TOKENS.hs, TOKENS.ok];
+  assert.deepEqual(t.map((x) => accepts("header", x)), [true, true, true]);
+  assert.deepEqual(t.map((x) => accepts("pinned", x)), [false, false, true]);
+  assert.equal(k.blobLen(k.TOKEN_LEN), 68);
+}
+
+{
+  const { firstFailure } = await import("../src/viz/net/ek1PlatformType.ts");
+  const { GUARDS, fails } = await import("../src/viz/net/ek1RequireCheck.ts");
+  const { ROWS, closed } = await import("../src/viz/net/ek1UseClose.ts");
+  assert.deepEqual(firstFailure("platform"), { stage: 3, kind: "runtime" });
+  assert.deepEqual(firstFailure("nullable"), { stage: 3, kind: "compile" });
+  assert.deepEqual(GUARDS.map((g) => g.ex), ["IllegalArgumentException", "IllegalStateException", "AssertionError"]);
+  assert.deepEqual(GUARDS.map((g) => fails(g, false)), [true, true, false]);
+  assert.deepEqual(GUARDS.map((g) => fails(g, true)), [true, true, true]);
+  assert.deepEqual(ROWS.map((r) => [closed(r, false), closed(r, true)]), [[true, true], [true, true], [true, false]]);
+}
+
+{
+  const { load, REQ_CUSTOMER, REQ_DATE, touched } = await import("../src/viz/net/dbScale.ts");
+  assert.deepEqual(load(REQ_CUSTOMER), [4, 4, 4]);
+  assert.equal(Math.max(...load(REQ_DATE)), 12);
+  assert.equal(load(REQ_DATE).filter((c) => c === 0).length, 2);
+  assert.equal(touched(true), 1);
+  assert.equal(touched(false), 3);
+  const { readDuringPartition, ackSteps } = await import("../src/viz/net/dbCap.ts");
+  assert.deepEqual(readDuringPartition("CP"), { ok: false, value: null });
+  assert.deepEqual(readDuringPartition("AP"), { ok: true, value: "v1" });
+  assert.equal(ackSteps(true).length, 4);
+  assert.equal(ackSteps(false).length, 3);
+  const { V1, V2, TYPO, shapes, addColumn, validate } = await import("../src/viz/net/dbSchema.ts");
+  assert.equal(shapes(V1), 1);
+  assert.equal(shapes([...V1, V2]), 2);
+  assert.equal(shapes([...V1, V2, TYPO]), 3);
+  assert.ok(addColumn(V1, "coupon").every((r) => r.coupon === "NULL"));
+  assert.equal(validate(TYPO, "error"), "reject");
+  assert.equal(validate(TYPO, "warn"), "warn");
+  assert.equal(validate(V2, "error"), "ok");
+}
