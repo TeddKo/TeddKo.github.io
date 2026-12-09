@@ -1,4 +1,5 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { lerp, line, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { P, chip, head, sc } from "./jenkinsKit.ts";
 
 /** 연-월 을 타임라인 x 좌표로 바꾼다. 2024-01 이 130, 2029-12 가 약 620. */
 export const X = (y: number, m: number) =>
@@ -34,135 +35,169 @@ export const PATCHES = [
 ] as const;
 export const LTS_WEEKS = 12;
 
-const frame = (t: string) =>
-  rect(16, 12, 648, 216, "panel", 8) + text(32, 32, t, "h", "start");
+const WX = (i: number) => 50 + i * 34;
 
-function lines(): string {
-  let g = frame("두 갈래 릴리즈 라인");
-  g += text(36, 70, "weekly", "b mono", "start");
-  for (let i = 0; i < 14; i++)
-    g += rect(110 + i * 38, 56, 30, 20, i === 6 ? "cmp" : "box", 3);
-  g += text(
-    110,
-    96,
-    "매주 새 버전: 기능과 수정이 빠르게 들어옴",
-    "sm mut",
-    "start"
-  );
-  g += arrow(110 + 6 * 38 + 15, 78, 110 + 6 * 38 + 15, 120, "wire hot");
-  g += text(36, 144, "LTS", "b mono", "start");
+function pick(n: number, baseline: boolean): string {
+  let g = head("weekly → LTS");
   g +=
-    rect(110 + 6 * 38 - 20, 124, 70, 30, "cmp", 4) +
-    text(110 + 6 * 38 + 15, 144, "baseline", "sm b hot");
-  ["X.1", "X.2", "X.3"].forEach((p, i) => {
-    g +=
-      rect(110 + 6 * 38 + 70 + i * 60, 124, 50, 30, "box", 4) +
-      text(110 + 6 * 38 + 95 + i * 60, 144, p, "sm mono");
-  });
-  g += text(
-    36,
-    184,
-    LTS_WEEKS + "주마다 최근 weekly 하나를 baseline 으로 고르고",
-    "sm",
-    "start"
-  );
-  g += text(
-    36,
-    202,
-    "그 위에 패치만 쌓음: 중요한 버그와 보안 수정만",
-    "sm",
-    "start"
-  );
+    rect(20, 30, 640, 60, "panel", 8) +
+    text(32, 46, "weekly", "sm b mono", "start");
+  g +=
+    rect(20, 110, 640, 64, "panel", 8) +
+    text(32, 126, "LTS", "sm b mono", "start");
+  for (let i = 0; i < 14; i++)
+    g += rect(
+      WX(i),
+      56,
+      26,
+      20,
+      (baseline && i === LTS_WEEKS - 1) ||
+        (!baseline && n === i + 1 && i < LTS_WEEKS) ||
+        (n > i + 1 && !baseline)
+        ? "cmp"
+        : "box",
+      3
+    );
+  g += text(640, 124, n + " / " + LTS_WEEKS + " 주", "sm mono b", "end");
   return g;
 }
 
-function lts(): string {
-  let g = frame("최근 LTS: 2." + BASELINE + " baseline");
-  g +=
-    rect(60, 80, 130, 44, "cmp", 6) +
-    text(125, 107, "2." + BASELINE, "mono b hot");
+function lts(base: [number, number], patch: number[], dates: number): string {
+  let g = pick(LTS_WEEKS, true);
   PATCHES.forEach((p, i) => {
-    const x = 260 + i * 200;
-    g += arrow(i === 0 ? 192 : x - 68, 102, x - 2, 102, "wire hot");
-    g += rect(x, 80, 130, 44, "box", 6) + text(x + 65, 107, p.v, "mono b");
-    g += text(x + 65, 146, p.date, "sm mut");
+    if (patch[i] >= 0) g += chip(base[0] + 70 + i * 70, 144, p.v, 60);
+    if (dates > i) g += text(base[0] + 70 + i * 70, 168, p.date, "sm mono mut");
   });
-  return g + text(340, 200, "운영 서버라면 LTS 를 쓰는 게 기본입니다", "b hot");
+  g += chip(base[0], base[1], "2." + BASELINE, 46);
+  return g;
 }
 
-function java(): string {
-  let g = frame("Java 지원 (controller 기준)");
+function span(sweep: number): string {
+  const L = X(2024, 1);
+  let g = head("지원 구간");
   [2024, 2025, 2026, 2027, 2028, 2029].forEach(y => {
-    g +=
-      text(X(y, 1), 52, String(y), "sm mut") +
-      arrow(X(y, 1), 56, X(y, 1), 60, "wire faint");
+    g += text(X(y, 1), 218, String(y), "sm mono mut");
+    g += line(X(y, 1), 36, X(y, 1), 204, "wire faint");
   });
   JAVA.forEach((j, i) => {
-    const y = 66 + i * 52;
-    const x0 = j.from ? X(j.from[0], j.from[1]) : 130;
-    const x1 = X(j.end[0], j.end[1]);
-    g += text(36, y + 18, j.name, "mono b", "start");
-    g += rect(x0, y + 4, x1 - x0, 22, "cmp", 4);
-    g += text(x0, y + 42, j.note, "sm", "start");
-    g += text(x1, y + 1, j.endNote, "sm hot", "end");
+    const a = j.from ? X(j.from[0], j.from[1]) : L;
+    const b = X(j.end[0], j.end[1]);
+    const w = Math.max(0, Math.min(sweep, b) - a);
+    const y = 50 + i * 52;
+    g += rect(a, y, b - a, 24, "off", 4);
+    if (w > 0) g += rect(a, y, w, 24, "act", 4);
+    g += text(a + 6, y + 16, j.name, "sm b inv", "start");
+    if (sweep >= a) g += text(a + 6, y + 40, j.note, "sm mut", "start");
+    if (sweep >= b) g += text(b, y + 40, j.endNote, "sm hot");
   });
+  g += rect(sweep - 1, 36, 2, 168, "act", 0);
   return g;
 }
 
-function order(): string {
-  let g = frame("업그레이드 순서");
-  g +=
-    rect(36, 56, 180, 70, "cmp", 6) +
-    text(126, 86, "1. JDK 먼저", "b") +
-    text(126, 106, "지원하는 Java 로", "sm mut");
-  g += arrow(218, 91, 256, 91, "wire hot");
-  g +=
-    rect(258, 56, 180, 70, "box", 6) +
-    text(348, 86, "2. Jenkins 업그레이드", "b sm") +
-    text(348, 106, "controller 실행", "sm mut");
-  g += rect(36, 146, 608, 66, "off", 6);
+function order(
+  jenkins: [number, number],
+  jdk: [number, number] | null,
+  java: string,
+  state: "idle" | "fail" | "ok"
+): string {
+  let g = head("업그레이드 순서");
+  g += rect(
+    210,
+    40,
+    260,
+    150,
+    state === "fail" ? "off" : state === "ok" ? "cmp" : "box",
+    8
+  );
+  g += text(340, 62, "controller", "b");
   g += text(
     340,
-    172,
-    "지원하지 않는 Java 로는 controller 가 실행되지 않습니다",
-    "b sm"
+    150,
+    state === "fail" ? "실행 안 됨" : state === "ok" ? "실행 중" : "",
+    "sm hot b"
   );
-  g += text(
-    340,
-    192,
-    "안드로이드 빌드용 JDK 는 agent 에서 따로 고르므로 controller 의 Java 와 별개입니다",
-    "sm mut"
-  );
+  g += rect(500, 70, 150, 90, "panel", 8) + text(575, 90, "agent", "sm mut");
+  g += chip(575, 125, "agent 의 JDK", 100, "box");
+  g += chip(340, 110, java, 70, "box");
+  if (jdk) g += chip(jdk[0], jdk[1], "JDK 21", 56);
+  g += chip(jenkins[0], jenkins[1], "Jenkins", 66);
   return g;
 }
 
 export const viz: NetViz = {
-  title: "weekly 와 LTS, 그리고 Java 지원 시기",
+  title: "weekly 에서 LTS 가 나오고 Java 지원이 바뀌는 시간",
   label:
-    "Jenkins weekly 와 LTS 릴리즈 라인, 2.580 LTS 패치 일정, Java 17 21 25 지원 시기와 업그레이드 순서",
+    "weekly 12 주마다 LTS baseline 을 고르고 Java 17 21 25 지원 구간과 업그레이드 순서를 보이는 과정",
   W: 680,
-  H: 270,
+  H: 240,
   scenes(): Scene[] {
+    const run = P(
+      [
+        [WX(0) + 13, 40],
+        [WX(LTS_WEEKS - 1) + 13, 40],
+      ],
+      12
+    );
+    const s1 = run.map(([x, y], k) => pick(k + 1, false) + chip(x, y, "", 22));
+    const drop = P(
+      [
+        [WX(LTS_WEEKS - 1) + 13, 66],
+        [WX(LTS_WEEKS - 1) + 13, 144],
+      ],
+      5
+    );
+    const bx = WX(LTS_WEEKS - 1) + 13;
+    const s2 = drop.map(([x, y]) => lts([x, y], [-1, -1], 0));
+    const p1 = P(
+      [
+        [bx + 70, 98],
+        [bx + 70, 144],
+      ],
+      4
+    );
+    const p2 = P(
+      [
+        [bx + 140, 98],
+        [bx + 140, 144],
+      ],
+      4
+    );
+    p1.forEach(([x, y]) =>
+      s2.push(
+        lts([bx, 144], [-1, -1], 0) + chip(x, y, "2." + BASELINE + ".1", 60)
+      )
+    );
+    s2.push(lts([bx, 144], [0, -1], 1));
+    p2.forEach(([x, y]) =>
+      s2.push(
+        lts([bx, 144], [0, -1], 1) + chip(x, y, "2." + BASELINE + ".2", 60)
+      )
+    );
+    s2.push(lts([bx, 144], [0, 0], 2));
+    const sw = Array.from({ length: 12 }, (_, k) =>
+      lerp(X(2024, 1), X(2029, 12), (k + 1) / 12)
+    );
+    const s3 = sw.map(span);
+    const out: [number, number] = [90, 150];
+    const jd: [number, number] = [90, 80];
+    const top: [number, number] = [340, 82];
+    const a1 = P([out, top], 5);
+    const a2 = P([top, out], 5);
+    const b1 = P([jd, [340, 128]], 5);
+    const b2 = P([out, top], 5);
+    const s4 = [order(out, jd, "Java 17", "idle")];
+    a1.forEach(j => s4.push(order(j, jd, "Java 17", "idle")));
+    s4.push(order(top, jd, "Java 17", "fail"));
+    a2.forEach(j => s4.push(order(j, jd, "Java 17", "fail")));
+    b1.forEach(j => s4.push(order(out, j, "Java 17", "idle")));
+    b2.forEach((j, k) =>
+      s4.push(order(j, null, "Java 21", k === 4 ? "ok" : "idle"))
+    );
     return [
-      {
-        svg: lines(),
-        caption:
-          "weekly 는 매주 새 버전이 나옵니다. LTS 는 12주마다 최근 weekly 하나를 baseline 으로 골라 패치(X.1, X.2, X.3)만 쌓고, 중요한 버그와 보안 수정만 받습니다.",
-      },
-      {
-        svg: lts(),
-        caption:
-          "최근 LTS 는 2.580 baseline 이고 2.580.1 이 2026년 9월 30일, 2.580.2 가 2026년 10월 28일에 나왔습니다.",
-      },
-      {
-        svg: java(),
-        caption:
-          "Java 21 은 첫 LTS 2.479.1(2024년 10월), 종료 예정 2027년 9월이고 Java 25 는 첫 LTS 2.541.1(2026년 1월), 종료 예정 2029년 9월입니다. Java 17 은 마지막 LTS 2.541.3(2026년 3월)이었습니다.",
-      },
-      {
-        svg: order(),
-        caption: "옛 서버를 올릴 때는 Jenkins 보다 JDK 를 먼저 올립니다.",
-      },
+      sc("weekly 12 주마다 하나를 LTS baseline 으로 고릅니다.", s1),
+      sc("baseline 위에 패치 릴리즈가 쌓입니다.", s2),
+      sc("Java 17, 21, 25 지원 구간이 시간축 위에서 끝납니다.", s3),
+      sc("Jenkins 를 먼저 올리면 안 뜨고 JDK 를 먼저 올려야 합니다.", s4),
     ];
   },
 };

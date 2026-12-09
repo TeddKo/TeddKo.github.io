@@ -38,33 +38,50 @@ AI 모델 쪽은 예전처럼 "OpenAI 는 Azure, Claude 는 AWS, Gemini 는 GCP"
 
 대응표보다 실무에서 오래 영향을 주는 건 조직 구조입니다. 나중에 바꾸기 어렵기 때문입니다.
 
-![AWS 는 Organizations 아래 OU 와 계정, Azure 는 Entra 테넌트 아래 관리 그룹과 구독과 리소스 그룹, Google Cloud 는 조직 아래 폴더와 프로젝트로 리소스를 묶는 계층을 장면별로 보여 주는 애니메이션](@/assets/images/aws-azure-gcp-hierarchy.gif)
+![AWS 의 SCP 가 Organizations 에서 OU 를 거쳐 계정으로, Azure 의 테넌트 디렉터리가 모든 구독에 이어지고 관리 그룹이 6단계까지 중첩, GCP 는 소유자가 떠나도 프로젝트가 남는 장면](@/assets/images/aws-azure-gcp-hierarchy.gif)
 
-> - AWS Organizations 문서 기준으로 **계정**이 권한, 보안, 비용, 워크로드의 경계라서 운영과 개발을 계정으로 나누기를 권합니다.
-> - Azure 는 루트 관리 그룹 ID 가 테넌트 ID 와 같고 관리 그룹은 최대 6단계까지 중첩됩니다.
-> - GCP 는 조직, 폴더(선택), 프로젝트이고 프로젝트가 서비스 리소스를 담는 단위입니다.
+> 관리 그룹은 루트 아래로 6단계까지 중첩되고, GCP 는 소유자가 떠나도 프로젝트가 조직 아래에 남습니다.
+
+AWS 에서 격리의 기본 단위는 **계정**입니다. AWS Organizations 문서가 계정을 권한, 보안, 비용, 워크로드의 자연스러운 경계라고 부르고, 운영과 개발을 계정으로 나누는 멀티 계정 구성을 권합니다.
+
+Azure 는 **Entra 테넌트** 가 최상단입니다. 테넌트마다 루트 관리 그룹이 하나 있고, 그 ID 가 테넌트 ID 와 같습니다. 모든 구독은 같은 Entra 테넌트를 신뢰해야 하므로 사용자 디렉터리와 리소스 계층이 한 몸입니다. 구독 안에서는 리소스 그룹으로 묶습니다.
+
+GCP 는 **조직, 폴더, 프로젝트** 입니다. 폴더는 선택 사항이고, 프로젝트가 서비스 리소스를 담는 단위입니다.
 
 ## IAM 이 다르게 생겼습니다
 
 세 곳 모두 "누가 무엇을 어디에" 를 정하지만 표현 방식이 다릅니다.
 
-![AWS 는 JSON 정책과 기본 거부와 AssumeRole, Azure 는 보안 주체와 역할 정의와 스코프의 역할 할당과 상속과 합산, GCP 는 조직에서 내려오는 상속 정책으로 권한을 정하는 방식을 보여 주는 애니메이션](@/assets/images/aws-azure-gcp-iam.gif)
+![AWS 의 기본 거부와 JSON 정책과 AssumeRole, Azure 의 보안 주체와 역할 정의와 스코프가 모여 이루는 역할 할당과 상속과 deny assignment, GCP 의 상속 정책](@/assets/images/aws-azure-gcp-iam.gif)
 
-> - AWS 는 허용하지 않은 것을 기본 거부하는 JSON 정책이 중심이고 계정 간에는 AssumeRole 을 씁니다.
-> - Azure 는 보안 주체, 역할 정의, 스코프로 **역할 할당**을 만들고, GCP 의 유효 정책은 직접 붙은 정책과 상속된 정책의 합입니다.
+> 세 곳 모두 누가 무엇을 어디에 줄지 정하지만, 중심 단위가 AWS 는 정책 문서, Azure 는 역할 할당, GCP 는 계층 상속입니다.
 
-AWS 에서는 서비스가 서비스를 호출할 때도 역할이 쓰이니, 처음에는 역할이 사람이 아니라 권한 묶음이라는 감각을 잡는 데 시간이 걸립니다. Azure 는 사용자와 그룹이 Entra ID 에서 오기 때문에, 회사가 이미 Entra ID 로 계정을 관리한다면 입사와 퇴사 처리가 그대로 클라우드 권한까지 이어집니다. GCP 는 구조가 단순해서 읽기 쉬운 대신, 높은 곳에서 준 권한이 아래로 다 스며든다는 점을 늘 의식해야 합니다.
+AWS IAM 은 JSON 정책 문서가 중심이고, 정책은 사용자, 그룹, 역할 같은 아이덴티티에 붙이거나(identity-based) S3 버킷처럼 리소스에 붙입니다(resource-based). 서비스가 서비스를 호출할 때도 역할이 쓰이니 처음에는 "역할이 사람이 아니라 권한 묶음이구나" 하는 감각을 잡는 데 시간이 걸립니다.
+
+Azure 는 **역할 할당**이 핵심 개념입니다. 사용자와 그룹은 Entra ID 에서 오기 때문에, 회사가 이미 Entra ID 로 계정을 관리한다면 입사와 퇴사 처리가 그대로 클라우드 권한까지 이어집니다.
+
+GCP 는 정책이 리소스 계층을 따라 내려옵니다. 구조가 단순해서 읽기 쉬운 대신, 높은 곳에서 준 권한이 아래로 다 스며든다는 점을 늘 의식해야 합니다.
 
 ## 요금 모델의 뼈대
 
 단가는 이 글에서 다루지 않습니다. 가격표는 자주 바뀌고 리전마다 다르니 계산기로 직접 뽑아 보셔야 합니다. 구조는 세 곳이 닮았습니다.
 
-![온디맨드, 약정 할인, GCP 사용 시간 자동 할인과 E2 제외, 스팟, 나가는 트래픽 egress 의 요금 구조를 보여 주는 애니메이션](@/assets/images/aws-azure-gcp-pricing.gif)
+![온디맨드와 약정 할인의 청구 차이, GCP 자동 할인 대상 머신 시리즈와 E2 제외, 스팟 인스턴스 회수, 나가는 트래픽 egress 로 요금이 쌓이는 장면](@/assets/images/aws-azure-gcp-pricing.gif)
 
-> - 약정 할인은 AWS Savings Plans, Azure savings plan 과 reservation, GCP committed use discount 입니다.
-> - GCP 의 "쓰면 자동으로 깎아 준다" 는 말만 믿고 E2 를 쓰면 기대와 다릅니다.
+> Azure 는 reservation 이 savings plan 보다 할인폭이 크지만 사용량이 안정적일 때 맞습니다.
 
-가격표에서 가장 늦게 보이는 항목이 **나가는 트래픽(egress)** 입니다. 인터넷으로 나가거나 리전과 클라우드를 넘나드는 트래픽에는 요금이 붙는데, 서비스가 커질수록 이 항목이 눈에 띄게 됩니다. 멀티 클라우드를 구상한다면 데이터가 어디서 어디로 얼마나 흐르는지를 먼저 그려 봐야 합니다. Fabric 이 S3 나 Cloud Storage 를 복사 없이 가리키는 shortcut 을 제공하면서 egress 비용을 줄이는 캐싱을 내세우는 것도 같은 문제의식입니다.
+**온디맨드** 는 쓴 만큼 내는 방식이고, 그 위에 약정 할인과 자동 할인, 스팟이 얹힙니다. 약정 할인은 클라우드마다 약정 단위가 다릅니다.
+
+| 클라우드                   | 약정 방식                         | 적용 범위                                                                                      |
+| -------------------------- | --------------------------------- | ---------------------------------------------------------------------------------------------- |
+| AWS Savings Plans          | 시간당 사용량을 1년 또는 3년 약정 | Compute Savings Plans 는 인스턴스 패밀리, 크기, 리전과 무관하게 EC2 와 Fargate, Lambda 에 적용 |
+| Azure                      | savings plan 은 시간당 금액 약정  | reservation 은 특정 리소스, 크기, 리전 고정                                                    |
+| GCP committed use discount | 지출 기반과 리소스 기반           | 리소스 기반은 Compute Engine 에만 적용                                                         |
+
+- **사용 시간 자동 할인**: GCP 의 sustained use discount 는 약정 없이 한 달 사용량에 따라 붙는 할인인데, 문서가 적용 대상 머신 시리즈를 한정합니다. "GCP 는 쓰면 자동으로 깎아 준다" 는 말을 그대로 믿고 E2 를 쓰면 기대와 다릅니다.
+- **스팟 계열**: 세 곳 모두 남는 용량을 싸게 쓰는 대신 회수될 수 있는 인스턴스를 제공합니다. 중단돼도 괜찮은 배치 작업이나 CI 워커에 맞습니다.
+
+그리고 가격표에서 가장 늦게 보이는 항목이 **나가는 트래픽(egress)** 입니다. 인터넷으로 나가거나 리전과 클라우드를 넘나드는 트래픽에는 요금이 붙는데, 서비스가 커질수록 이 항목이 눈에 띄게 됩니다. 멀티 클라우드를 구상한다면 데이터가 어디서 어디로 얼마나 흐르는지를 먼저 그려 봐야 합니다. Fabric 이 S3 나 Cloud Storage 를 복사 없이 가리키는 shortcut 을 제공하면서 egress 비용을 줄이는 캐싱을 내세우는 것도 같은 문제의식입니다.
 
 ## 서울 리전
 
@@ -82,32 +99,33 @@ Azure 는 서울 외에 부산에도 리전이 있어서, 재해 복구를 한�
 
 학습용이나 사이드 프로젝트로 시작할 때는 무료 범위가 결정 요소가 됩니다. 조건은 세 곳이 다 다릅니다.
 
-![AWS 총 200달러와 6개월 뒤 계정 닫힘, Azure 200달러 30일, GCP 300달러 90일, 상시 무료 범위, GCP e2-micro 무료는 미국 리전만 적용되고 서울은 제외](@/assets/images/aws-azure-gcp-free-tier.gif)
+![신규 계정 크레딧의 기한, 클라우드별 상시 무료 범위, GCP 무료 e2-micro 가 미국 세 리전에만 적용되고 서울은 제외되는 조건, AWS 크레딧 $200 과 계정 닫힘](@/assets/images/aws-azure-gcp-free-tier.gif)
 
-> - 신규 크레딧은 AWS 가 가입 시 $100 에 최대 $100 추가, Azure 는 $200(30일), GCP 는 $300(90일)입니다.
-> - GCP 무료 e2-micro 와 Cloud Storage 5 GB 는 미국 리전에만 적용되어 서울에서는 못 받습니다.
+> 크레딧은 Azure 가 가장 먼저 끝나고, 무료 e2-micro 는 서울 리전에서 받을 수 없습니다.
 
-여기서 GCP 쪽 함정이 하나 있습니다. Compute Engine 의 무료 e2-micro 는 us-west1, us-central1, us-east1 에서만 적용됩니다. 학습용이라면 지연 시간은 포기하고 미국 리전을 쓰거나, 아니면 처음부터 유료로 생각해야 합니다. AWS 무료 플랜은 6개월 뒤 계정이 닫히니, 방치해 둔 실습 계정이 그대로 남아 있을 거라고 기대하면 안 됩니다.
+GCP 쪽에는 함정이 하나 있습니다. Compute Engine 의 무료 e2-micro 는 us-west1, us-central1, us-east1 에서만 적용되고, Cloud Storage 무료 5 GB 도 미국 리전에 한정됩니다. 서울에 올리면 이 무료 혜택을 못 받습니다. 학습용이라면 지연 시간은 포기하고 미국 리전을 쓰거나, 아니면 처음부터 유료로 생각해야 합니다. AWS 무료 플랜은 6개월 뒤 계정이 닫히니, 방치해 둔 실습 계정이 그대로 남아 있을 거라고 기대하면 안 됩니다.
 
 ## 모바일 개발자 입장에서
 
-저처럼 Android 를 하다 서버를 겸하는 사람은 클라우드를 Firebase 로 처음 만납니다. 그런데 Firebase 프로젝트는 별개의 서비스가 아니라 **Google Cloud 프로젝트** 입니다.
+저처럼 Android 를 하다 서버를 겸하는 사람은 클라우드를 Firebase 로 처음 만납니다. 그런데 Firebase 프로젝트는 별개의 서비스가 아니라 **Google Cloud 프로젝트** 입니다. 공식 문서도 그렇게 설명합니다.
 
-![Firebase 프로젝트는 Google Cloud 프로젝트와 IAM, 결제, 식별자를 공유하고 한쪽을 지우면 함께 삭제. BigQuery 와 Cloud Run 으로 확장, 앱은 백엔드 API 를 한 겹 두는 쪽이 덜 위험](@/assets/images/aws-azure-gcp-firebase.gif)
+![Firebase 프로젝트 생성이 Google Cloud 프로젝트를 만들고, IAM 권한과 결제와 식별자를 공유하며, 한쪽 삭제가 다른 쪽에 번지고, 앱이 백엔드 API 를 거쳐 리소스에 닿는 장면](@/assets/images/aws-azure-gcp-firebase.gif)
 
-> - 공식 문서 기준으로 Firebase 프로젝트는 별개의 서비스가 아니라 Google Cloud 프로젝트이고 IAM 권한, 결제, 고유 식별자를 공유합니다.
-> - 한쪽을 지우면 다른 쪽도 지워지고, 같은 프로젝트에서 BigQuery·Cloud Run 으로 확장합니다.
+> Firebase 와 Google Cloud 는 한 프로젝트의 두 얼굴이라 IAM 권한, 결제, 식별자가 같이 움직입니다.
 
-반대로 AWS 나 Azure 를 쓰면서 앱에서 직접 붙을 때는 SDK 를 어느 쪽이 잘 지원하는지 따져 봐야 합니다. 어느 쪽이든 모바일 앱이 클라우드 리소스에 직접 접근하게 두기보다 백엔드 API 를 한 겹 두는 쪽이 키 관리와 권한 설계에서 덜 위험합니다. Firebase 와 Supabase 중 무엇을 고를지는 [Supabase 와 Firebase](/posts/supabase-vs-firebase/) 글에 따로 정리했습니다.
+이 사실 때문에 IAM 과 결제가 Google Cloud 와 한 몸이라, 팀원 권한과 요금 알림을 Google Cloud 쪽에서 관리하게 됩니다. Firebase 와 Supabase 중 무엇을 고를지는 [Supabase 와 Firebase](/posts/supabase-vs-firebase/) 글에 따로 정리했습니다.
+
+반대로 AWS 나 Azure 를 쓰면서 앱에서 직접 붙을 때는 SDK 를 어느 쪽이 잘 지원하는지 따져 봐야 합니다.
 
 ## 컨테이너 쪽에서 본 차이
 
-컨테이너 이미지를 만드는 부분은 어느 클라우드든 같습니다. [Docker](/posts/docker/) 로 만든 이미지가 ECR, ACR, Artifact Registry 어디로든 올라갑니다. 차이는 그 위에서 굴리는 방법입니다.
+컨테이너 이미지를 만드는 부분은 어느 클라우드든 같고, 차이는 그 위에서 굴리는 방법입니다.
 
-![Docker 이미지를 레지스트리에 올리고 EKS, AKS, GKE 쿠버네티스나 ECS, Container Apps, Cloud Run 으로 굴리며 이미지와 매니페스트까지만 이식되는 구조를 보여 주는 애니메이션](@/assets/images/aws-azure-gcp-containers.gif)
+![Docker 이미지가 세 레지스트리에 올라가 EKS, AKS, GKE 로 가고 ECS, Container Apps, Cloud Run 은 실행 방식이 갈리며, 옮길 때 이미지와 매니페스트만 따라가는 장면](@/assets/images/aws-azure-gcp-containers.gif)
 
-> - 쿠버네티스를 직접 쓰면 EKS, AKS, GKE 에 [쿠버네티스](/posts/kubernetes/) 글의 개념이 그대로 적용됩니다.
-> - 컨테이너만 올리는 ECS, Container Apps, Cloud Run 은 이식성이 낮아서, 락인을 줄이려면 이미지와 매니페스트까지만 이식된다고 보는 게 현실적입니다.
+> 이미지와 매니페스트까지만 옮겨지고, 관리형 실행 모델은 클라우드마다 다시 짜야 합니다.
+
+[Docker](/posts/docker/) 와 [쿠버네티스](/posts/kubernetes/) 글의 개념이 어느 클라우드에서든 그대로 적용됩니다. 락인을 줄이고 싶으면 이미지와 쿠버네티스 매니페스트까지만 이식 가능하다고 생각하시는 게 현실적입니다.
 
 ## 상황별로 먼저 볼 곳
 

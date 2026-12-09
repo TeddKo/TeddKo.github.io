@@ -1,145 +1,175 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
-import { card, head, notes } from "./cloudKit.ts";
+import {
+  arrow,
+  line,
+  rect,
+  text,
+  tween,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
+import { dot, head, mix, mk, nb, type P } from "./cloudKit.ts";
 
 /** GCP sustained use discount 가 적용되는 머신 시리즈. E2 는 목록에 없다. */
 export const SUD_SERIES = ["N1", "N2", "N2D", "C2", "M1", "M2"];
 export const sudApplies = (series: string) => SUD_SERIES.includes(series);
 
-const MODELS: [string, string[]][] = [
-  ["온디맨드", ["쓴 만큼 냅니다", "약정 없음", "가장 비싸고 자유"]],
-  ["약정 할인", ["사용량이나 금액을", "기간 약정"]],
-  ["자동 할인", ["약정 없이 한 달", "사용량에 따라 할인", "(GCP)"]],
-  ["스팟 계열", ["남는 용량을 싸게", "회수될 수 있음"]],
-];
+const meter = (x: number, fill: number, cls: string, h = 130, y = 50) =>
+  rect(x, y, 70, h, "panel", 4) +
+  (fill > 0 ? rect(x, y + h - fill, 70, fill, cls, 4) : "");
 
-const overview = (hot: number) =>
-  head("요금 모델의 뼈대") +
-  MODELS.map(([t, l], i) =>
-    card(
-      22 + i * 162,
-      50,
-      150,
-      100,
-      i === hot ? "cmp" : "box",
-      t,
-      l,
-      i === hot ? "b hot" : "b"
-    )
-  ).join("");
+const onDemand = (t: number) => {
+  const src: P = [90, 120];
+  const dst: P = [535, 115];
+  return (
+    head("온디맨드") +
+    [0, 1, 2]
+      .map(i => arrow(160, 100 + i * 20, 495, 100 + i * 20, "wire faint"))
+      .join("") +
+    [0, 1, 2]
+      .map(i =>
+        dot(
+          mix([170, 100 + i * 20], [490, 100 + i * 20], (t * 3 + i * 0.5) % 1)
+        )
+      )
+      .join("") +
+    nb(src[0], src[1], 100, 50, "사용 시간") +
+    meter(500, 130 * t, "act") +
+    text(535, 40, "청구", "b") +
+    text(dst[0], 204, "약정 없음", "sm mut")
+  );
+};
+
+const commit = (t: number) => {
+  const xs = [140, 340, 540];
+  const hs = [130, 100, 66];
+  const names = ["온디맨드", "savings plan", "reservation"];
+  const subs = ["약정 없음", "시간당 금액 약정", "리소스·크기·리전 고정"];
+  return (
+    head("Azure 약정 할인 (예시)") +
+    text(340, 42, "막대 높이는 예시", "sm mut") +
+    xs.map((x, i) => meter(x - 35, hs[i] * t, i ? "bluebox" : "act")).join("") +
+    xs.map((x, i) => text(x, 198, names[i], "b")).join("") +
+    xs.map((x, i) => text(x, 216, subs[i], "sm mut")).join("")
+  );
+};
+
+const CHIPS = [...SUD_SERIES, "E2"];
+const sud = (k: number) => {
+  const bx = 53 + k * 84 + 35;
+  return (
+    head("GCP 사용 시간 자동 할인") +
+    CHIPS.map((c, i) => {
+      const seen = i <= k;
+      const ok = sudApplies(c);
+      return (
+        rect(53 + i * 84, 70, 70, 40, seen ? (ok ? "cmp" : "off") : "box", 6) +
+        text(
+          88 + i * 84,
+          95,
+          c,
+          "mono b" + (seen && ok ? " hot" : seen ? " mut" : "")
+        )
+      );
+    }).join("") +
+    line(bx, 56, bx, 124, "wire hot") +
+    (k === CHIPS.length - 1
+      ? text(53 + 3 * 84 + 35, 152, "할인 적용", "b hot") +
+        text(53 + 6 * 84 + 35, 152, "제외", "b")
+      : "")
+  );
+};
+
+const spot = (t: number, evict: number) => {
+  const xs = [140, 340, 540];
+  return (
+    head("스팟 인스턴스") +
+    xs
+      .map((x, i) => {
+        const gone = i === 1 && evict >= 1;
+        const f = i === 1 ? Math.min(t, 0.5) : t;
+        return (
+          nb(
+            x,
+            90,
+            130,
+            40,
+            "스팟 " + (i + 1),
+            gone ? "off" : "box",
+            gone ? "b mut" : "b"
+          ) +
+          rect(x - 55, 130, 110, 12, "panel", 3) +
+          rect(x - 55, 130, 110 * f, 12, gone ? "off" : "bluebox", 3)
+        );
+      })
+      .join("") +
+    text(340, 170, "작업 진행", "sm mut") +
+    (evict > 0 && evict < 1 ? dot([340, lerpY(evict)], "act", 8) : "") +
+    (evict >= 1 ? text(340, 40, "회수", "b hot") : "")
+  );
+};
+const lerpY = (t: number) => 20 + 55 * t;
+
+const egress = (t: number) => {
+  const src: P = [100, 120];
+  const T: P[] = [
+    [420, 50],
+    [420, 120],
+    [420, 190],
+  ];
+  const names = ["인터넷", "다른 리전", "다른 클라우드"];
+  return (
+    head("나가는 트래픽 (egress)") +
+    T.map(p => arrow(165, 120, p[0] - 70, p[1], "wire faint")).join("") +
+    T.flatMap((p, i) =>
+      [0, 1].map(j =>
+        dot(mix([170, 120], [p[0] - 75, p[1]], (t * 2 + j * 0.5) % 1))
+      )
+    ).join("") +
+    nb(src[0], src[1], 130, 60, "내 서비스") +
+    T.map((p, i) => nb(p[0], p[1], 140, 36, names[i])).join("") +
+    text(600, 36, "요금", "b hot") +
+    rect(570, 50, 60, 150, "panel", 4) +
+    rect(570, 200 - 150 * t, 60, 150 * t, "act", 4)
+  );
+};
 
 export const viz: NetViz = {
   title: "클라우드 요금 모델과 나가는 트래픽",
   label:
     "온디맨드, 약정 할인, GCP 사용 시간 자동 할인, 스팟 인스턴스 요금 모델과 egress 트래픽 요금의 구조",
   W: 680,
-  H: 260,
+  H: 230,
   scenes(): Scene[] {
-    const chips = [...SUD_SERIES, "E2"];
     return [
-      {
-        svg:
-          overview(0) +
-          notes(190, ["단가는 가격표와 리전에 따라 달라서 구조만 봅니다"]),
-        caption:
-          "온디맨드는 쓴 만큼 냅니다. 약정이 없어서 가장 비싸고 가장 자유롭습니다.",
-      },
-      {
-        svg:
-          head("약정 할인: 시간당 약정과 리소스 고정") +
-          card(16, 40, 210, 150, "box", "AWS", [
-            "Savings Plans",
-            "시간당 사용량, 1년·3년",
-            "Compute 는 패밀리·크기·리전",
-            "무관, EC2·Fargate·Lambda",
-          ]) +
-          card(236, 40, 210, 150, "box", "Azure", [
-            "savings plan: 시간당 금액",
-            "reservation: 리소스·크기·",
-            "리전 고정, 할인폭 더 큼",
-            "사용량이 안정적일 때",
-          ]) +
-          card(456, 40, 210, 150, "box", "GCP", [
-            "committed use discount",
-            "지출 기반",
-            "리소스 기반",
-            "(Compute Engine 에만)",
-          ]),
-        caption:
-          "세 곳 모두 약정으로 깎아 줍니다. Azure 는 시간당 금액만 약정하는 savings plan 보다 리소스를 고정하는 reservation 의 할인폭이 더 큽니다.",
-      },
-      {
-        svg:
-          head("GCP sustained use discount: 적용 대상 시리즈") +
-          chips
-            .map(
-              (c, i) =>
-                rect(
-                  53 + i * 84,
-                  70,
-                  70,
-                  40,
-                  sudApplies(c) ? "cmp" : "off",
-                  6
-                ) +
-                text(
-                  88 + i * 84,
-                  95,
-                  c,
-                  "mono b" + (sudApplies(c) ? " hot" : " mut")
-                )
-            )
-            .join("") +
-          text(53 + 2.5 * 84 + 35, 134, "할인 적용", "sm mut") +
-          text(53 + 6 * 84 + 35, 134, "목록에 없음", "sm b") +
-          notes(
-            170,
-            [
-              "약정 없이 한 달 사용량에 따라 붙지만 문서가 대상 시리즈를 한정합니다",
-              "GCP 는 쓰면 자동으로 깎아 준다는 말만 믿고 E2 를 쓰면 기대와 다릅니다",
-            ],
-            1
-          ),
-        caption: "N1, N2, N2D, C2, M1, M2 가 대상이고 E2 는 목록에 없습니다.",
-      },
-      {
-        svg:
-          head("스팟 계열: 세 곳 모두 제공") +
-          ["AWS", "Azure", "GCP"]
-            .map((c, i) => card(40 + i * 210, 40, 180, 40, "box", c))
-            .join("") +
-          card(
-            110,
-            100,
-            460,
-            50,
-            "cmp",
-            "남는 용량을 싸게, 대신 회수될 수 있습니다",
-            [],
-            "b hot"
-          ) +
-          arrow(340, 80, 340, 98, "wire") +
-          notes(190, ["중단돼도 괜찮은 배치 작업이나 CI 워커에 맞습니다"]),
-        caption:
-          "싼 대신 회수될 수 있어서, 중단돼도 괜찮은 배치 작업이나 CI 워커에 맞습니다.",
-      },
-      {
-        svg:
-          head("나가는 트래픽(egress)") +
-          card(24, 80, 160, 60, "box", "내 서비스", ["리전 A"]) +
-          ["인터넷", "다른 리전", "다른 클라우드"]
-            .map(
-              (t, i) =>
-                arrow(184, 110, 440, 62 + i * 48, "wire hot") +
-                card(444, 44 + i * 48, 200, 36, "box", t)
-            )
-            .join("") +
-          text(312, 200, "나가는 트래픽에 요금", "b hot") +
-          notes(222, [
-            "가격표에서 가장 늦게 보이지만 서비스가 커질수록 눈에 띕니다",
-          ]),
-        caption:
-          "인터넷으로 나가거나 리전과 클라우드를 넘나드는 트래픽에는 요금이 붙습니다. 멀티 클라우드는 데이터 흐름부터 그려 봐야 합니다.",
-      },
+      mk(
+        "쓴 만큼 청구되고, 약정이 없어 가장 비싸고 가장 자유롭습니다.",
+        tween(6, onDemand),
+        150
+      ),
+      mk(
+        "약정을 걸면 청구가 줄고, Azure 는 reservation 의 할인폭이 더 큽니다.",
+        tween(5, commit),
+        150
+      ),
+      mk(
+        "N1, N2, N2D, C2, M1, M2 는 자동 할인되고 E2 는 목록에 없습니다.",
+        CHIPS.map((_, k) => sud(k)),
+        150
+      ),
+      mk(
+        "스팟은 싼 대신 작업 도중에 회수될 수 있습니다.",
+        [
+          ...tween(3, t => spot(t * 0.5, 0)),
+          ...tween(2, t => spot(0.5, t * 0.99)),
+          spot(1, 1),
+        ],
+        150
+      ),
+      mk(
+        "서비스 밖으로 나가는 트래픽마다 요금이 쌓입니다.",
+        tween(6, egress),
+        150
+      ),
     ];
   },
 };

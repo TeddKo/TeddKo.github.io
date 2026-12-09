@@ -20,11 +20,12 @@ Android 개발만 하다가 서버 쪽 일을 같이 보기 시작하면 Docker 
 - **namespace**: 프로세스가 볼 수 있는 자원의 범위를 나눕니다. 리눅스 man page 기준으로 mount(파일시스템 마운트 지점), PID(프로세스 ID), network(네트워크 장치와 포트), IPC, UTS(호스트명), user(UID/GID), cgroup, time 이 있습니다.
 - **cgroup**: 쓸 수 있는 양을 제한합니다. `docker run --memory=512m --cpus=1.5` 같은 옵션은 호스트에 있는 그 컨테이너의 cgroup 값을 고치는 것입니다.
 
-![VM 은 게스트 OS 와 커널을 따로 갖고 컨테이너는 호스트 커널을 공유하며, PID 와 network namespace 로 보이는 범위를, cgroup 으로 메모리와 CPU 양을 제한하고 OOM 이 나는 과정](@/assets/images/docker-isolation.gif)
+![VM 의 게스트 OS 와 컨테이너의 공유 커널, 커널 취약점 확산, Mac 의 리눅스 VM, PID 와 network namespace, cgroup 한도와 OOM 종료](@/assets/images/docker-isolation.gif)
 
-> 컨테이너는 게스트 커널 없이 호스트 커널을 공유해 가볍지만, 격리 경계가 VM 보다 얇고 커널 취약점이 모든 컨테이너에 걸칩니다.
+> 컨테이너는 게스트 커널이 없어 가볍고 빨리 뜨지만, 커널을 공유하므로 격리 경계가 VM 보다 얇습니다.
 > Docker 문서에 따르면 Docker 는 데몬의 OOM 우선순위만 낮추므로, 메모리가 부족하면 컨테이너가 먼저 OOM 으로 죽을 수 있습니다.
-> 리눅스 이미지는 리눅스 커널 위에서만 돌아 Mac·Windows 에서는 리눅스 VM 이 뜹니다.
+
+컨테이너 안에서 `ps` 로 프로세스가 몇 개만 보이는 것은 PID namespace 때문입니다. 리눅스 이미지는 리눅스 커널 위에서만 돌기 때문에, Mac 이나 Windows 에서 Docker 를 쓰면 내부에 리눅스 VM 이 하나 떠 있습니다.
 
 JVM 앱이라면 컨테이너 메모리 제한과 힙 설정을 같이 보셔야 합니다. 서버 앞단 구성이 궁금하시면 [WEB, WAS, API 서버](/posts/ws-was-api-server/)에서 정리한 구조 위에 컨테이너가 얹힌다고 보시면 됩니다. 메모리 격리 쪽 개념은 [가상 메모리와 페이징](/posts/virtual-memory-and-paging/)이 배경 지식이 됩니다.
 
@@ -32,10 +33,9 @@ JVM 앱이라면 컨테이너 메모리 제한과 힙 설정을 같이 보셔야
 
 이미지는 읽기 전용 레이어를 쌓은 것이고, 컨테이너를 띄우면 그 위에 쓰기 가능한 레이어 하나가 붙습니다. 이걸 합쳐 하나의 루트 파일시스템처럼 보여 주는 것이 **overlayfs** 같은 union 파일시스템입니다.
 
-![Dockerfile 명령이 읽기 전용 레이어를 쌓고, overlayfs 가 lowerdir 와 upperdir 를 merged 로 합치며 copy-on-write, whiteout, 컨테이너 삭제와 볼륨, 레이어 크기가 줄지 않는 과정](@/assets/images/docker-layers.gif)
+![Dockerfile 명령이 레이어로 쌓이고 베이스가 공유되며, overlayfs 의 copy-on-write 와 whiteout, 컨테이너 삭제 뒤 볼륨, 줄지 않는 이미지 크기](@/assets/images/docker-layers.gif)
 
-> Docker 문서의 설명을 옮기면 `RUN`, `COPY`, `ADD` 가 대체로 레이어 하나를 만들어 이미지끼리 공유되고, 컨테이너의 변경은 `upperdir` 에 쌓여 `lowerdir` 와 합쳐진 `merged` 로 보입니다.
-> 수정은 copy-on-write, 삭제는 whiteout 으로 처리됩니다.
+> Docker 문서의 설명을 옮기면 컨테이너의 변경은 `upperdir` 에 쌓여 `lowerdir` 와 합쳐진 `merged` 로 보이고, 이미지끼리는 레이어를 공유합니다.
 
 실무에서 이 구조가 중요한 순간이 두 번 있습니다. 하나는 **컨테이너가 사라지면 upper 도 사라진다**는 것입니다. DB 파일처럼 남겨야 하는 데이터는 볼륨에 둬야 합니다. 다른 하나는 레이어가 한 번 쌓이면 뒤에서 지워도 크기가 줄지 않는다는 것입니다. 한 `RUN` 에서 받은 파일을 다음 `RUN` 에서 지우면 앞 레이어에는 여전히 파일이 있습니다. 멀티 스테이지 빌드가 나온 이유가 이쪽입니다.
 
@@ -43,10 +43,12 @@ JVM 앱이라면 컨테이너 메모리 제한과 힙 설정을 같이 보셔야
 
 Docker 공식 문서의 [best practices](https://docs.docker.com/build/building/best-practices/) 에서 실제로 자주 걸리는 항목만 추렸습니다. 캐시 순서, `.dockerignore`, 멀티 스테이지는 그림으로 먼저 보시는 편이 빠릅니다.
 
-![명령 순서에 따라 레이어 캐시가 무효가 되는 범위, .dockerignore, 빌드 캐시 마운트, apt-get update 와 install 묶기, 멀티 스테이지 빌드 과정](@/assets/images/docker-build.gif)
+![소스를 고쳤을 때 COPY 순서별 캐시 재실행 범위, .dockerignore 전송 제외, 캐시 마운트, apt-get update 묶기, 멀티 스테이지 jar 복사](@/assets/images/docker-build.gif)
 
 > 자주 바뀌는 것을 아래에 둡니다. 한 단계가 무효가 되면 그 아래는 전부 다시 실행되기 때문입니다.
-> `.dockerignore` 는 `.gitignore` 와 같은 문법이고, 멀티 스테이지 빌드는 최종 이미지에 jar 와 JRE 만 남깁니다.
+> `.dockerignore` 는 `.gitignore` 와 같은 문법입니다.
+
+Docker 는 명령을 위에서 아래로 실행하면서 각 단계의 캐시를 확인합니다. 소스 코드는 매 커밋 바뀌지만 의존성 선언 파일(`build.gradle.kts`)은 가끔 바뀌므로, 의존성 선언 파일을 먼저 복사해 받아 두고 소스를 나중에 복사합니다. `.dockerignore` 는 `.git`, `build/`, `.gradle/`, IDE 설정이 빌드 컨텍스트에 딸려 가 전송이 느려지고 `COPY . .` 의 캐시가 사소한 변경에도 깨지는 것을 막습니다.
 
 **non-root 사용자.** 문서는 서비스가 권한 없이 돌 수 있으면 `USER` 로 일반 사용자를 지정하라고 하고, 재빌드 사이에 ID 가 달라지지 않도록 UID/GID 를 명시하는 것도 고려하라고 합니다. 컨테이너 안의 root 는 호스트의 root 와 같은 UID 0 이라서, 격리를 뚫는 취약점이 나왔을 때 피해가 달라집니다.
 
@@ -62,12 +64,11 @@ Docker 공식 문서의 [best practices](https://docs.docker.com/build/building/
 
 `docker run` 한 줄 뒤에는 여러 단계가 있습니다.
 
-![docker CLI 요청이 dockerd, containerd, runc 를 거쳐 컨테이너 프로세스가 되고, OCI 표준 덕에 같은 이미지를 Docker, Podman, 쿠버네티스가 돌리는 과정](@/assets/images/docker-run-chain.gif)
+![docker CLI 요청이 dockerd, containerd, runc 를 거쳐 컨테이너 프로세스가 되고, 레지스트리 이미지를 Docker, Podman, 쿠버네티스가 받는 과정](@/assets/images/docker-run-chain.gif)
 
-> CLI 는 `dockerd` 에, `dockerd` 는 containerd 에, containerd 는 runc 에 일을 넘깁니다.
-> runc 는 OCI 런타임 스펙을 구현한 런타임이고, containerd 는 2019년 2월 28일 CNCF graduated 프로젝트가 되었습니다.
+> containerd 는 OCI 런타임 스펙과 이미지 스펙을 지원하는 데몬이고, runc 는 OCI 런타임 스펙을 구현한 런타임입니다.
 
-이렇게 나뉜 이유는 표준이 따로 있기 때문입니다. Open Container Initiative(OCI)가 이미지 포맷과 런타임 스펙을 정의하고, 이 표준 덕에 Docker 로 만든 이미지를 Podman 이나 쿠버네티스에서 그대로 돌릴 수 있습니다.
+dockerd 는 이미지와 컨테이너 수명 관리를 containerd 에 맡기고, containerd 는 실제 컨테이너 프로세스를 만드는 일을 runc 같은 OCI 런타임에 넘깁니다. containerd 는 2019년 2월 28일에 CNCF graduated 프로젝트가 되었고 GKE, EKS, AKS 같은 쿠버네티스 서비스들이 채택한 것으로 소개됩니다. 이렇게 나뉜 이유는 표준이 따로 있기 때문입니다. Open Container Initiative(OCI)가 이미지 포맷과 런타임 스펙을 정의하고, 런타임 스펙은 컨테이너를 실행하는 번들에 어떤 설정(실행할 프로세스, 마운트, namespace, cgroup 등)이 들어가는지를 규정합니다. 이 표준 덕에 Docker 로 만든 이미지를 Podman 이나 쿠버네티스에서 그대로 돌릴 수 있습니다. 이미지가 올라가는 곳이 **레지스트리**(Docker Hub, GitHub Container Registry, 클라우드 사업자의 레지스트리 등)이고, `docker push` / `pull` 은 OCI 이미지를 이 레지스트리와 주고받는 일입니다.
 
 ## 이미지를 어디서 돌리나: 도구 비교
 
@@ -93,11 +94,11 @@ M 시리즈 Mac 에서 아무 옵션 없이 이미지를 빌드하면 arm64 이�
 docker buildx build --platform linux/amd64,linux/arm64 -t registry.example.com/app:1.0 --push .
 ```
 
-![M 시리즈 Mac 의 arm64 이미지가 amd64 서버에서 exec format error 가 나는 이유와 buildx 의 QEMU, 네이티브 노드, 크로스 컴파일 전략, JVM 과 이미지 저장소 조건](@/assets/images/docker-platform.gif)
+![arm64 이미지가 amd64 서버에서 exec format error 가 나는 과정, buildx manifest list, QEMU 와 네이티브 노드 속도, 크로스 컴파일, JVM jar, 이미지 저장소](@/assets/images/docker-platform.gif)
 
-> buildx 전략은 QEMU 에뮬레이션(쉽지만 느림), 네이티브 노드, 크로스 컴파일 세 가지입니다.
-> Docker Engine 29.0 이상은 containerd 이미지 저장소가 기본입니다.
-> JVM 앱은 바이트코드가 아키텍처와 무관해 에뮬레이션 부담이 상대적으로 작습니다.
+> Docker 문서는 멀티 플랫폼 빌드 전략을 QEMU 에뮬레이션, 네이티브 노드, 크로스 컴파일 세 가지로 소개합니다.
+
+선택 기준은 이렇습니다. QEMU 에뮬레이션은 Dockerfile 을 고칠 필요가 없어 쉽지만 네이티브 빌드보다 훨씬 느릴 수 있고, 네이티브 노드는 빠르지만 노드가 필요하며, 크로스 컴파일은 Dockerfile 을 고쳐야 합니다. JVM 앱은 바이트코드가 아키텍처와 무관해서 jar 빌드는 어디서 하든 같고 달라지는 것은 베이스 이미지(JRE)뿐이라, 그래서 Spring Boot 는 에뮬레이션 부담이 상대적으로 작습니다. 멀티 플랫폼 결과물은 manifest list 를 지원하는 이미지 저장소가 있어야 하는데, 문서에 따르면 Docker Desktop 과 Docker Engine 29.0 이상은 containerd 이미지 저장소를 기본으로 씁니다. 29.0 은 2025년 11월 10일에 나왔습니다. 그보다 오래된 환경이면 `docker-container` 드라이버 빌더를 만들고 `--push` 로 레지스트리에 바로 올려야 합니다.
 
 ## Kotlin/Spring Boot 를 올리는 예제
 
@@ -172,10 +173,11 @@ volumes:
   db-data:
 ```
 
-![Compose 서비스가 서비스 이름으로 서로를 찾고 localhost 접속이 실패하는 과정, depends_on 과 healthcheck 의 차이, down 과 down -v 의 볼륨 차이](@/assets/images/docker-compose.gif)
+![app 이 서비스 이름 db 로 접속하고 localhost 는 실패하는 과정, depends_on 과 healthcheck 의 앱 시작 시점, down 과 down -v 의 볼륨](@/assets/images/docker-compose.gif)
 
-> 서비스는 이름으로 서로를 찾아서 JDBC URL 의 호스트가 `db` 이고, `localhost` 는 컨테이너 자신입니다.
-> `depends_on` 만으로는 시작까지만 보장하므로 `healthcheck` 를 같이 두고, `down -v` 만 볼륨을 지웁니다.
+> `depends_on` 만으로는 시작까지만 보장하므로 `healthcheck` 를 같이 둡니다.
+
+Compose 는 서비스, 네트워크, 볼륨을 한 파일에 선언하는 도구입니다. 같은 프로젝트의 서비스는 서비스 이름으로 서로를 찾아서 JDBC URL 의 호스트가 `db` 이고, 컨테이너 안의 `localhost` 는 그 컨테이너 자신이라 `localhost:5432` 로 붙으면 연결이 실패합니다. 처음 Compose 를 쓰는 사람이 가장 많이 겪는 일입니다. `depends_on` 만으로는 컨테이너가 시작됐다까지만 보장하고 Postgres 가 연결을 받을 준비가 됐다는 보장은 없습니다. `db-data` 는 named volume 이라 `docker compose down` 을 해도 남고, DB 를 초기화하고 싶으면 `docker compose down -v` 를 씁니다.
 
 위 비밀번호는 로컬 개발용 값이니 운영 설정에 그대로 가져가시면 안 됩니다.
 

@@ -1,4 +1,12 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  arrow,
+  line,
+  moveAlong,
+  rect,
+  text,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
 
 /** built-in 노드(controller 안)의 executor 수. 문서는 여기서 빌드를 돌리지 않기를 권한다. */
 export const BUILT_IN_EXECUTORS = 0;
@@ -9,125 +17,245 @@ export const AGENTS = [
 ] as const;
 export const HOME = ["설정", "job 정의", "빌드 기록", "plugins/*.jpi"] as const;
 
-const AX = [40, 250, 460];
+const AY = [30, 86, 142];
+const SLOTS = AGENTS.flatMap((a, i) =>
+  Array.from({ length: a.executors }, (_, k) => ({
+    x: 560 + k * 32,
+    y: AY[i] + 12,
+    ay: AY[i],
+  }))
+);
+const slotC = (i: number): [number, number] => [
+  SLOTS[i].x + 12,
+  SLOTS[i].y + 12,
+];
+const qC = (i: number): [number, number] => [152 + i * 30, 72];
+const BI: [number, number] = [206, 108];
+const lane = (i: number): [number, number][] => [
+  [548, SLOTS[i].ay + 44],
+  [345, SLOTS[i].ay + 44],
+];
+const HOME_ROW = [
+  [138, 174],
+  [224, 174],
+  [138, 198],
+  [224, 198],
+];
 
-type Opts = {
-  git?: boolean;
-  assign?: boolean;
-  slots?: boolean;
-  back?: boolean;
-  builtIn?: boolean;
-  home?: boolean;
+type St = {
+  head: string;
+  chips: { n: number; x: number; y: number }[];
+  fill: (string | null)[];
+  lab: number[];
+  done: boolean;
+  ctl: boolean;
+  biHit: boolean;
+  homeHot: boolean;
+  backup: boolean;
+  dots: [number, number][];
 };
 
-function draw(o: Opts, note: string, hot = true): string {
-  let g = rect(
-    200,
-    16,
-    280,
-    o.builtIn ? 136 : 76,
-    o.builtIn ? "cmp" : "box",
-    6
+const base = (head: string): St => ({
+  head,
+  chips: [],
+  fill: [null, null, null, null],
+  lab: [1, 2, 3, 4],
+  done: false,
+  ctl: false,
+  biHit: false,
+  homeHot: false,
+  backup: false,
+  dots: [],
+});
+
+function draw(s: St): string {
+  let g = text(340, 18, s.head, "b");
+  g +=
+    rect(130, 30, 180, 100, "panel", 8) + rect(130, 150, 180, 78, "panel", 8);
+  AGENTS.forEach((_, i) => (g += rect(400, AY[i], 250, 48, "panel", 8)));
+  g += arrow(70, 72, 129, 72, s.ctl ? "wire hot" : "wire");
+  g += text(100, 62, "webhook", "sm mut");
+  AGENTS.forEach((_, i) => (g += line(310, 80, 400, AY[i] + 24, "wire faint")));
+  g += arrow(310, 192, 519, 217, s.backup ? "wire hot" : "wire faint");
+  s.chips.forEach(c => {
+    g += rect(c.x - 11, c.y - 8, 22, 16, "act", 4);
+    g += text(c.x, c.y + 4, "#" + c.n, "sm inv");
+  });
+  s.dots.forEach(([x, y]) => (g += rect(x - 5, y - 5, 10, 10, "bluebox", 2)));
+  g += rect(10, 54, 60, 36, "box", 6) + text(40, 76, "Git 저장소", "sm b");
+  g += text(220, 48, "controller", "b");
+  g += rect(142, 92, 156, 30, s.biHit ? "cmp" : "box", 6);
+  g += text(152, 111, "built-in", "sm b", "start");
+  g += rect(BI[0] - 8, BI[1] - 8, 16, 16, "off", 3);
+  g += text(
+    292,
+    111,
+    "executor " + BUILT_IN_EXECUTORS,
+    s.biHit ? "sm b hot" : "sm mut",
+    "end"
   );
-  g += text(340, 40, "controller", "b");
-  g += text(340, 58, "설정 · 인증 · 권한", "sm mut");
-  g += text(340, 76, "pipeline · 플러그인 · credentials", "sm mut");
-  if (o.git) {
-    g += rect(16, 36, 100, 36, "box", 6) + text(66, 59, "Git 저장소", "b");
-    g +=
-      arrow(116, 54, 198, 54, "wire hot") + text(157, 46, "webhook", "sm hot");
-  }
-  if (o.back) {
-    g +=
-      rect(540, 36, 120, 36, "box", 6) +
-      text(600, 59, "산출물 보관 · 배포", "sm b");
-    g += arrow(482, 54, 538, 54, "wire blue");
-  }
-  if (o.builtIn) {
-    g += rect(220, 100, 240, 40, "box", 6);
-    g += text(
-      340,
-      125,
-      "built-in 노드 executor = " + BUILT_IN_EXECUTORS,
-      "mono b"
+  AGENTS.forEach((a, i) => {
+    g += text(410, AY[i] + 18, a.name, "b", "start");
+    g += text(410, AY[i] + 32, a.sub, "sm mut", "start");
+  });
+  SLOTS.forEach((sl, i) => {
+    const f = s.fill[i];
+    g += rect(sl.x, sl.y, 24, 24, f ?? "off", 4);
+    if (f) g += text(sl.x + 12, sl.y + 16, "#" + s.lab[i], "sm inv");
+  });
+  g += text(220, 166, "Jenkins Home", "b");
+  HOME.forEach((h, i) => {
+    g += rect(
+      HOME_ROW[i][0],
+      HOME_ROW[i][1],
+      80,
+      20,
+      s.homeHot ? "cmp" : "box",
+      4
     );
-  }
-  if (o.home) {
-    g += rect(200, 110, 280, 112, "cmp", 6);
-    g += text(340, 134, "Jenkins Home 디렉터리", "b hot");
-    HOME.forEach((h, i) => {
-      g += text(340, 158 + i * 16, h, "mono sm");
-    });
-  } else if (!o.builtIn) {
-    AGENTS.forEach((a, i) => {
-      g += rect(AX[i], 150, 180, 76, "box", 6);
-      g += text(AX[i] + 90, 172, a.name, "b");
-      g += text(AX[i] + 90, 188, a.sub, "sm mut");
-      if (o.assign) g += arrow(340, 94, AX[i] + 90, 148, "wire hot");
-      if (o.back && i === 0) g += arrow(AX[0] + 90, 148, 300, 94, "wire blue");
-      for (let k = 0; k < a.executors; k++) {
-        const busy = o.slots && i === 0;
-        g += rect(AX[i] + 20 + k * 76, 198, 66, 20, busy ? "cmp" : "off", 4);
-        g += text(
-          AX[i] + 53 + k * 76,
-          212,
-          busy ? "빌드 #" + (41 + k) : "executor",
-          "sm" + (busy ? " b" : " mut")
-        );
-      }
-    });
-  }
-  return g + text(340, 252, note, hot ? "b hot" : "b");
+    g += text(HOME_ROW[i][0] + 40, HOME_ROW[i][1] + 14, h, "sm");
+  });
+  g += rect(520, 204, 130, 26, s.backup ? "cmp" : "box", 6);
+  g += text(585, 221, "백업 저장소", "sm b");
+  return g;
 }
 
+const P = (pts: [number, number][], n: number) =>
+  moveAlong(pts, n, (x, y) => [x, y] as [number, number]);
+const sc = (caption: string, f: St[]): Scene => ({
+  svg: draw(f[f.length - 1]),
+  steps: f.map(draw),
+  stepMs: 90,
+  caption,
+});
+const all = (c: string | null) => [c, c, c, c];
+
 export const viz: NetViz = {
-  title: "controller 는 관리하고 agent 의 executor 가 빌드를 돌린다",
+  title: "webhook 한 번이 빌드가 되고 Jenkins Home 에 쌓이기까지",
   label:
-    "Jenkins controller 가 webhook 을 받아 agent 의 executor 에 빌드를 배정하고, 데이터는 Jenkins Home 에 모이는 구조",
+    "webhook 이 controller 를 깨우고 빌드가 agent 의 executor 로 배정되는 과정",
   W: 680,
-  H: 270,
+  H: 240,
   scenes(): Scene[] {
+    const q4 = [0, 1, 2, 3].map(i => ({ n: i + 1, x: qC(i)[0], y: qC(i)[1] }));
+    const wh = P(
+      [
+        [40, 72],
+        [100, 72],
+        [150, 72],
+      ],
+      6
+    );
+    const s1 = wh.map(([x, y], k) => ({
+      ...base("push"),
+      dots: [[x, y]] as [number, number][],
+      ctl: k === wh.length - 1,
+    }));
+    const flights = q4.map((c, i) =>
+      P(
+        [
+          [c.x, c.y],
+          [330, 72],
+          [345, SLOTS[i].ay + 44],
+          ...lane(i).slice(0, 1),
+          slotC(i),
+        ],
+        10
+      )
+    );
+    const s2: St[] = [1, 2, 3, 4].map(n => ({
+      ...base("build 4개"),
+      chips: q4.slice(0, n),
+      ctl: true,
+    }));
+    for (let k = 0; k < 10; k++)
+      s2.push({
+        ...base("build 4개"),
+        ctl: true,
+        chips: q4.map((c, i) => ({
+          n: c.n,
+          x: flights[i][k][0],
+          y: flights[i][k][1],
+        })),
+      });
+    s2.push({
+      ...base("build 4개"),
+      ctl: true,
+      fill: all("act") as (string | null)[],
+    });
+    const busy = all("act");
+    const c5 = { n: 5, x: qC(4)[0], y: qC(4)[1] };
+    const bounce = P(
+      [
+        [c5.x, c5.y],
+        [BI[0], BI[1] - 4],
+        [c5.x, c5.y],
+      ],
+      10
+    );
+    const s3: St[] = [{ ...base("build 5"), fill: busy, chips: [c5] }];
+    bounce.forEach(([x, y], k) =>
+      s3.push({
+        ...base("build 5"),
+        fill: busy,
+        chips: [{ n: 5, x, y }],
+        biHit: k >= 3 && k <= 6,
+      })
+    );
+    const dots = [0, 1, 2, 3].map(i =>
+      P([slotC(i), ...lane(i), [264, 208]], 9)
+    );
+    const s4: St[] = [all("bluebox"), all("bluebox")].map(fill => ({
+      ...base("완료"),
+      fill,
+      chips: [c5],
+    }));
+    for (let k = 0; k < 9; k++)
+      s4.push({
+        ...base("완료"),
+        chips: [c5],
+        dots: dots.map(d => d[k]),
+        homeHot: k === 8,
+      });
+    const into = P(
+      [qC(4), [330, 72], [345, SLOTS[0].ay + 44], lane(0)[0], slotC(0)],
+      7
+    );
+    into.forEach(([x, y]) =>
+      s4.push({ ...base("완료"), homeHot: true, chips: [{ n: 5, x, y }] })
+    );
+    s4.push({
+      ...base("완료"),
+      homeHot: true,
+      fill: ["act", null, null, null],
+      lab: [5, 2, 3, 4],
+    });
+    const bk = P(
+      [
+        [250, 190],
+        [400, 205],
+        [520, 217],
+      ],
+      9
+    );
+    const s5: St[] = bk.map(([x, y], k) => ({
+      ...base("백업"),
+      homeHot: true,
+      dots: [[x, y]] as [number, number][],
+      backup: k === 8,
+    }));
     return [
-      {
-        svg: draw({ git: true }, "webhook 이 controller 를 깨웁니다"),
-        caption:
-          "Git 저장소의 webhook 이 controller 를 깨웁니다. controller 는 Jenkins 서비스 자체로 설정, 인증, 권한을 맡습니다.",
-      },
-      {
-        svg: draw({ assign: true }, "controller 가 작업을 agent 에 배정합니다"),
-        caption:
-          "agent 는 170KB 짜리 Java 클라이언트 프로세스로 controller 에 연결해 대신 작업을 실행합니다. Java 가 도는 OS 면 어디든 agent 가 되어 리눅스, 맥, 윈도우를 한 controller 에 붙일 수 있습니다.",
-      },
-      {
-        svg: draw(
-          { assign: true, slots: true },
-          "executor 2개 = 동시에 빌드 2개"
-        ),
-        caption:
-          "executor 는 작업을 실행하는 슬롯입니다. Gradle 빌드는 메모리를 많이 쓰니 코어 수만큼 executor 를 늘리면 오히려 느려지는 경우가 많습니다.",
-      },
-      {
-        svg: draw({ builtIn: true }, "끄려면 executor 수를 0 으로 둡니다"),
-        caption:
-          "controller 안의 built-in 노드에서 빌드를 돌리는 것은 보안, 성능, 확장성 때문에 문서가 권하지 않습니다. 처음 설치하면 executor 를 0 으로 두는 일을 제일 먼저 합니다.",
-      },
-      {
-        svg: draw(
-          { assign: true, slots: true, back: true },
-          "결과와 산출물은 controller 로 돌아와 기록됩니다",
-          false
-        ),
-        caption:
-          "controller 는 관리와 기록을 맡고 실제 빌드는 agent 의 executor 에서 돕니다. 결과는 controller 로 돌아와 산출물 보관과 배포로 이어집니다.",
-      },
-      {
-        svg: draw(
-          { home: true },
-          "이 디렉터리가 날아가면 CI 가 통째로 날아갑니다"
-        ),
-        caption:
-          "데이터는 전부 Jenkins Home 디렉터리에 있습니다. 백업은 이 디렉터리를 어떻게 지키느냐의 문제입니다.",
-      },
+      sc("저장소의 webhook 이 controller 를 깨웁니다.", s1),
+      sc("controller 가 빌드 4개를 agent 의 executor 슬롯에 나눠 줍니다.", s2),
+      sc(
+        "built-in 노드는 executor 가 0 이라 빌드가 들어가지 못하고 되돌아옵니다.",
+        s3
+      ),
+      sc(
+        "빌드가 끝나면 슬롯이 비고 빌드 기록이 Jenkins Home 으로 모입니다.",
+        s4
+      ),
+      sc("Jenkins Home 을 통째로 백업 저장소에 복사해 둡니다.", s5),
     ];
   },
 };

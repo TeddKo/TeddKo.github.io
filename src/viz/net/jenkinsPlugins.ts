@@ -1,4 +1,5 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { line, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { P, chip, dot, head, sc } from "./jenkinsKit.ts";
 
 /** 플러그인 하나를 올리다 연쇄로 번지는 단계. */
 export const CHAIN = [
@@ -9,170 +10,259 @@ export const CHAIN = [
   "관리 안 되는 플러그인",
 ] as const;
 
-const frame = (t: string) =>
-  rect(16, 12, 648, 216, "panel", 8) + text(32, 32, t, "h", "start");
+const PL: [string, number, number][] = [
+  ["Git", 110, 56],
+  ["Docker", 110, 110],
+  ["Kubernetes", 110, 164],
+  ["알림", 570, 56],
+  ["리포트", 570, 110],
+];
+const NEW: [number, number] = [570, 164];
+const CORE: [number, number] = [340, 110];
 
-function web(): string {
-  let g = frame("기능은 거의 전부 플러그인");
-  g += rect(270, 90, 140, 56, "cmp", 6) + text(340, 123, "Jenkins 코어", "b");
-  const P: [string, number, number][] = [
-    ["Git", 80, 50],
-    ["Docker", 80, 150],
-    ["Kubernetes", 500, 50],
-    ["알림", 500, 150],
-    ["리포트", 290, 150],
-  ];
-  P.forEach(([n, x, y]) => {
-    g += rect(x, y, 100, 34, "box", 6) + text(x + 50, y + 22, n, "sm b");
-    g += arrow(
-      x + 50,
-      y + (y < 100 ? 34 : 0),
-      340,
-      y < 100 ? 90 : 146,
+function web(extra: [string, number, number][], wired: boolean): string {
+  let g = head("플러그인 의존");
+  g += rect(270, 86, 140, 48, "cmp", 8) + text(340, 115, "Jenkins 코어", "b");
+  PL.forEach(([, x, y]) => {
+    g += line(
+      x < 340 ? x + 40 : x - 40,
+      y,
+      x < 340 ? 270 : 410,
+      110,
       "wire faint"
     );
   });
-  return (
-    g +
-    text(
-      340,
-      212,
-      "서로 의존해서 하나를 설치하면 의존 플러그인이 딸려 옵니다",
-      "b hot"
-    )
-  );
+  if (wired) {
+    g += line(NEW[0] - 40, NEW[1], 410, 110, "wire hot");
+    extra
+      .slice(1)
+      .forEach(
+        ([, x, y]) => (g += line(NEW[0], NEW[1] + 8, x, y - 8, "wire hot"))
+      );
+  }
+  [...PL, ...extra].forEach(([n, x, y]) => (g += chip(x, y, n, 80, "box")));
+  return g;
 }
 
-function chain(n: number): string {
-  let g = frame("올리다 보면 이렇게 번집니다");
-  CHAIN.forEach((c, i) => {
-    const x = 36 + i * 124;
-    const on = i < n;
-    const last = i === CHAIN.length - 1 && on;
-    g += rect(x, 72, 112, 70, on ? (last ? "cmp" : "box") : "off", 6);
-    g += text(x + 56, 102, c.split(" ")[0], "b sm" + (last ? " hot" : ""));
-    g += text(
-      x + 56,
-      122,
-      c.split(" ").slice(1).join(" "),
-      "b sm" + (last ? " hot" : "")
-    );
-    if (i > 0)
-      g += arrow(x - 12, 107, x - 2, 107, on ? "wire hot" : "wire faint");
+function chain(
+  git: boolean,
+  tok: [number, number] | null,
+  gauge: number,
+  java: boolean,
+  rep: boolean
+): string {
+  let g = head("보안 권고에서 시작하는 연쇄");
+  g += line(230, 70, 300, 100, "wire faint");
+  g += line(230, 170, 300, 122, "wire faint");
+  g += line(420, 110, 550, 110, "wire faint");
+  g += chip(60, 70, "보안 권고", 70);
+  g += chip(190, 70, git ? "Git ↑" : "Git", 80, git ? "act" : "box");
+  g += chip(190, 170, "리포트", 80, rep ? "off" : "box");
+  if (rep) g += text(190, 194, "관리 안 됨", "sm mut");
+  g += text(360, 52, "코어 최소 버전", "sm mut");
+  g += rect(300, 58, 120, 14, "off", 3);
+  if (gauge > 0) g += rect(300, 58, 120 * gauge, 14, "act", 3);
+  g += rect(300, 90, 120, 40, "cmp", 8) + text(360, 115, "Jenkins 코어", "b");
+  g += chip(590, 110, java ? "Java ↑" : "Java", 80, java ? "act" : "box");
+  if (tok) g += dot(tok[0], tok[1]);
+  return g;
+}
+
+function reduce(gone: number, out: [number, number] | null): string {
+  let g = head("플러그인 수 줄이기");
+  g += rect(270, 86, 140, 48, "cmp", 8) + text(340, 115, "Jenkins 코어", "b");
+  g += rect(300, 190, 80, 30, "off", 6) + text(340, 184, "제거", "sm mut");
+  PL.forEach(([n, x, y], i) => {
+    if (i < 4 || (!out && !gone)) {
+      g += line(
+        x < 340 ? x + 40 : x - 40,
+        y,
+        x < 340 ? 270 : 410,
+        110,
+        "wire faint"
+      );
+      g += chip(x, y, n, 80, "box");
+    }
   });
-  return (
-    g +
+  if (out) g += chip(out[0], out[1], "리포트", 80, "box");
+  return g;
+}
+
+function staging(chipAt: [number, number], bar: number, prod: boolean): string {
+  let g = head("staging 먼저");
+  g += rect(180, 60, 160, 110, "box", 8) + text(260, 80, "staging", "b");
+  g += rect(200, 120, 120, 14, "panel", 3);
+  if (bar > 0) g += rect(200, 120, 120 * bar, 14, "bluebox", 3);
+  g +=
+    rect(430, 60, 190, 110, prod ? "cmp" : "box", 8) +
+    text(525, 80, "운영 controller", "b");
+  g += chip(chipAt[0], chipAt[1], "업데이트", 70);
+  return g;
+}
+
+const ROWS = ["시스템 메시지", "보안 설정", "도구 경로", "credentials"];
+function casc(
+  dots: ([number, number] | null)[],
+  filled: number,
+  broken: boolean
+): string {
+  let g = head("JCasC");
+  g +=
+    rect(30, 90, 120, 40, "box", 6) +
+    text(90, 115, "jenkins.yaml", "sm mono b");
+  g += text(235, 100, "CASC_JENKINS_CONFIG", "sm mono mut");
+  dots.forEach(d => {
+    if (d) g += rect(d[0] - 6, d[1] - 6, 12, 12, "act", 6);
+  });
+  g +=
+    rect(350, 36, 290, 170, broken ? "off" : "panel", 8) +
     text(
-      340,
-      192,
-      n === 5
-        ? "업그레이드를 미루다 한 번에 하려면 사고가 납니다"
-        : "update center 는 기본 24시간마다 확인, 적용엔 재시작",
-      "b" + (n === 5 ? " hot" : "")
-    )
-  );
-}
-
-function cure(): string {
-  let g = frame("부담을 줄이는 방법");
-  g +=
-    rect(36, 56, 292, 84, "cmp", 6) +
-    text(182, 90, "플러그인 수를 줄입니다", "b") +
-    text(182, 112, "의존과 업그레이드 대상이 같이 줆", "sm mut");
-  g +=
-    rect(352, 56, 292, 84, "cmp", 6) +
-    text(498, 90, "staging 인스턴스에서 먼저", "b") +
-    text(498, 112, "업그레이드 전에 돌려 봅니다", "sm mut");
-  return g + text(340, 190, "Jenkins 는 설치보다 운영이 일입니다", "b hot");
-}
-
-function casc(): string {
-  let g = frame("Configuration as Code(JCasC)");
-  g +=
-    rect(36, 54, 188, 90, "box", 6) +
-    text(130, 82, "YAML 파일", "b") +
-    text(130, 102, "시스템 메시지, 보안,", "sm mut") +
-    text(130, 118, "도구 경로, credentials", "sm mut");
-  g += arrow(226, 99, 266, 99, "wire hot");
-  g +=
-    rect(268, 54, 148, 90, "cmp", 6) +
-    text(342, 82, "CASC_JENKINS_", "mono sm b") +
-    text(342, 98, "CONFIG", "mono sm b") +
-    text(342, 120, "파일, 폴더, URL", "sm mut");
-  g += arrow(418, 99, 458, 99, "wire hot");
-  g +=
-    rect(460, 54, 184, 90, "box", 6) +
-    text(552, 82, "controller", "b") +
-    text(552, 104, "시작할 때 읽음", "sm mut");
-  g += text(130, 170, "저장소에서 관리", "sm mut");
-  g += text(342, 170, "폴더는 .yml .yaml 재귀 탐색", "sm mut");
-  return (
-    g +
-    text(
-      340,
-      206,
-      "여러 파일이 같은 값을 정의해 충돌하면 오류가 납니다",
-      "sm b"
-    )
-  );
-}
-
-function rebuild(): string {
-  let g = frame("controller 가 망가져도");
-  g +=
-    rect(36, 56, 190, 70, "off", 6) +
-    text(131, 84, "controller 장애", "b") +
-    text(131, 106, "Jenkins Home 손실", "sm mut");
-  g += arrow(228, 91, 268, 91, "wire hot");
-  g +=
-    rect(270, 56, 190, 70, "cmp", 6) +
-    text(365, 84, "YAML 재적용", "b hot") +
-    text(365, 106, "저장소의 설정 파일", "sm mut");
-  g += arrow(462, 91, 502, 91, "wire hot");
-  g += rect(504, 56, 140, 70, "box", 6) + text(574, 96, "설정 복구", "b");
-  return (
-    g + text(340, 176, "Jenkins Home 에 기대는 정도가 많이 줄어듭니다", "b hot")
-  );
+      495,
+      54,
+      broken ? "controller 장애" : "controller",
+      broken ? "sm hot b" : "b"
+    );
+  ROWS.forEach((r, i) => {
+    g += rect(370, 66 + i * 34, 250, 26, i < filled ? "act" : "off", 4);
+    g += text(495, 84 + i * 34, r, i < filled ? "sm inv" : "sm mut");
+  });
+  return g;
 }
 
 export const viz: NetViz = {
-  title: "플러그인 유지보수 연쇄와 JCasC",
+  title: "플러그인이 쌓이는 비용과 설정을 코드로 다시 올리기",
   label:
-    "플러그인 의존이 쌓이다 보안 권고에서 코어와 Java 업그레이드로 번지는 연쇄, 부담을 줄이는 방법, JCasC 로 controller 설정을 코드로 관리하는 과정",
+    "플러그인 의존이 연쇄로 번지는 과정과 JCasC 로 controller 설정을 다시 올리는 과정",
   W: 680,
-  H: 270,
+  H: 240,
   scenes(): Scene[] {
+    const n1 = P([[570, 230], NEW], 4);
+    const s1 = n1.map(([x, y]) => web([["새 플러그인", x, y]], false));
+    const da = P(
+      [
+        [420, 232],
+        [470, 200],
+      ],
+      3
+    );
+    const db = P(
+      [
+        [540, 232],
+        [560, 200],
+      ],
+      3
+    );
+    da.forEach((d, k) =>
+      s1.push(
+        web(
+          [
+            ["새 플러그인", ...NEW],
+            ["의존 A", ...d],
+            ["의존 B", ...db[k]],
+          ],
+          true
+        )
+      )
+    );
+    const s2: string[] = [];
+    P(
+      [
+        [100, 70],
+        [150, 70],
+      ],
+      3
+    ).forEach(([x, y], k) =>
+      s2.push(chain(k === 2, k === 2 ? null : [x, y], 0, false, false))
+    );
+    P(
+      [
+        [230, 70],
+        [300, 100],
+      ],
+      3
+    ).forEach(([x, y], k) =>
+      s2.push(chain(true, k === 2 ? null : [x, y], 0, false, false))
+    );
+    [1, 2, 3, 4, 5].forEach(k =>
+      s2.push(chain(true, null, k / 5, false, k >= 3))
+    );
+    P(
+      [
+        [420, 65],
+        [500, 65],
+        [550, 105],
+      ],
+      3
+    ).forEach(([x, y], k) =>
+      s2.push(chain(true, k === 2 ? null : [x, y], 1, k === 2, true))
+    );
+    const rm = P(
+      [
+        [570, 110],
+        [490, 200],
+        [340, 205],
+      ],
+      6
+    );
+    const s3 = rm.map(p => reduce(0, p));
+    s3.push(reduce(1, null));
+    const to1 = P(
+      [
+        [40, 115],
+        [260, 115],
+      ],
+      5
+    );
+    const to2 = P(
+      [
+        [260, 115],
+        [525, 115],
+      ],
+      5
+    );
+    const s4 = to1.map((p, k) => staging(p, k === 4 ? 0.3 : 0, false));
+    [0.6, 1].forEach(b => s4.push(staging([260, 115], b, false)));
+    to2.forEach((p, k) => s4.push(staging(p, 1, k === 4)));
+    const mv = ROWS.map((_, i) =>
+      P(
+        [
+          [150, 110],
+          [350, 110],
+          [360, 79 + i * 34],
+        ],
+        8
+      )
+    );
+    const dd = (f: number) =>
+      mv.map((m, i) => (f - i * 2 >= 0 && f - i * 2 < 7 ? m[f - i * 2] : null));
+    const s5: string[] = [];
+    for (let f = 0; f < 14; f++)
+      s5.push(
+        casc(
+          dd(f),
+          Math.max(0, Math.min(4, Math.floor((f - 7) / 2) + 1)),
+          false
+        )
+      );
+    s5.push(casc([null, null, null, null], 4, true));
+    s5.push(casc([null, null, null, null], 0, true));
+    for (let f = 0; f < 14; f++)
+      s5.push(
+        casc(
+          dd(f),
+          Math.max(0, Math.min(4, Math.floor((f - 7) / 2) + 1)),
+          false
+        )
+      );
     return [
-      {
-        svg: web(),
-        caption:
-          "Git, Docker, Kubernetes, 알림, 리포트 거의 모든 기능이 플러그인이고 서로 의존합니다. 문서에도 암묵적 의존이 시간이 갈수록 쌓인다고 나옵니다.",
-      },
-      {
-        svg: chain(3),
-        caption:
-          "update center 는 기본적으로 24시간마다 업데이트를 확인하고 적용에는 재시작이 필요합니다. 보안 권고가 올라오면 플러그인을 올리고, 그러다 코어 최소 버전이 올라갑니다.",
-      },
-      {
-        svg: chain(5),
-        caption:
-          "코어를 올리려니 Java 를 올려야 하고, 그 사이 쓰던 플러그인 하나가 더 이상 관리되지 않습니다. 업그레이드를 미루다 한 번에 하면 사고가 납니다.",
-      },
-      {
-        svg: cure(),
-        caption:
-          "플러그인 수를 줄이고 업그레이드 전에 staging 인스턴스에서 먼저 돌려 보는 것이 제일 효과가 큽니다.",
-      },
-      {
-        svg: casc(),
-        caption:
-          "JCasC 플러그인은 controller 설정을 YAML 로 만듭니다. CASC_JENKINS_CONFIG 환경 변수에 파일, 폴더, URL 을 쉼표로 이어 지정하면 시작할 때 읽습니다.",
-      },
-      {
-        svg: rebuild(),
-        caption:
-          "설정을 저장소에 두면 controller 가 망가져도 다시 올릴 수 있어서 Jenkins Home 의존도가 많이 줄어듭니다.",
-      },
+      sc("새 플러그인 하나가 의존 플러그인을 함께 데려옵니다.", s1),
+      sc(
+        "권고가 코어와 Java 로 번지는 사이 플러그인 하나는 관리가 끊깁니다.",
+        s2
+      ),
+      sc("플러그인 수를 줄여 의존 사슬을 짧게 합니다.", s3),
+      sc("업데이트는 staging 에서 먼저 확인하고 운영에 올립니다.", s4),
+      sc("controller 가 망가져도 yaml 파일로 설정이 다시 채워집니다.", s5),
     ];
   },
 };

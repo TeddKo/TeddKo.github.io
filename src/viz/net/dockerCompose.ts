@@ -1,162 +1,150 @@
-import { arrow, path, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { line, rect, text, type NetViz } from "./svg.ts";
+import { at, box, dot, lerp, sc, seg } from "./dockerKit.ts";
 
-const box = (
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  label: string,
-  cls = "box",
-  tc = "b"
-) => rect(x, y, w, h, cls, 6) + text(x + w / 2, y + h / 2 + 4, label, tc);
-
-function proj(app: string, db: string, vol: string, extra = ""): string {
-  let g =
+function proj(app: string, db: string, extra = ""): string {
+  return (
     rect(20, 30, 640, 170, "soft", 6) +
-    text(644, 50, "Compose 프로젝트 네트워크", "sm mut", "end");
-  g += box(
-    60,
-    70,
-    200,
-    56,
-    "app 컨테이너",
-    app === "off" ? "off" : app,
-    app === "cmp" ? "b hot" : "b"
+    text(644, 50, "Compose 프로젝트 네트워크", "sm mut", "end") +
+    extra +
+    box(60, 70, 200, 56, "app 컨테이너", app, app === "cmp" ? "b hot" : "b") +
+    box(420, 70, 200, 56, "db 컨테이너", db, db === "cmp" ? "b hot" : "b") +
+    box(420, 144, 200, 40, "볼륨 db-data", "box", "mono b")
   );
-  g += box(420, 70, 200, 56, "db 컨테이너", db, db === "cmp" ? "b hot" : "b");
-  g += box(
-    420,
-    144,
-    200,
-    40,
-    "볼륨 db-data",
-    vol,
-    vol === "cmp" ? "mono b hot" : "mono b"
-  );
-  return g + extra;
 }
 
-function lane(
-  db: string,
-  app: string,
-  appX: number,
-  appNote: string,
-  ok: boolean
-): string {
+function byName(t: number): string {
+  let g = text(340, 60, "jdbc:postgresql://db:5432/app", "mono sm hot");
+  g += line(262, 98, 418, 98, "wire faint");
+  [0, 1].forEach(k => {
+    const u = seg(t, k * 0.3, k * 0.3 + 0.7);
+    if (u > 0) g += dot(lerp(262, 418, u), 98);
+  });
+  return proj("cmp", t >= 1 ? "cmp" : "box", g);
+}
+
+function local(t: number): string {
+  const [x, y] = at(
+    [
+      [264, 98],
+      [322, 98],
+      [264, 98],
+      [322, 98],
+      [264, 98],
+    ],
+    t
+  );
   let g =
-    text(20, 50, "db", "mono b", "start") +
-    text(20, 124, "app", "mono b", "start");
-  g += box(60, 34, 180, 32, "컨테이너 시작", "cmp", "sm b hot");
-  g += box(240, 34, 300, 32, db, "off", "sm mut");
-  g += box(540, 34, 100, 32, "연결 받을 준비", "cmp", "sm b hot");
-  g += box(
-    appX,
-    108,
-    640 - appX,
-    32,
-    app,
-    ok ? "cmp" : "act",
-    ok ? "sm b hot" : "sm inv b"
+    line(326, 82, 326, 114, "wire hot") +
+    dot(x, y, "act") +
+    text(160, 60, "localhost:5432", "mono sm b hot");
+  g = proj("cmp", "off", g);
+  return (
+    g + (t >= 0.9 ? box(60, 146, 200, 32, "연결 실패", "act", "inv b sm") : "")
   );
-  g += text(
-    appX > 400 ? 640 : appX,
-    164,
-    appNote,
-    "sm b " + (ok ? "hot" : ""),
-    appX > 400 ? "end" : "start"
-  );
+}
+
+function ready(title: string, appFrom: number, ok: boolean) {
+  return (t: number): string => {
+    const f = seg(t, 0, 0.7);
+    const up = ok ? seg(t, 0.72, 0.95) : seg(t, 0.2, 0.45);
+    const back = ok ? 0 : seg(t, 0.45, 0.6);
+    const run = t >= appFrom;
+    let g =
+      text(20, 24, title, "h", "start") +
+      text(20, 62, "db", "mono b", "start") +
+      rect(70, 40, 570, 30, "panel", 6);
+    if (f > 0) g += rect(70, 40, 570 * f, 30, f >= 1 ? "cmp" : "bluebox", 6);
+    g += text(
+      640,
+      34,
+      f >= 1 ? "연결 받을 준비" : "Postgres 초기화",
+      "sm b",
+      "end"
+    );
+    if (up > 0)
+      g += dot(
+        140,
+        lerp(130, 72, back ? 1 - back : up),
+        ok ? "bluebox" : "act"
+      );
+    g += text(20, 152, "app", "mono b", "start");
+    g += box(
+      70,
+      130,
+      140,
+      36,
+      run ? "app 시작" : "app 대기",
+      run ? "cmp" : "off",
+      run ? "b hot" : "mut"
+    );
+    if (!ok && back > 0.5) g += text(226, 153, "접속 실패", "b hot", "start");
+    if (ok && up >= 1) g += text(226, 153, "연결 성공", "b hot", "start");
+    if (ok)
+      g += text(20, 214, "pg_isready · 5초 · 10회", "mono sm mut", "start");
+    return g;
+  };
+}
+
+function down(t: number): string {
+  let g = "";
+  const rows: [string, number, boolean][] = [
+    ["docker compose down", 40, false],
+    ["docker compose down -v", 140, true],
+  ];
+  rows.forEach(([label, y, v], r) => {
+    const s = lerp(20, 640, seg(t, r * 0.5, r * 0.5 + 0.45));
+    const swept = (x: number) => s >= x && (r === 0 || t >= 0.5);
+    g += text(20, y - 6, label, "mono b", "start");
+    const items: [string, number, number, boolean][] = [
+      ["app", 20, 190, false],
+      ["db", 230, 190, false],
+      ["볼륨 db-data", 440, 200, true],
+    ];
+    items.forEach(([n, x, w, vol]) => {
+      const gone = swept(x + w / 2) && (!vol || v);
+      g += box(
+        x,
+        y,
+        w,
+        36,
+        gone ? n + " (삭제)" : vol && swept(x + w / 2) ? n + " (남음)" : n,
+        gone ? "off" : vol && swept(x + w / 2) ? "cmp" : "box",
+        gone ? "mut" : vol && swept(x + w / 2) ? "mono sm b hot" : "b"
+      );
+    });
+    if (s > 20 && s < 640 && t > r * 0.5 - 0.001)
+      g += line(s, y - 4, s, y + 40, "wire hot");
+  });
   return g;
 }
 
 export const viz: NetViz = {
   title: "Compose 에서 서비스는 이름으로 서로를 찾는다",
   label:
-    "Compose 서비스가 서비스 이름으로 서로를 찾고, localhost 접속이 실패하며, depends_on 과 healthcheck 의 차이와 볼륨이 남는 과정",
+    "Compose 서비스가 서비스 이름으로 서로를 찾고 localhost 접속이 실패하며, depends_on 과 healthcheck 의 차이와 down 과 down -v 의 볼륨 차이",
   W: 680,
   H: 250,
-  scenes(): Scene[] {
-    return [
-      {
-        svg: proj(
-          "box",
-          "box",
-          "box",
-          text(340, 232, "compose.yaml 한 파일: 서비스, 네트워크, 볼륨", "b")
-        ),
-        caption:
-          "Compose 는 서비스, 네트워크, 볼륨을 한 파일에 선언하는 도구이고 기본 파일명은 compose.yaml 입니다.",
-      },
-      {
-        svg: proj(
-          "cmp",
-          "cmp",
-          "box",
-          arrow(262, 98, 418, 98, "wire hot") +
-            text(340, 60, "jdbc:postgresql://db:5432/app", "mono sm hot") +
-            text(
-              340,
-              232,
-              "같은 프로젝트의 서비스는 서비스 이름으로 서로를 찾습니다",
-              "b"
-            )
-        ),
-        caption:
-          "같은 Compose 프로젝트의 서비스는 서비스 이름으로 서로를 찾습니다. JDBC URL 의 호스트가 db 인 이유입니다.",
-      },
-      {
-        svg:
-          proj(
-            "cmp",
-            "off",
-            "box",
-            path("M 120 70 C 120 36, 200 36, 200 70", "wire hot") +
-              text(160, 24, "localhost:5432", "mono sm hot") +
-              text(
-                340,
-                232,
-                "컨테이너 안의 localhost 는 그 컨테이너 자신입니다",
-                "b hot"
-              )
-          ) + box(60, 146, 200, 32, "연결 실패", "act", "inv b sm"),
-        caption:
-          "컨테이너 안의 localhost 는 그 컨테이너 자신이라서 앱이 localhost:5432 로 붙으려 하면 연결 실패가 납니다. 처음 Compose 를 쓰는 사람이 가장 많이 겪는 일입니다.",
-      },
-      {
-        svg: lane(
-          "Postgres 초기화 중, 아직 연결 불가",
-          "app 시작: 접속 시도",
-          240,
-          "depends_on 만: 시작됐다까지만 보장 → 접속 실패",
-          false
-        ),
-        caption:
-          "depends_on 만으로는 컨테이너가 시작됐다까지만 보장하고 Postgres 가 연결을 받을 준비가 됐다는 보장은 없습니다.",
-      },
-      {
-        svg: lane(
-          "pg_isready 5초 간격, 10번 연속 실패 시 unhealthy",
-          "app 시작",
-          540,
-          "condition: service_healthy → healthy 가 된 뒤에 시작",
-          true
-        ),
-        caption:
-          "healthcheck 와 condition: service_healthy 를 같이 두면 db 가 연결을 받을 수 있게 된 뒤에 앱이 시작됩니다.",
-      },
-      {
-        svg:
-          text(20, 34, "docker compose down", "mono b", "start") +
-          box(20, 44, 190, 36, "app (삭제)", "off", "mut") +
-          box(230, 44, 190, 36, "db (삭제)", "off", "mut") +
-          box(440, 44, 200, 36, "볼륨 db-data (남음)", "cmp", "mono sm b hot") +
-          text(20, 134, "docker compose down -v", "mono b", "start") +
-          box(20, 144, 190, 36, "app (삭제)", "off", "mut") +
-          box(230, 144, 190, 36, "db (삭제)", "off", "mut") +
-          box(440, 144, 200, 36, "볼륨 db-data (삭제)", "off", "mono sm mut") +
-          text(340, 232, "DB 를 초기화하고 싶을 때만 -v 를 씁니다", "b"),
-        caption:
-          "db-data 는 named volume 이라 docker compose down 을 해도 남고, DB 를 초기화하고 싶으면 docker compose down -v 를 씁니다.",
-      },
-    ];
-  },
+  scenes: () => [
+    sc(
+      "앱은 JDBC URL 의 호스트 이름 db 로 같은 프로젝트의 db 컨테이너를 찾아 붙습니다.",
+      byName,
+      8
+    ),
+    sc(
+      "앱이 localhost:5432 로 붙으면 요청이 컨테이너 자신에게 돌아와 연결이 실패합니다.",
+      local,
+      8
+    ),
+    sc(
+      "depends_on 만 쓰면 db 가 준비되기 전에 앱이 시작되어 접속이 실패할 수 있습니다.",
+      ready("depends_on 만", 0.15, false),
+      10
+    ),
+    sc(
+      "healthcheck 와 service_healthy 를 쓰면 db 가 준비된 뒤에 앱이 시작됩니다.",
+      ready("healthcheck + service_healthy", 0.7, true),
+      10
+    ),
+    sc("down 은 볼륨을 남기고 down -v 는 볼륨까지 지웁니다.", down, 10),
+  ],
 };

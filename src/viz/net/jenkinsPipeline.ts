@@ -1,4 +1,5 @@
 import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { P, chip, dot, head, sc } from "./jenkinsKit.ts";
 
 /** post 블록의 조건. cleanup 은 다른 조건이 모두 평가된 뒤 마지막에 실행된다. */
 export const POST = [
@@ -11,163 +12,191 @@ export const POST = [
 ] as const;
 export const STAGES = ["Unit test", "Assemble"] as const;
 
-const frame = (title: string) =>
-  rect(16, 12, 648, 206, "panel", 8) + text(32, 32, title, "h mono", "start");
+const SX = [40, 270];
+const stageC = (i: number): [number, number] => [SX[i] + 100, 118];
+const RUN = [0, 2, 5];
+const rowY = (i: number) => 44 + i * 26;
 
-function stages(active: number): string {
-  let g = frame("pipeline { ... }") + text(48, 54, "stages", "sm mut", "start");
-  STAGES.forEach((s, i) => {
-    const x = 48 + i * 200;
-    const on = i === active;
-    g += rect(x, 62, 180, 100, on ? "cmp" : "box", 6);
-    g += text(x + 90, 84, "stage: " + s, "b" + (on ? " hot" : ""));
-    g += text(x + 90, 106, "steps", "sm mut");
-    g += rect(x + 16, 114, 148, 32, on ? "act" : "off", 4);
-    g += text(
-      x + 90,
-      134,
-      i === 0 ? "sh ./gradlew test…" : "sh ./gradlew assemble…",
-      "mono sm" + (on ? " inv" : " mut")
-    );
-  });
-  g += arrow(228, 112, 246, 112, "wire hot");
+type St = {
+  h: string;
+  tok: [number, number] | null;
+  stage: number;
+  post: number;
+};
+
+function pipeline(s: St): string {
+  let g = head(s.h);
   g +=
-    rect(448, 62, 196, 100, "soft", 6) +
-    text(546, 84, "post { ... }", "b mono") +
-    text(546, 110, "stages 가 끝난 뒤", "sm mut");
-  g += text(546, 128, "결과 조건에 따라 실행", "sm mut");
-  return g;
-}
-
-function post(): string {
-  let g = frame("post { ... }");
+    rect(20, 30, 480, 180, "panel", 8) +
+    text(32, 46, "stages", "sm mut", "start");
+  g += rect(500, 30, 160, 180, "panel", 8) + text(580, 46, "post", "sm mut");
+  if (s.tok) g += rect(s.tok[0] - 6, s.tok[1] - 6, 12, 12, "act", 6);
+  STAGES.forEach((n, i) => {
+    g += rect(SX[i], 56, 200, 130, "panel", 6);
+    g += text(SX[i] + 100, 76, "stage: " + n, "b");
+    const cls = s.stage > i ? "bluebox" : s.stage === i ? "act" : "off";
+    g += rect(SX[i] + 30, 100, 140, 36, cls, 4);
+    g += text(SX[i] + 100, 123, "steps", cls === "off" ? "sm mut" : "sm inv");
+  });
   POST.forEach((p, i) => {
-    const x = 36 + (i % 3) * 208;
-    const y = 52 + Math.floor(i / 3) * 76;
-    const last = p === "cleanup";
-    g += rect(x, y, 188, 56, last ? "cmp" : "box", 6);
-    g += text(x + 94, y + 34, p, "mono b" + (last ? " hot" : ""));
+    const lit = s.post >= 0 && RUN.includes(i) && i <= s.post;
+    g += rect(520, rowY(i) + 6, 120, 22, lit ? "act" : "box", 4);
+    g += text(580, rowY(i) + 21, p, lit ? "sm mono inv" : "sm mono");
   });
   return g;
 }
 
-function agent(): string {
-  let g = frame("agent { ... }");
-  g += rect(36, 46, 292, 100, "box", 6) + text(182, 70, "docker", "b mono");
-  g += text(182, 92, "이미지를 적으면 새 컨테이너에서 실행", "sm");
-  g += text(182, 110, "args 로 docker run 옵션 전달", "sm mut");
+function agents(docker: number, pod: number, dots: [number, number][]): string {
+  let g = head("agent");
   g +=
-    rect(352, 46, 292, 100, "box", 6) + text(498, 70, "kubernetes", "b mono");
-  g += text(498, 92, "pod 안에서 실행, pod 정의는 YAML", "sm");
-  g += text(498, 110, "Jenkinsfile 이 Multibranch/SCM 에서 와야 함", "sm hot");
+    rect(250, 30, 410, 80, "panel", 8) +
+    text(262, 48, "docker", "sm mono", "start");
   g +=
-    rect(36, 158, 608, 44, "cmp", 6) +
-    text(
-      340,
-      185,
-      "두 방식 공통: 빌드마다 깨끗한 환경(장점), Gradle 캐시도 같이 사라짐(단점)",
-      "b sm"
-    );
-  return g;
-}
-
-function cred(): string {
-  let g = frame("environment { X = credentials('id') }");
-  const rows: [string, string][] = [
-    ["secret text", "값 자체"],
-    ["username / password", "user:pass + 변수명_USR, 변수명_PSW"],
-    ["SSH 키", "임시 파일 경로"],
-    ["지원하지 않는 타입", "파이프라인 실패"],
-  ];
-  rows.forEach(([a, b], i) => {
-    const y = 46 + i * 42;
-    const bad = i === 3;
-    g +=
-      rect(36, y, 200, 32, bad ? "off" : "box", 6) +
-      text(136, y + 21, a, "b sm");
-    g += arrow(238, y + 16, 280, y + 16, bad ? "wire" : "wire hot");
-    g +=
-      rect(282, y, 362, 32, bad ? "off" : "cmp", 6) +
-      text(463, y + 21, b, "sm" + (bad ? " b" : " mono"));
+    rect(250, 130, 410, 90, "panel", 8) +
+    text(262, 148, "kubernetes", "sm mono", "start");
+  dots.forEach(([x, y]) => (g += rect(x - 6, y - 6, 12, 12, "act", 6)));
+  g += chip(60, 118, "stage", 50, "box");
+  g += rect(430, 52, 190, 46, docker ? "act" : "off", 6);
+  g += text(525, 80, "새 컨테이너", docker ? "sm inv" : "sm mut");
+  g += rect(430, 150, 190, 60, "panel", 6);
+  g += text(525, 166, "pod", "sm mut");
+  ["jnlp", "builder"].forEach((c, i) => {
+    g += rect(440 + i * 90, 172, 80, 30, pod > i ? "act" : "off", 4);
+    g += text(480 + i * 90, 191, c, pod > i ? "sm mono inv" : "sm mono mut");
   });
   return g;
 }
 
-function quote(): string {
-  let g = frame("secret 은 Groovy 문자열에 보간하지 않습니다");
+function creds(dots: [number, number][], leak: boolean, safe: boolean): string {
+  let g = head("credentials");
   g +=
-    rect(36, 52, 608, 56, "off", 6) +
-    text(52, 76, 'sh "... ${STORE_PASS}"', "mono", "start");
-  g += text(
-    52,
-    96,
-    "Groovy 가 값을 문자열에 넣음: 로그 유출 위험",
-    "sm mut",
-    "start"
-  );
+    arrow(130, 115, 189, 115, "wire") +
+    arrow(310, 115, 369, 62, "wire") +
+    arrow(310, 115, 369, 172, "wire");
+  g += arrow(560, 62, 589, 62, "wire") + arrow(560, 172, 589, 172, "wire");
+  dots.forEach(([x, y]) => (g += rect(x - 6, y - 6, 12, 12, "act", 6)));
+  g += rect(20, 95, 110, 40, "box", 6) + text(75, 119, "credentials", "sm b");
   g +=
-    rect(36, 128, 608, 56, "cmp", 6) +
-    text(52, 152, "sh '... $STORE_PASS'", "mono hot", "start");
-  g += text(
-    52,
-    172,
-    "작은따옴표: 쉘 변수로 읽음, 로그 유출 면에서 안전",
-    "sm",
-    "start"
-  );
+    rect(190, 95, 120, 40, "box", 6) +
+    text(250, 119, "STORE_PASS", "sm mono b");
+  g +=
+    rect(370, 44, 190, 36, "box", 6) +
+    text(465, 66, 'sh "… ${STORE_PASS}"', "sm mono");
+  g +=
+    rect(370, 154, 190, 36, "box", 6) +
+    text(465, 176, "sh '… $STORE_PASS'", "sm mono");
+  g +=
+    rect(590, 44, 74, 36, "box", 6) +
+    text(627, 66, leak ? "로그 위험" : "build 로그", leak ? "sm hot b" : "sm");
+  g +=
+    rect(590, 154, 74, 36, safe ? "cmp" : "box", 6) +
+    text(627, 176, "쉘 변수", "sm");
   return g;
 }
 
 export const viz: NetViz = {
-  title: "Jenkinsfile 의 stages 와 post, agent, credentials",
+  title: "Jenkinsfile 한 번이 stage 와 post 를 지나는 길",
   label:
-    "Declarative 와 Scripted, stages 와 steps 와 post 의 cleanup 순서, docker 와 kubernetes agent, credentials 바인딩과 secret 보간 주의",
+    "build 가 stage 와 post 조건을 지나고 agent 와 credentials 로 갈라지는 과정",
   W: 680,
-  H: 270,
+  H: 240,
   scenes(): Scene[] {
-    const decl =
-      frame("문법 두 가지") +
-      rect(36, 46, 292, 100, "cmp", 6) +
-      text(182, 72, "Declarative", "b hot") +
-      text(182, 94, "pipeline { ... }", "mono") +
-      text(182, 116, "구조가 정해져 있어 읽기 쉬움", "sm") +
-      rect(352, 46, 292, 100, "box", 6) +
-      text(498, 72, "Scripted", "b") +
-      text(498, 94, "node { ... }", "mono") +
-      text(498, 116, "Groovy 를 거의 그대로 씀", "sm") +
-      rect(36, 158, 292, 44, "box", 6) +
-      text(182, 185, "막히는 부분만 script { } 로", "sm mono") +
-      arrow(182, 148, 182, 156, "wire hot");
+    const run = P(
+      [
+        [26, 118],
+        [stageC(0)[0], 118],
+        [stageC(1)[0], 118],
+      ],
+      14
+    );
+    const s1 = run.map(([x, y], k) => {
+      const stage = x < SX[0] + 30 ? -1 : x < SX[1] + 30 ? 0 : 1;
+      return pipeline({
+        h: "pipeline { … }",
+        tok: [x, y],
+        stage: k === 13 ? 2 : stage,
+        post: -1,
+      });
+    });
+    const out = P(
+      [
+        [stageC(1)[0], 118],
+        [490, 118],
+        [550, rowY(0) + 17],
+      ],
+      5
+    );
+    const s2: string[] = out.map(([x, y]) =>
+      pipeline({ h: "post", tok: [x, y], stage: 2, post: -1 })
+    );
+    const col = P(
+      [
+        [550, rowY(0) + 17],
+        [550, rowY(5) + 17],
+      ],
+      12
+    );
+    col.forEach(([x, y]) => {
+      const i = Math.min(5, Math.max(0, Math.round((y - 17 - 44) / 26)));
+      s2.push(pipeline({ h: "post", tok: [x, y], stage: 2, post: i }));
+    });
+    const to1 = P(
+      [
+        [90, 118],
+        [525, 118],
+        [525, 75],
+      ],
+      8
+    );
+    const to3 = P(
+      [
+        [90, 118],
+        [570, 118],
+        [570, 187],
+      ],
+      9
+    );
+    const s3 = to1.map(([x, y], k) =>
+      agents(k === 7 ? 1 : 0, 0, k === 7 ? [] : [[x, y]])
+    );
+    to3.forEach(([x, y], k) =>
+      s3.push(agents(1, k === 8 ? 2 : 1, k === 8 ? [] : [[x, y]]))
+    );
+    const a = P(
+      [
+        [75, 115],
+        [250, 115],
+      ],
+      5
+    );
+    const s4 = a.map(([x, y]) => creds([[x, y]], false, false));
+    const up = P(
+      [
+        [250, 115],
+        [340, 100],
+        [465, 62],
+        [590, 62],
+      ],
+      8
+    );
+    const dn = P(
+      [
+        [250, 115],
+        [340, 130],
+        [465, 172],
+        [590, 172],
+      ],
+      8
+    );
+    up.forEach((u, k) => s4.push(creds([u, dn[k]], k === 7, k === 7)));
     return [
-      {
-        svg: decl,
-        caption:
-          "예전의 freestyle job 대신 저장소의 Jenkinsfile 이 표준입니다. 특별한 이유가 없으면 Declarative 로 시작하고, 정말 막히는 부분만 script { } 블록으로 풉니다.",
-      },
-      {
-        svg: stages(0),
-        caption: "stages 아래에 stage 가 있고, 각 stage 는 steps 를 가집니다.",
-      },
-      {
-        svg: post(),
-        caption:
-          "post 블록에는 always, failure, success, unstable, fixed, cleanup 조건이 있습니다. cleanup 은 다른 조건이 다 평가된 뒤 마지막에 실행되어 워크스페이스 정리나 알림을 둡니다.",
-      },
-      {
-        svg: agent(),
-        caption:
-          "agent 지시어로 stage 가 어디서 돌지 정합니다. docker 는 새 컨테이너, kubernetes 는 pod 안에서 실행하며 깨끗한 환경이 장점이지만 Gradle 캐시도 사라집니다.",
-      },
-      {
-        svg: cred(),
-        caption:
-          "서명 키와 API 토큰은 Jenkinsfile 에 쓰지 않고 credentials 저장소에 넣어 ID 로 불러 씁니다. 타입에 따라 바인딩되는 값이 다릅니다.",
-      },
-      {
-        svg: quote(),
-        caption:
-          "Groovy 문자열 안에 secret 을 보간하지 않고 작은따옴표로 쉘 변수를 씁니다.",
-      },
+      sc("build 가 stage 의 steps 를 차례로 지나갑니다.", s1),
+      sc("끝나면 post 조건을 평가하고 cleanup 이 마지막에 실행됩니다.", s2),
+      sc("같은 stage 가 docker 컨테이너나 kubernetes pod 안에서 돕니다.", s3),
+      sc(
+        "큰따옴표 보간은 secret 이 로그에 남을 위험이 있고, 작은따옴표는 쉘 변수로 넘깁니다.",
+        s4
+      ),
     ];
   },
 };

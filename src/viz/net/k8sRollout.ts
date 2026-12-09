@@ -1,4 +1,5 @@
-import { rect, text, type NetViz, type Scene } from "./svg.ts";
+import { rect, text, tween, type NetViz, type Scene } from "./svg.ts";
+import { along, chip, scene, solid } from "./k8sKit.ts";
 
 export const REPLICAS = 2;
 export const MAX_SURGE = 1;
@@ -18,108 +19,160 @@ export const withinLimits = (s: Step) =>
   s.v1 + s.v2 >= REPLICAS - MAX_UNAVAILABLE &&
   s.v1 + s.v2 + s.v2n <= REPLICAS + MAX_SURGE;
 
-function row(
-  y: number,
-  name: string,
-  ready: number,
-  notReady: number,
-  cls: string,
-  hot: boolean
-) {
-  let g = text(16, y + 28, name, "b" + (hot ? " hot" : ""), "start");
-  for (let i = 0; i < ready; i++)
-    g +=
-      rect(190 + i * 110, y, 96, 44, cls, 6) +
-      text(238 + i * 110, y + 27, "ready", "sm");
-  for (let i = 0; i < notReady; i++) {
-    const x = 190 + (ready + i) * 110;
-    g +=
-      rect(x, y, 96, 44, "off", 6) + text(x + 48, y + 27, "기동 중", "sm mut");
-  }
+/** Pod 한 칸: 크기 s(0~1), 준비 진행도 p(1 이면 ready). */
+type Pod = { s: number; p: number };
+const R: Pod = { s: 1, p: 1 };
+const NO: Pod = { s: 0, p: 0 };
+type Frame = { v1: Pod[]; v2: Pod[]; tpl: string; under?: string };
+
+const Y1 = 56;
+const Y2 = 124;
+const px = (i: number) => 190 + i * 110;
+
+function row(y: number, name: string, pods: Pod[], cls: string) {
+  let g = text(16, y + 28, name, "b", "start");
+  pods.forEach((p, i) => {
+    if (p.s <= 0.02) return;
+    const h = 44 * p.s;
+    const yy = y + (44 - h) / 2;
+    const ready = p.p >= 1;
+    g += solid(px(i), yy, 96, h, ready ? cls : "off", 6);
+    if (p.s > 0.6) {
+      g += text(
+        px(i) + 48,
+        y + 21,
+        ready ? "ready" : "기동 중",
+        "sm" + (ready ? "" : " mut")
+      );
+      if (!ready)
+        g +=
+          rect(px(i) + 12, y + 29, 72, 6, "panel", 3) +
+          rect(px(i) + 12, y + 29, 72 * p.p, 6, "act", 3);
+    }
+  });
   return g;
 }
 
-function draw(
-  s: Step,
-  note: string,
-  rs2 = true,
-  tpl = "Pod 템플릿 v1"
-): string {
+function draw(f: Frame): string {
+  const all = [...f.v1, ...f.v2];
+  const total = all.filter(p => p.s > 0.5).length;
+  const avail = all.filter(p => p.s > 0.5 && p.p >= 1).length;
   return (
     text(
       16,
       22,
-      "Deployment: 복제본 " +
+      "복제본 " +
         REPLICAS +
-        ", maxSurge " +
+        " · maxSurge " +
         MAX_SURGE +
-        ", maxUnavailable " +
+        " · maxUnavailable " +
         MAX_UNAVAILABLE,
       "h",
       "start"
     ) +
-    text(664, 22, tpl, "b hot", "end") +
-    row(48, "ReplicaSet v1", s.v1, 0, "box", false) +
-    (rs2
-      ? row(116, "ReplicaSet v2", s.v2, s.v2n, "cmp", true)
-      : text(16, 144, "ReplicaSet v2 (없음)", "sm mut", "start")) +
-    text(340, 214, note, "b hot")
+    (f.under ?? "") +
+    solid(560, 8, 104, 22, "box") +
+    text(612, 24, f.tpl, "b hot") +
+    row(Y1, "ReplicaSet v1", f.v1, "box") +
+    row(
+      Y2,
+      f.tpl === "템플릿 v2" || f.v2.some(p => p.s > 0.02)
+        ? "ReplicaSet v2"
+        : "",
+      f.v2,
+      "cmp"
+    ) +
+    text(
+      190,
+      206,
+      "가용 " + avail,
+      "b" + (avail < REPLICAS ? " hot" : ""),
+      "start"
+    ) +
+    text(
+      300,
+      206,
+      "전체 " + total,
+      "b" + (total > REPLICAS ? " hot" : ""),
+      "start"
+    ) +
+    text(410, 206, "상한 " + (REPLICAS + MAX_SURGE), "sm mut", "start")
   );
 }
+
+const grow = (n: number, f: (p: Pod) => Frame) =>
+  tween(n, t =>
+    draw(f({ s: Math.min(1, t * 2), p: Math.max(0, (t - 0.3) / 0.7) }))
+  );
+const shrink = (n: number, f: (p: Pod) => Frame) =>
+  tween(n, t => draw(f({ s: 1 - t, p: 1 })));
 
 export const viz: NetViz = {
   title: "Deployment 롤링 업데이트와 롤백",
   label:
-    "Deployment 의 Pod 템플릿을 바꾸면 새 ReplicaSet 이 만들어지고 maxSurge 1, maxUnavailable 0 으로 Pod 가 하나씩 교체되며, rollout undo 로 이전 ReplicaSet 으로 되돌리는 과정",
+    "Deployment 의 Pod 템플릿을 바꾸면 새 ReplicaSet 이 생기고, 새 Pod 가 ready 가 된 뒤 이전 Pod 를 하나씩 내려 교체하며, rollout undo 로 이전 ReplicaSet 으로 되돌리는 과정",
   W: 680,
-  H: 234,
+  H: 222,
   scenes(): Scene[] {
-    const [a, b, c, d, e] = STEPS;
+    const f = (
+      v1: Pod[],
+      v2: Pod[],
+      tpl = "템플릿 v2",
+      under?: string
+    ): Frame => ({ v1, v2, tpl, under });
+    const s1 = tween(6, t => {
+      const [x, y] = along(
+        [
+          [612, 30],
+          [612, 70],
+          [330, 146],
+        ],
+        t
+      );
+      return draw(
+        f([R, R], [NO, NO], "템플릿 v1", t < 1 ? chip(x, y, "템플릿 v2") : "")
+      );
+    });
+    s1.push(draw(f([R, R], [NO, NO], "템플릿 v2")));
+    const s2 = grow(8, p => f([R, R], [p, NO]));
+    const s3 = shrink(5, p => f([R, p], [R, NO]));
+    const s4 = [
+      ...grow(7, p => f([R, NO], [R, p])),
+      ...shrink(5, p => f([p, NO], [R, R])),
+    ];
+    const s5 = [
+      ...tween(5, t => {
+        const [x, y] = along(
+          [
+            [612, 30],
+            [612, 70],
+            [330, 80],
+          ],
+          t
+        );
+        return draw(
+          f([NO, NO], [R, R], "템플릿 v2", chip(x, y, "rollout undo", "blue"))
+        );
+      }),
+      ...grow(6, p => f([p, NO], [R, R], "템플릿 v1")),
+      ...shrink(4, p => f([R, NO], [R, p], "템플릿 v1")),
+      ...grow(5, p => f([R, p], [R, NO], "템플릿 v1")),
+      ...shrink(4, p => f([R, R], [p, NO], "템플릿 v1")),
+    ];
     return [
-      {
-        svg: draw(a, "v1 Pod 2개가 서비스 중", false),
-        caption:
-          "아래 예제 설정 기준으로, 복제본 2개를 v1 ReplicaSet 이 관리하고 있습니다. Pod 를 직접 만들지 않고 Deployment 로 만듭니다.",
-      },
-      {
-        svg: draw(
-          b,
-          "새 ReplicaSet v2 생성, Pod 1개 추가 (maxSurge 1)",
-          true,
-          "Pod 템플릿 v2"
-        ),
-        caption:
-          "Deployment 의 Pod 템플릿을 바꾸면 새 ReplicaSet 이 만들어집니다. 새 Pod 는 ready 가 되기 전이라 v1 은 그대로 둡니다.",
-      },
-      {
-        svg: draw(c, "v2 ready 가 된 뒤 v1 하나를 내림", true, "Pod 템플릿 v2"),
-        caption:
-          "maxUnavailable 0 이라 새 Pod 가 ready 가 된 뒤에야 이전 Pod 를 내립니다. 가용 Pod 는 항상 2개 이상입니다.",
-      },
-      {
-        svg: draw(
-          d,
-          "다시 v2 하나 추가, 전체는 복제본+1 이하",
-          true,
-          "Pod 템플릿 v2"
-        ),
-        caption:
-          "새것은 점점 늘리고 이전 것은 점점 줄여 갑니다. 한 대씩 안전하게 교체되는 대신 배포가 조금 느려집니다.",
-      },
-      {
-        svg: draw(e, "v2 Pod 2개로 교체 완료", true, "Pod 템플릿 v2"),
-        caption: "Deployment 가 소유한 ReplicaSet 은 직접 건드리지 않습니다.",
-      },
-      {
-        svg: draw(
-          a,
-          "kubectl rollout undo: 이전 ReplicaSet 으로",
-          true,
-          "Pod 템플릿 v1"
-        ),
-        caption:
-          "롤백은 이전 ReplicaSet 으로 되돌리는 동작이라서 kubectl rollout undo 한 줄이면 됩니다. 되돌릴 때도 같은 롤링 방식으로 교체합니다.",
-      },
+      scene(s1, "Pod 템플릿을 v2 로 바꾸면 새 ReplicaSet 이 생깁니다.", 100),
+      scene(s2, "maxSurge 1 만큼 새 Pod 가 먼저 뜨고 ready 가 됩니다.", 100),
+      scene(
+        s3,
+        "ready 가 된 뒤에야 v1 Pod 하나를 내려 가용 2 를 지킵니다.",
+        100
+      ),
+      scene(s4, "같은 순서로 한 대씩 바꿔 v2 Pod 2개가 됩니다.", 100),
+      scene(
+        s5,
+        "rollout undo 는 이전 ReplicaSet 으로 같은 방식으로 되돌립니다.",
+        100
+      ),
     ];
   },
 };

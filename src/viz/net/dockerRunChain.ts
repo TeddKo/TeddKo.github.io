@@ -1,14 +1,5 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
-
-const box = (
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  label: string,
-  cls = "box",
-  tc = "b"
-) => rect(x, y, w, h, cls, 6) + text(x + w / 2, y + h / 2 + 4, label, tc);
+import { arrow, line, rect, text, type NetViz } from "./svg.ts";
+import { box, dot, lerp, sc, seg } from "./dockerKit.ts";
 
 const NAMES = [
   "docker CLI",
@@ -17,52 +8,83 @@ const NAMES = [
   "runc",
   "컨테이너 프로세스",
 ];
-const BX = (i: number) => 20 + i * 135;
+const CX = (i: number) => 75 + i * 135;
+const RAIL = 118;
 
-function chain(hot: number, detail: string[], arrows: number): string {
-  let g = "";
-  NAMES.forEach((n, i) => {
-    const last = i === 4;
-    g += box(
-      BX(i),
-      40,
-      110,
-      56,
-      n,
-      i === hot ? "cmp" : last && hot === 4 ? "act" : "box",
-      i === hot ? "b hot" : "b"
-    );
-    if (i < 4)
-      g += arrow(
-        BX(i) + 112,
-        68,
-        BX(i + 1) - 2,
-        68,
-        i < arrows ? "wire hot" : "wire faint"
+/** 점이 레일 위를 from 에서 to 노드까지 가는 동안 지나온 노드가 켜진다. */
+function chain(from: number, to: number, notes: [number, string][]) {
+  return (t: number): string => {
+    const x = lerp(CX(from), CX(to), t);
+    let g = line(CX(0), RAIL, CX(4), RAIL, "wire faint") + dot(x, RAIL);
+    NAMES.forEach((n, i) => {
+      const lit = i <= from || (i <= to && x >= CX(i) - 1);
+      const last = i === 4 && lit && i === to;
+      g += line(CX(i), 96, CX(i), RAIL, "wire faint");
+      g += box(
+        CX(i) - 55,
+        40,
+        110,
+        56,
+        n,
+        last ? "act" : lit ? "cmp" : "box",
+        last ? "inv b" : lit ? "b hot" : "b"
       );
+    });
+    notes.forEach(([i, s]) => {
+      if (x >= CX(i) - 1) g += text(CX(i), 150, s, "sm b hot");
+    });
+    return g;
+  };
+}
+
+const CONF = ["실행할 프로세스", "마운트", "namespace", "cgroup"];
+function bundle(t: number): string {
+  let g =
+    rect(20, 24, 170, 176, "soft", 6) +
+    text(34, 44, "OCI 번들 설정", "h", "start");
+  CONF.forEach((_, i) => {
+    const u = seg(t, i * 0.12, i * 0.12 + 0.35);
+    if (u > 0 && u < 1)
+      g += dot(lerp(176, 276, u), lerp(70 + i * 34 + 13, 108, u));
   });
-  detail.forEach(
-    (d, i) => (g += text(340, 150 + i * 24, d, i === 0 ? "b hot" : "sm"))
+  CONF.forEach(
+    (c, i) => (g += box(34, 70 + i * 34, 142, 26, c, "box", "sm b"))
+  );
+  const v = seg(t, 0.65, 1);
+  if (v > 0 && v < 1) g += dot(lerp(400, 520, v), 108, "act");
+  g += box(270, 80, 130, 56, "runc", "cmp", "b hot");
+  g += box(
+    520,
+    80,
+    140,
+    56,
+    "컨테이너 프로세스",
+    v >= 1 ? "act" : "box",
+    v >= 1 ? "inv b" : "b"
   );
   return g;
 }
 
-function registry(): string {
-  let g =
-    rect(20, 40, 200, 110, "cmp", 6) + text(120, 66, "레지스트리", "b hot");
-  g +=
-    text(120, 92, "Docker Hub", "sm") +
-    text(120, 110, "GitHub Container Registry", "sm") +
-    text(120, 128, "클라우드 사업자의 레지스트리", "sm");
-  ["Docker", "Podman", "쿠버네티스"].forEach((n, i) => {
-    g +=
-      box(440, 30 + i * 52, 200, 40, n, "box") +
-      arrow(222, 95, 438, 50 + i * 52, "wire blue");
+function registry(t: number): string {
+  let g = "";
+  const T = ["Docker", "Podman", "쿠버네티스"];
+  const push = seg(t, 0, 0.3);
+  g += arrow(132, 100, 228, 100, "wire faint");
+  T.forEach((_, i) => {
+    g += arrow(372, 100, 458, 44 + i * 56, "wire faint");
   });
-  g += text(330, 22, "docker push / pull (OCI 이미지)", "sm blue");
-  return (
-    g + text(340, 232, "같은 OCI 이미지를 어디서든 그대로 돌립니다", "b hot")
-  );
+  g += box(20, 76, 110, 48, "내 PC", "box");
+  g += box(230, 70, 140, 60, "레지스트리", "cmp", "b hot");
+  T.forEach((n, i) => {
+    const u = seg(t, 0.4 + i * 0.12, 0.4 + i * 0.12 + 0.35);
+    g += box(460, 24 + i * 56, 200, 40, n, u >= 1 ? "cmp" : "box");
+    if (u > 0 && u < 1)
+      g += dot(lerp(372, 452, u), lerp(100, 44 + i * 56, u), "bluebox", 6);
+  });
+  if (push > 0 && push < 1) g += dot(lerp(132, 224, push), 100, "act", 6);
+  if (push > 0) g += text(180, 86, "push", "sm mono b hot");
+  if (t >= 0.4) g += text(415, 18, "pull", "sm mono b blue");
+  return g + text(330, 214, "같은 OCI 이미지", "sm b blue");
 }
 
 export const viz: NetViz = {
@@ -71,57 +93,30 @@ export const viz: NetViz = {
     "docker CLI 요청이 dockerd, containerd, runc 를 거쳐 컨테이너 프로세스가 되고, OCI 표준 덕에 같은 이미지를 Docker, Podman, 쿠버네티스가 돌리는 과정",
   W: 680,
   H: 260,
-  scenes(): Scene[] {
-    return [
-      {
-        svg: chain(-1, ["docker run 한 줄 뒤에는 여러 단계가 있습니다"], 0),
-        caption: "docker run 한 줄 뒤에는 여러 단계가 있습니다.",
-      },
-      {
-        svg: chain(1, ["CLI 가 dockerd 에 요청을 보냅니다"], 1),
-        caption: "CLI 는 dockerd 에 요청을 보냅니다.",
-      },
-      {
-        svg: chain(
-          2,
-          [
-            "dockerd 는 이미지와 컨테이너 수명 관리를 containerd 에 맡깁니다",
-            "containerd: OCI 스펙을 지원하는 데몬, 2019년 2월 28일 CNCF graduated",
-          ],
-          2
-        ),
-        caption:
-          "dockerd 는 이미지와 컨테이너 수명 관리를 containerd 에 맡깁니다. containerd 는 2019년 2월 28일에 CNCF graduated 프로젝트가 되었고 GKE, EKS, AKS 같은 쿠버네티스 서비스들이 채택한 것으로 소개됩니다.",
-      },
-      {
-        svg: chain(
-          3,
-          [
-            "containerd 가 프로세스를 만드는 일을 runc 같은 OCI 런타임에 넘깁니다",
-            "runc 는 OCI 런타임 스펙을 구현한 런타임",
-          ],
-          3
-        ),
-        caption:
-          "containerd 는 실제 컨테이너 프로세스를 만드는 일을 runc 같은 OCI 런타임에 넘깁니다.",
-      },
-      {
-        svg: chain(
-          4,
-          [
-            "번들 설정을 읽어 프로세스를 만듭니다",
-            "실행할 프로세스 · 마운트 · namespace · cgroup",
-          ],
-          4
-        ),
-        caption:
-          "OCI 런타임 스펙은 번들에 어떤 설정(실행할 프로세스, 마운트, namespace, cgroup 등)이 들어가는지를 규정하고, runc 는 그 스펙을 구현합니다.",
-      },
-      {
-        svg: registry(),
-        caption:
-          "Open Container Initiative 가 이미지 포맷과 런타임 스펙을 정의하기 때문에 Docker 로 만든 이미지를 Podman 이나 쿠버네티스에서 그대로 돌립니다. 이미지는 레지스트리에 push 하고 pull 합니다.",
-      },
-    ];
-  },
+  scenes: () => [
+    sc(
+      "docker CLI 의 요청이 dockerd 를 거쳐 containerd 에 맡겨집니다.",
+      chain(0, 2, [[2, "수명 관리"]]),
+      9,
+      120
+    ),
+    sc(
+      "containerd 가 runc 에 넘기면 runc 가 컨테이너 프로세스를 만듭니다.",
+      chain(2, 4, [[3, "OCI 런타임"]]),
+      9,
+      120
+    ),
+    sc(
+      "runc 는 OCI 번들의 프로세스, 마운트, namespace, cgroup 설정을 읽어 프로세스를 만듭니다.",
+      bundle,
+      9,
+      120
+    ),
+    sc(
+      "push 한 OCI 이미지를 레지스트리에서 pull 해 Docker, Podman, 쿠버네티스가 그대로 돌립니다.",
+      registry,
+      10,
+      120
+    ),
+  ],
 };

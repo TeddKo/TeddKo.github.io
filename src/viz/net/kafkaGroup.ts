@@ -1,50 +1,78 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  circle,
+  lerp,
+  line,
+  moveAlong,
+  rect,
+  text,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
 
 export const PARTITIONS = 3;
 export const idleConsumers = (consumers: number, partitions: number) =>
   Math.max(0, consumers - partitions);
 
 const PY = [50, 125, 200];
-const CY = [14, 64, 114, 164, 214];
-const hot = (c: string) => (c === "cmp" ? " hot" : "");
+const CY = [10, 62, 114, 166, 218];
+const PX = 230;
+const CX = 500;
+
+const pts = (a: [number, number], b: [number, number], n: number) =>
+  moveAlong([a, b], n, (x, y) => [x, y] as [number, number]);
+const dot = (p: [number, number], cls = "act") => circle(p[0], p[1], 6, cls);
 
 type C = { cls: string; tag?: string; to?: number };
+const live = (to: number): C => ({ cls: "cmp", to });
+const idle: C = { cls: "off", tag: "(놂)" };
+const three = [live(0), live(1), live(2)];
+const five = [...three, idle, idle];
 
-function draw(cons: C[], extra: string, note: string): string {
+const wire = (p: number, c: number): [number, number][] => [
+  [PX + 82, PY[p] + 22],
+  [CX - 2, CY[c] + 17],
+];
+
+function draw(cons: C[], flowAt = -1, extra = "", over = ""): string {
   let g = "";
+  const n = 4;
+  cons.forEach((c, i) => {
+    if (c.to === undefined) return;
+    const [a, b] = wire(c.to, i);
+    g += line(a[0], a[1], b[0], b[1], "wire faint");
+    if (flowAt >= 0)
+      for (const o of [0, 0.5]) {
+        const u = ((flowAt + 1) / n + o) % 1 || 1;
+        g += dot([lerp(a[0], b[0], u), lerp(a[1], b[1], u)]);
+      }
+  });
+  g += extra;
   PY.forEach((y, i) => {
-    g += rect(300, y, 90, 44, "box", 6) + text(345, y + 27, "P" + i, "b");
+    g += rect(PX, y, 80, 44, "box", 6) + text(PX + 40, y + 27, "P" + i, "b");
   });
   cons.forEach((c, i) => {
-    g += rect(40, CY[i], 120, 34, c.cls, 6);
+    g += rect(CX, CY[i], 110, 34, c.cls, 6);
     g += text(
-      100,
+      CX + 55,
       CY[i] + 22,
       "C" + (i + 1) + (c.tag ? " " + c.tag : ""),
-      "b" + hot(c.cls)
+      "b" + (c.cls === "cmp" ? " hot" : "")
     );
-    if (c.to !== undefined)
-      g += arrow(
-        390,
-        PY[c.to] + 22,
-        162,
-        CY[i] + 17,
-        "wire " + (c.cls === "cmp" ? "hot" : "faint")
-      );
   });
-  return g + extra + text(340, 268, note, "b hot");
+  return g + text(555, 272, "group billing", "b hot") + over;
 }
 
-const three: C[] = [
-  { cls: "cmp", to: 0 },
-  { cls: "cmp", to: 1 },
-  { cls: "cmp", to: 2 },
-];
-const five: C[] = [
-  ...three,
-  { cls: "off", tag: "(놂)" },
-  { cls: "off", tag: "(놂)" },
-];
+const sc = (caption: string, steps: string[]): Scene => ({
+  svg: steps[steps.length - 1],
+  steps,
+  stepMs: 110,
+  caption,
+});
+const flows = (cons: C[], extra = "", over = "") =>
+  [0, 1, 2, 3].map(i => draw(cons, i, extra, over));
+
+const stop: C = { cls: "box", tag: "멈춤" };
+const dead: C = { cls: "off", tag: "장애" };
 
 export const viz: NetViz = {
   title: "컨슈머 그룹은 파티션을 나눠 맡고, 리밸런싱으로 다시 나눕니다",
@@ -53,89 +81,119 @@ export const viz: NetViz = {
   W: 680,
   H: 280,
   scenes(): Scene[] {
-    const dead = (cons: C[]): C[] =>
-      cons.map((c, i) => (i === 2 ? { cls: "off", tag: "장애" } : c));
+    const search = (flowAt: number) => {
+      let g =
+        rect(30, 100, 110, 50, "box", 6) + text(85, 130, "group search", "b");
+      for (let p = 0; p < 3; p++) {
+        const a: [number, number] = [PX - 2, PY[p] + 22];
+        const b: [number, number] = [142, 128];
+        g = line(a[0], a[1], b[0], b[1], "wire faint") + g;
+        if (flowAt >= 0) {
+          const u = (flowAt + 1) / 4;
+          g += dot([lerp(a[0], b[0], u), lerp(a[1], b[1], u)], "bluebox");
+        }
+      }
+      return g;
+    };
+    const other = [0, 1, 2, 3].map(i => draw(five, i, "", "") + search(i));
+
+    const CO: [number, number] = [402, 226];
+    const coord = (hb: number, as?: [number, number]) =>
+      rect(352, 226, 100, 40, "box", 6) +
+      text(402, 251, "코디네이터", "b sm") +
+      (hb >= 0
+        ? [0, 1]
+            .map(k =>
+              dot(
+                [
+                  lerp(CX, CO[0], (hb + 1) / 2),
+                  lerp(CY[k] + 17, CO[1], (hb + 1) / 2),
+                ],
+                "bluebox"
+              )
+            )
+            .join("")
+        : "") +
+      (as ? dot(as, "act") : "");
+    const hd = (s: string) => text(16, 24, s, "h", "start");
+
+    const rebalance = [
+      draw(
+        [three[0], three[1], dead, idle, idle],
+        0,
+        hd("classic · eager 할당")
+      ),
+      draw([stop, stop, dead, idle, idle], -1, hd("classic · eager 할당")),
+      draw([stop, stop, dead, idle, idle], -1, hd("classic · eager 할당")),
+      draw(
+        [stop, stop, dead, { cls: "box", tag: "멈춤", to: 2 }, idle],
+        -1,
+        hd("classic · eager 할당")
+      ),
+      ...[0, 1].map(i =>
+        draw(
+          [live(0), live(1), dead, live(2), idle],
+          i * 2,
+          hd("classic · eager 할당")
+        )
+      ),
+    ];
+    const H2 = hd("classic · CooperativeSticky");
+    const coop = [
+      draw([three[0], three[1], dead, idle, idle], 0, H2),
+      draw([three[0], three[1], dead, idle, idle], 1, H2),
+      ...[0, 1, 2].map(i =>
+        draw([live(0), live(1), dead, live(2), idle], i + 1, H2)
+      ),
+      draw([live(0), live(1), dead, live(2), idle], 3, H2),
+    ];
+    const H3 = hd("KIP-848 컨슈머 프로토콜");
+    const kip = [
+      draw([three[0], three[1], dead, idle, idle], 0, H3 + coord(-1)),
+      ...[0, 1].map(i =>
+        draw([three[0], three[1], dead, idle, idle], i + 1, H3 + coord(i))
+      ),
+      ...pts(CO, [CX - 2, CY[3] + 17], 3).map((p, i) =>
+        draw(
+          [live(0), live(1), dead, i === 2 ? live(2) : idle, idle],
+          i + 1,
+          H3 + coord(-1, p)
+        )
+      ),
+    ];
+
     return [
-      {
-        svg: draw(
-          three,
-          text(560, 80, "group billing", "b hot"),
-          "파티션 하나는 그룹 안에서 컨슈머 한 명에게만 할당됩니다"
-        ),
-        caption:
-          "같은 group.id 의 컨슈머들이 한 그룹이 되어 파티션을 나눠 맡습니다. 파티션 하나는 컨슈머 한 명에게만 갑니다.",
-      },
-      {
-        svg: draw(
+      sc("P0~P2 의 레코드가 C1~C3 로 하나씩 흐릅니다.", flows(three)),
+      sc(
+        "컨슈머가 5명이면 파티션 " +
+          PARTITIONS +
+          "개를 넘는 " +
+          idleConsumers(5, PARTITIONS) +
+          "명은 레코드를 받지 못하고 놉니다.",
+        flows(
           five,
-          "",
-          "파티션 " +
-            PARTITIONS +
-            " < 컨슈머 5: " +
-            idleConsumers(5, PARTITIONS) +
-            "명은 놉니다"
-        ),
-        caption:
-          "파티션이 3개인 토픽에 컨슈머를 5명 붙이면 2명은 놉니다. 병렬도의 상한은 파티션 수입니다.",
-      },
-      {
-        svg: draw(
-          five,
-          rect(520, 100, 140, 70, "box", 6) +
-            text(590, 128, "group search", "b") +
-            text(590, 148, "독립 컨슈머", "sm mut") +
-            arrow(520, 120, 392, PY[0] + 22, "wire blue dash") +
-            arrow(520, 135, 392, PY[1] + 22, "wire blue dash") +
-            arrow(520, 150, 392, PY[2] + 22, "wire blue dash"),
-          "다른 그룹은 같은 토픽을 완전히 독립적으로 읽고 offset 도 따로 기록합니다"
-        ),
-        caption:
-          "billing 과 search 처럼 다른 그룹은 서로 영향 없이 같은 토픽을 읽습니다. offset 도 그룹별로 따로 기록됩니다.",
-      },
-      {
-        svg: draw(
-          dead(five).map((c, i) =>
-            i < 2 ? { cls: "box", tag: "멈춤", to: i } : i === 2 ? c : c
-          ),
-          "",
-          "classic 리밸런싱: 다시 나누는 동안 그룹 전체가 멈추는 구간이 있습니다"
-        ),
-        caption:
-          "컨슈머가 합류하거나 죽으면 파티션을 다시 나누는 리밸런싱이 일어납니다. 클래식 프로토콜에서는 그동안 그룹 전체가 멈춥니다.",
-      },
-      {
-        svg: draw(
-          [
-            three[0],
-            three[1],
-            { cls: "off", tag: "장애" },
-            { cls: "cmp", tag: "(P2 인수)", to: 2 },
-            { cls: "off", tag: "(놂)" },
-          ],
-          "",
-          "CooperativeStickyAssignor: 옮길 파티션만 옮기고 나머지는 그대로"
-        ),
-        caption:
-          "partition.assignment.strategy 기본값 목록에 들어 있는 CooperativeStickyAssignor 는 바뀌지 않는 파티션은 그대로 두고 P2 만 새 컨슈머에게 넘깁니다.",
-      },
-      {
-        svg: draw(
-          [
-            three[0],
-            three[1],
-            { cls: "off", tag: "장애" },
-            { cls: "cmp", tag: "(P2 인수)", to: 2 },
-            { cls: "off", tag: "(놂)" },
-          ],
-          rect(520, 100, 140, 70, "cmp", 6) +
-            text(590, 128, "그룹 코디네이터", "b hot") +
-            text(590, 148, "브로커가 할당 계산", "sm mut") +
-            arrow(520, 135, 392, PY[1] + 22, "wire hot dash"),
-          "KIP-848: 브로커가 할당을 계산하고 하트비트로 증분 진행 (4.0 GA)"
-        ),
-        caption:
-          "새 프로토콜은 4.0 에서 GA 이고 브로커 쪽은 4.0 부터 기본으로 켜져 있습니다. 할당 계산은 브로커의 코디네이터가 맡습니다. 클라이언트는 group.protocol=consumer 로 선택해야 하며(기본 classic), 할당기는 group.remote.assignor(uniform, range)로 고릅니다.",
-      },
+          text(
+            CX - 12,
+            245,
+            "놀고 있음 " + idleConsumers(5, PARTITIONS),
+            "sm hot",
+            "end"
+          )
+        )
+      ),
+      sc("다른 그룹의 컨슈머는 같은 레코드를 독립적으로 따로 읽습니다.", other),
+      sc(
+        "eager 할당은 컨슈머 하나가 죽으면 그룹 전체가 멈춘 채 파티션을 다시 나눕니다.",
+        rebalance
+      ),
+      sc(
+        "같은 classic 프로토콜이라도 CooperativeSticky 는 죽은 컨슈머의 P2 만 새 컨슈머에게 넘기고 나머지는 계속 읽습니다.",
+        coop
+      ),
+      sc(
+        "KIP-848 은 코디네이터가 하트비트를 받으며 P2 의 새 주인을 정해 줍니다.",
+        kip
+      ),
     ];
   },
 };

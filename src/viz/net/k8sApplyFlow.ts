@@ -1,4 +1,13 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  circle,
+  line,
+  rect,
+  text,
+  tween,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
+import { along, chip, scene, solid } from "./k8sKit.ts";
 
 type Box = { x: number; y: number; w: number; h: number; t: string };
 const B: Record<string, Box> = {
@@ -13,134 +22,171 @@ const B: Record<string, Box> = {
   pod: { x: 556, y: 226, w: 90, h: 36, t: "Pod" },
 };
 
-const mid = (k: string) => [B[k].x + B[k].w / 2, B[k].y + B[k].h / 2];
+const mid = (k: string): [number, number] => [
+  B[k].x + B[k].w / 2,
+  B[k].y + B[k].h / 2,
+];
 
-function link(a: string, b: string, cls: string) {
+function link(a: string, b: string) {
   const [ax, ay] = mid(a);
   const [bx, by] = mid(b);
   const dx = bx - ax;
   const dy = by - ay;
   const len = Math.hypot(dx, dy);
-  const cut = (k: string, s: number) => {
+  const cut = (k: string) => {
     const bb = B[k];
     const t = Math.min(
       bb.w / 2 / Math.max(Math.abs(dx), 1e-6),
       bb.h / 2 / Math.max(Math.abs(dy), 1e-6)
     );
-    return (t * len + 4) * s;
+    return (t * len + 4) / len;
   };
-  const sa = cut(a, 1) / len;
-  const sb = 1 - cut(b, 1) / len;
-  return arrow(ax + dx * sa, ay + dy * sa, ax + dx * sb, ay + dy * sb, cls);
+  const sa = cut(a);
+  const sb = 1 - cut(b);
+  return line(
+    ax + dx * sa,
+    ay + dy * sa,
+    ax + dx * sb,
+    ay + dy * sb,
+    "wire faint"
+  );
 }
 
-function draw(
-  hot: string[],
-  links: [string, string, string][],
-  note: string,
-  podOn = false
-): string {
+type O = {
+  hot?: string[];
+  under?: string;
+  depl?: boolean;
+  pod?: "" | "pending" | "assigned";
+  podOn?: boolean;
+};
+
+function draw(o: O): string {
+  const hot = o.hot ?? [];
   let g =
     rect(150, 6, 436, 192, "panel", 8) +
     text(160, 22, "컨트롤 플레인", "h", "start") +
     rect(170, 206, 490, 64, "panel", 8) +
     text(660, 200, "워커 노드", "h", "end");
+  for (const [a, b] of [
+    ["kubectl", "api"],
+    ["api", "etcd"],
+    ["api", "sched"],
+    ["api", "ctrl"],
+    ["api", "kubelet"],
+    ["api", "proxy"],
+    ["kubelet", "rt"],
+    ["rt", "pod"],
+  ])
+    g += link(a, b);
+  g += o.under ?? "";
+  if (o.depl) g += chip(538, 48, "Deployment");
+  if (o.pod === "pending") g += chip(528, 78, "Pod · 노드 없음", "mut");
+  if (o.pod === "assigned") g += chip(528, 78, "Pod · 노드 1");
   for (const k of Object.keys(B)) {
     const b = B[k];
-    const on = hot.includes(k) || (k === "pod" && podOn);
-    g += rect(
+    const on = hot.includes(k) || (k === "pod" && o.podOn);
+    g += solid(
       b.x,
       b.y,
       b.w,
       b.h,
-      k === "pod" && !podOn ? "off" : on ? "cmp" : "box",
+      k === "pod" && !o.podOn ? "off" : on ? "cmp" : "box",
       6
     );
     g += text(b.x + b.w / 2, b.y + 22, b.t, "b" + (on ? " hot" : ""));
   }
-  for (const [a, b, c] of links) g += link(a, b, c);
-  return g + text(340, 292, note, "b hot");
+  return g;
 }
+
+const path = (...k: (string | [number, number])[]): [number, number][] =>
+  k.map(x => (typeof x === "string" ? mid(x) : x));
+
+const travel = (
+  n: number,
+  p: [number, number][],
+  label: string,
+  o: O,
+  kind: "hot" | "blue" = "hot"
+) =>
+  tween(n, t => {
+    const [x, y] = along(p, t);
+    return draw({ ...o, under: chip(x, y, label, kind) });
+  });
 
 export const viz: NetViz = {
   title: "kubectl apply 한 번이 Pod 가 되기까지",
   label:
-    "kubectl apply 가 kube-apiserver 와 etcd 에 저장되고 scheduler 가 노드를 배정하면 kubelet 이 컨테이너 런타임으로 Pod 를 띄우는 과정",
+    "kubectl apply 로 보낸 선언이 kube-apiserver 를 거쳐 etcd 에 저장되고, controller-manager 가 만든 Pod 에 scheduler 가 노드를 배정하면 kubelet 이 CRI 로 런타임을 불러 컨테이너를 띄우는 과정",
   W: 680,
-  H: 310,
+  H: 284,
   scenes(): Scene[] {
+    const s1 = [
+      ...travel(5, path("kubectl", "api"), "Deployment", {
+        hot: ["kubectl", "api"],
+      }),
+      ...travel(6, path("api", [445, 48], [538, 48]), "Deployment", {
+        hot: ["api", "etcd"],
+      }),
+    ];
+    const s2 = travel(7, path("ctrl", "api", [445, 78], [528, 78]), "Pod", {
+      hot: ["ctrl", "api"],
+      depl: true,
+    });
+    const s3 = [
+      ...travel(
+        5,
+        path("sched", "api"),
+        "노드 1",
+        { hot: ["sched", "api"], depl: true, pod: "pending" },
+        "blue"
+      ),
+      draw({ hot: ["sched", "api"], depl: true, pod: "assigned" }),
+    ];
+    const s4 = travel(6, path("api", "kubelet"), "Pod · 노드 1", {
+      hot: ["api", "kubelet"],
+      depl: true,
+      pod: "assigned",
+    });
+    const base: O = { depl: true, pod: "assigned" };
+    const s5 = [
+      ...travel(4, path("kubelet", "rt"), "CRI", {
+        ...base,
+        hot: ["kubelet", "rt"],
+      }),
+      ...travel(4, path("rt", "pod"), "컨테이너", {
+        ...base,
+        hot: ["rt", "pod"],
+      }),
+      draw({ ...base, hot: ["rt", "pod"], podOn: true }),
+    ];
+    const watchers = ["ctrl", "sched", "kubelet", "proxy"];
+    const s6 = tween(8, t => {
+      const u = t < 0.5 ? t * 2 : 2 - t * 2;
+      let under = "";
+      for (const k of watchers) {
+        const [x, y] = along(path(k, "api"), u);
+        under += circle(x, y, 5, "bluebox");
+      }
+      const [x, y] = along(path("api", [445, 48]), u);
+      under += circle(x, y, 5, "act");
+      return draw({ ...base, hot: ["api"], podOn: true, under });
+    });
     return [
-      {
-        svg: draw(
-          ["kubectl", "api"],
-          [["kubectl", "api", "wire hot"]],
-          "모든 요청은 kube-apiserver 로"
-        ),
-        caption:
-          "kubectl apply 로 선언을 보내면 요청은 Kubernetes HTTP API 를 노출하는 kube-apiserver 로 들어갑니다.",
-      },
-      {
-        svg: draw(
-          ["api", "etcd"],
-          [["api", "etcd", "wire hot"]],
-          "etcd 에는 apiserver 만 접근합니다"
-        ),
-        caption:
-          "apiserver 가 오브젝트를 일관성 있는 키-값 저장소인 etcd 에 저장합니다.",
-      },
-      {
-        svg: draw(
-          ["api", "ctrl"],
-          [["ctrl", "api", "wire blue"]],
-          "controller-manager: Deployment 에서 ReplicaSet, Pod 생성"
-        ),
-        caption:
-          "Deployment 로 배포하면 kube-controller-manager 의 컨트롤러가 ReplicaSet 과 Pod 오브젝트를 만들어 기록합니다. 이 Pod 는 아직 노드가 없습니다.",
-      },
-      {
-        svg: draw(
-          ["sched", "api"],
-          [["sched", "api", "wire blue"]],
-          "scheduler: 노드 없는 Pod 발견, 노드 배정"
-        ),
-        caption:
-          "kube-scheduler 는 apiserver 를 감시하다가 노드에 배정되지 않은 Pod 를 발견하고 적절한 노드를 정해 기록합니다.",
-      },
-      {
-        svg: draw(
-          ["kubelet", "api"],
-          [["kubelet", "api", "wire blue"]],
-          "kubelet: 내 노드에 배정된 Pod 발견"
-        ),
-        caption:
-          "배정된 노드의 kubelet 이 이 변화를 보고, 자기 노드에서 Pod 와 컨테이너가 실행되도록 맡습니다.",
-      },
-      {
-        svg: draw(
-          ["kubelet", "rt", "pod"],
-          [
-            ["kubelet", "rt", "wire hot"],
-            ["rt", "pod", "wire hot"],
-          ],
-          "CRI 로 런타임에 요청, 컨테이너 시작",
-          true
-        ),
-        caption:
-          "kubelet 은 CRI 로 컨테이너 런타임에 요청해 컨테이너를 띄웁니다. containerd 나 CRI-O 처럼 CRI 를 구현한 런타임이면 꽂을 수 있습니다.",
-      },
-      {
-        svg: draw(
-          ["api", "ctrl", "proxy"],
-          [
-            ["ctrl", "api", "wire blue"],
-            ["proxy", "api", "wire blue"],
-          ],
-          "컴포넌트끼리는 직접 대화하지 않고 apiserver 만 봅니다",
-          true
-        ),
-        caption:
-          "controller-manager 는 컨트롤러들을 실행하고, kube-proxy 는 Service 용 네트워크 규칙을 노드에 유지합니다. 모두 apiserver 하나만 바라봅니다.",
-      },
+      scene(
+        s1,
+        "kubectl apply 로 보낸 선언이 apiserver 를 거쳐 etcd 에 저장됩니다."
+      ),
+      scene(
+        s2,
+        "controller-manager 가 ReplicaSet 을 거쳐 Pod 를 만들어 기록하지만 아직 노드가 없습니다."
+      ),
+      scene(
+        s3,
+        "scheduler 가 노드 없는 Pod 를 찾아 노드 1 을 정해 기록합니다."
+      ),
+      scene(s4, "그 노드의 kubelet 이 변화를 보고 Pod 를 넘겨받습니다."),
+      scene(s5, "kubelet 이 CRI 로 런타임에 요청해 컨테이너를 띄웁니다."),
+      scene(s6, "컴포넌트는 서로 부르지 않고 모두 apiserver 만 바라봅니다."),
     ];
   },
 };
