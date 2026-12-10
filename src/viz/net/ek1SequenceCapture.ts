@@ -1,4 +1,5 @@
-import { rect, text, type NetViz, type Scene } from "./svg.ts";
+import { lerp, line, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { chip, frames, play } from "./ek1Kit.ts";
 
 export const ITEMS = [1, 2, 3, 4];
 export const isEven = (n: number) => n % 2 === 0;
@@ -10,80 +11,154 @@ export function consume(count: number) {
 export const AFTER_FIRST = consume(0).count;
 export const AFTER_SECOND = consume(AFTER_FIRST).count;
 
-const colX = (i: number) => 140 + i * 80;
+const SY = 66;
+const LY = 118;
+const GX = 340;
+const SX = (i: number) => 50 + i * 56;
+const TX = (j: number) => 500 + j * 64;
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
-function row(y: number, label: string, ran: boolean, count: number): string {
-  let g = text(16, y + 20, label, "mono sm b", "start");
+type Dot = { n: number; x: number; y: number; hot: boolean };
+type St = {
+  count: number;
+  src: number;
+  mv: Dot | null;
+  out: (Dot & { off: boolean })[];
+  pulse: boolean;
+};
+
+const num = (d: Dot, off = false) =>
+  chip(
+    d.x,
+    d.y,
+    40,
+    String(d.n),
+    off ? "off" : d.hot ? "cmp" : "box",
+    "mono sm b" + (d.hot && !off ? " hot" : "")
+  );
+
+function frame(s: St): string {
+  let g = text(136, 100, "시퀀스", "mono sm mut");
   ITEMS.forEach((n, i) => {
-    const even = ran && isEven(n);
-    g +=
-      rect(colX(i), y, 52, 30, even ? "cmp" : "box", 5) +
-      text(colX(i) + 26, y + 20, n, even ? "b hot" : "b");
-    if (ran) g += text(colX(i) + 26, y + 48, "count++", "sm mut");
+    g += rect(SX(i) - 22, SY - 17, 44, 34, "panel", 5);
+    g += num({
+      n,
+      x: SX(i),
+      y: lerp(14, SY, clamp(s.src * 1.6 - i * 0.25)),
+      hot: false,
+    });
   });
-  g += text(
-    480,
-    y + 20,
-    ran ? "→ [" + consume(0).result.join(", ") + "]" : "(실행 전)",
-    "mono sm",
-    "start"
-  );
-  g += text(
-    580,
-    y + 20,
-    "count = " + count,
-    "h" + (ran ? " hot" : ""),
-    "start"
-  );
+  g += rect(GX - 40, 56, 80, 100, s.pulse ? "cmp" : "box", 8);
+  g +=
+    text(GX, 74, "filter", "mono sm b") +
+    text(GX, 96, "count++", "mono sm mut");
+  g += line(GX, 38, GX, 56, "wire");
+  g += rect(GX - 40, 6, 80, 32, s.pulse ? "cmp" : "box", 6);
+  g += text(GX, 26, "count " + s.count, "mono sm b" + (s.pulse ? " hot" : ""));
+  g +=
+    rect(465, 84, 180, 68, "panel", 8) + text(555, 78, "결과", "mono sm mut");
+  for (const o of s.out) g += num(o, o.off);
+  if (s.mv) g += num(s.mv);
   return g;
 }
 
-function frame(step: number): string {
-  let g = text(16, 20, "var count = 0", "mono sm", "start");
-  g += text(
-    16,
-    38,
-    "val evens = sequenceOf(1, 2, 3, 4).filter { count++; it % 2 == 0 }",
-    "mono sm",
-    "start"
-  );
-  g += row(52, "evens.toList()", step >= 1, step >= 1 ? AFTER_FIRST : 0);
-  if (step >= 2) g += row(132, "evens.toList()", true, AFTER_SECOND);
+/** 원소를 하나씩 filter 로 보내며 count 가 오르고 짝수만 결과로 나간다. */
+function run(start: number): string[] {
+  const steps: string[] = [];
+  const out: St["out"] = [];
+  let count = start;
+  let j = 0;
+  let d = 0;
+  ITEMS.forEach((n, i) => {
+    const base = { src: 1, pulse: false };
+    frames(2, t =>
+      steps.push(
+        frame({
+          ...base,
+          count,
+          out: [...out],
+          mv: { n, x: lerp(SX(i), GX, t), y: lerp(SY, LY, t), hot: false },
+        })
+      )
+    );
+    count++;
+    steps.push(
+      frame({
+        src: 1,
+        pulse: true,
+        count,
+        out: [...out],
+        mv: { n, x: GX, y: LY, hot: true },
+      })
+    );
+    const even = isEven(n);
+    const to = even ? [TX(j++), LY] : [300 + 50 * d++, 178];
+    frames(2, (t, k) => {
+      const dot = {
+        n,
+        x: lerp(GX, to[0], t),
+        y: lerp(LY, to[1], t),
+        hot: even,
+      };
+      if (k === 1) out.push({ ...dot, off: !even });
+      steps.push(
+        frame({ ...base, count, out: [...out], mv: k === 1 ? null : dot })
+      );
+    });
+  });
+  return steps;
+}
+
+function bars(t: number): string {
+  const v = [0, AFTER_FIRST * clamp(t * 2), AFTER_SECOND * clamp(t * 2 - 1)];
+  const lab = ["선언 직후", "toList 1회", "toList 2회"];
+  let g = text(340, 40, "count", "mono h") + line(120, 190, 560, 190, "wire");
+  v.forEach((h, i) => {
+    const cx = 200 + i * 140;
+    if (h > 0.01)
+      g += rect(
+        cx - 30,
+        190 - h * 12,
+        60,
+        h * 12,
+        i === 2 ? "act" : "bluebox",
+        4
+      );
+    g += text(cx, 190 - h * 12 - 6, Math.round(h), "mono b");
+    g += text(cx, 208, lab[i], "sm mut");
+  });
   return g;
 }
 
 export const viz: NetViz = {
   title: "시퀀스가 var 를 캡처하면",
   label:
-    "지연 평가되는 시퀀스의 filter 람다가 var count 를 캡처해 toList 를 두 번 호출할 때 count 가 4 에서 8 이 되는 과정",
+    "지연 평가되는 시퀀스의 filter 람다가 var count 를 캡처해 toList 를 두 번 호출할 때 원소가 하나씩 지나며 count 가 4 에서 8 이 되는 과정",
   W: 680,
   H: 230,
   scenes(): Scene[] {
+    const idle = { count: 0, mv: null, out: [], pulse: false };
     return [
-      {
-        svg: frame(0),
-        caption:
-          "시퀀스는 지연 평가라서 선언만으로는 filter 람다가 실행되지 않습니다. count 는 0 입니다.",
-      },
-      {
-        svg: frame(1),
-        caption:
-          "toList() 를 부르면 원소 4개에 람다가 돌고 결과는 [2, 4], count 는 " +
+      play(
+        frames(5, t => frame({ ...idle, src: t })),
+        "원소가 놓여도 filter 는 돌지 않아 count 는 0 입니다."
+      ),
+      play(
+        run(0),
+        "toList() 한 번에 원소 4개가 filter 를 지나며 count 가 " +
           AFTER_FIRST +
-          " 입니다.",
-      },
-      {
-        svg: frame(2),
-        caption:
-          "한 번 더 부르면 람다가 처음부터 다시 돌아 count 는 " +
-          AFTER_SECOND +
-          " 이 됩니다.",
-      },
-      {
-        svg: frame(2),
-        caption:
-          "캡처한 var 가 소비 횟수만큼 바뀝니다. 스코프를 좁히고 var 를 피하는 이유입니다.",
-      },
+          " 가 되고 결과는 [2, 4] 입니다.",
+        90
+      ),
+      play(
+        run(AFTER_FIRST),
+        "다시 부르면 처음부터 돌아 count 는 " + AFTER_SECOND + " 이 됩니다.",
+        90
+      ),
+      play(
+        frames(6, t => bars(t)),
+        "count 막대가 0, 4, 8 로 자랍니다."
+      ),
     ];
   },
 };

@@ -1,4 +1,12 @@
-import { arrow, line, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  arrow,
+  circle,
+  lerp,
+  rect,
+  text,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
 
 export const N = 3;
 /** 숫자 키는 나머지, 문자열 키는 글자 코드 합의 나머지로 파티션을 정한다. */
@@ -14,132 +22,237 @@ export const load = (keys: (string | number)[], n = N): number[] => {
 };
 export const REQ_CUSTOMER = Array.from({ length: 12 }, (_, i) => i + 1);
 export const REQ_DATE = Array<string>(12).fill("11-09");
-/** 파티션 키로 묻는 질의는 파티션 1개, 그 밖의 질의는 보조 인덱스가 없으면 전부 본다. */
+/** 이 그림의 예시: 파티션 키로 묻는 질의는 파티션 1개, 그 밖의 속성 질의는 전부 본다. */
 export const touched = (byKey: boolean, n = N) => (byKey ? 1 : n);
 
-const SX = [70, 290, 510];
-const NAME = ["샤드 1", "샤드 2", "샤드 3"];
+type Pt = [number, number];
+const pt = (a: Pt, b: Pt, t: number): Pt => [
+  lerp(a[0], b[0], t),
+  lerp(a[1], b[1], t),
+];
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+const dot = (p: Pt, cls = "act", label?: string) =>
+  circle(p[0], p[1], label ? 10 : 6, cls) +
+  (label ? text(p[0], p[1] + 4, label, "sm b inv") : "");
+const bar = (x: number, y: number, w: number, f: number, cls: string) =>
+  rect(x, y, w, 12, "panel", 3) +
+  (f > 0.02 ? rect(x, y, w * Math.min(1, f), 12, cls, 3) : "");
+const mk = (steps: string[], caption: string): Scene => ({
+  svg: steps[steps.length - 1],
+  steps,
+  stepMs: 70,
+  caption,
+});
+const CLIENT = (label: string, y = 100) =>
+  rect(12, y, 80, 36, "box", 6) + text(52, y + 23, label, "b");
 
-const clients = (w: boolean, r: boolean) =>
-  (r ? rect(30, 70, 90, 32, "box") + text(75, 91, "읽기", "b") : "") +
-  (w ? rect(30, 170, 90, 32, "box") + text(75, 191, "쓰기", "b") : "");
+/** 요청 j 는 2 걸음 간격으로 출발해 4 걸음 동안 난다. */
+const prog = (f: number, j: number) => clamp((f - 2 * j) / 4);
 
-const server = (
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  a: string,
-  b = "",
-  cls = "box"
-) =>
-  rect(x, y, w, h, cls, 8) +
-  text(
-    x + w / 2,
-    y + h / 2 - (b ? 2 : -5),
-    a,
-    "b" + (cls === "cmp" ? " hot" : "")
-  ) +
-  (b ? text(x + w / 2, y + h / 2 + 16, b, "sm mut") : "");
-
-const single = (big: boolean) =>
-  clients(true, true) +
-  (big
-    ? server(260, 50, 220, 170, "DB 서버", "CPU·메모리·디스크 증설", "cmp")
-    : server(300, 100, 140, 80, "DB 서버", "읽기 + 쓰기")) +
-  arrow(120, 90, big ? 258 : 298, big ? 110 : 125, "wire blue") +
-  arrow(120, 186, big ? 258 : 298, big ? 170 : 160, "wire hot");
-
-const replicas = () =>
-  clients(true, true) +
-  server(250, 170, 140, 64, "기본 서버", "쓰기 담당") +
-  server(470, 50, 170, 52, "읽기 복제본 1") +
-  server(470, 130, 170, 52, "읽기 복제본 2") +
-  arrow(120, 88, 468, 72, "wire blue") +
-  arrow(120, 96, 468, 150, "wire blue") +
-  arrow(120, 194, 248, 200, "wire hot") +
-  arrow(390, 190, 468, 112, "wire dash") +
-  arrow(390, 200, 468, 160, "wire dash") +
-  text(430, 252, "점선: 기본 서버가 복제본으로 데이터를 복제", "sm mut");
-
-const shards = (hot: number[], note: string) => {
-  let g = rect(290, 20, 100, 32, "box") + text(340, 41, "쓰기", "b");
-  SX.forEach((x, i) => {
-    const on = hot.includes(i);
-    g +=
-      server(
-        x,
-        140,
-        100,
-        60,
-        NAME[i],
-        "ID % " + N + " = " + i,
-        on ? "cmp" : "box"
-      ) + arrow(340, 54, x + 50, 138, on ? "wire hot" : "wire dash");
-  });
-  return g + text(340, 244, note, "b hot");
-};
-
-const bars = (head: string, loads: number[]) => {
+function single(f: number): string {
+  const n = 5;
+  const arrived = Array.from({ length: n }, (_, j) => prog(f, j)).filter(
+    p => p >= 1
+  ).length;
+  const grow = clamp((f - 12) / 4);
+  const x = lerp(300, 270, grow);
+  const w = lerp(140, 200, grow);
+  const y = lerp(70, 40, grow);
+  const h = lerp(100, 170, grow);
+  const load = (arrived / n) * lerp(1, 0.45, grow);
   let g =
-    text(16, 24, head, "h", "start") +
+    text(16, 24, "관계형 서버 한 대 · 수치는 예시", "h", "start") +
+    CLIENT("요청") +
+    rect(x, y, w, h, grow >= 1 ? "cmp" : "box", 8) +
+    text(x + w / 2, y + 24, "DB 서버", "b" + (grow >= 1 ? " hot" : "")) +
+    bar(x + 14, y + h - 26, w - 28, load, load >= 1 ? "act" : "bluebox") +
     text(
-      664,
-      24,
-      "요청 " + loads.reduce((a, b) => a + b, 0) + "건",
-      "sm mut",
-      "end"
+      x + w / 2,
+      y + h - 36,
+      Math.round(load * 100) + "%",
+      "sm b" + (load >= 1 ? " hot" : "")
     );
-  const hi = Math.max(...loads);
-  SX.forEach((x, i) => {
-    const h = loads[i] * 12;
-    g +=
-      (h
-        ? rect(
-            x + 20,
-            190 - h,
-            60,
-            h,
-            loads[i] === hi && hi > N + 1 ? "cmp" : "box",
-            3
-          )
-        : "") +
-      text(
-        x + 50,
-        182 - h,
-        loads[i],
-        "b" + (loads[i] === hi && hi > N + 1 ? " hot" : "")
-      ) +
-      rect(x, 196, 100, 40, "panel", 8) +
-      text(x + 50, 221, "파티션 " + (i + 1), "b");
-  });
-  return g;
-};
-
-const query = () => {
-  let g =
-    rect(16, 60, 170, 32, "cmp") + text(101, 81, "파티션 키로 조회", "b hot");
-  g +=
-    rect(16, 150, 170, 32, "box") + text(101, 171, "다른 속성으로 조회", "b");
-  for (let i = 0; i < N; i++) {
-    const y = 30 + i * 80;
-    const hit = i === partition(7);
-    g +=
-      rect(420, y, 220, 52, hit ? "cmp" : "box", 8) +
-      text(530, y + 31, "파티션 " + (i + 1), "b" + (hit ? " hot" : ""));
-    g += arrow(188, 160, 418, y + 26, "wire blue");
-    if (hit) g += arrow(188, 76, 418, y + 22, "wire hot");
+  for (let j = 0; j < n; j++) {
+    const p = prog(f, j);
+    if (p > 0 && p < 1) g += dot(pt([92, 118], [x - 2, y + 40], p));
   }
+  if (grow > 0) g += text(560, 118, "사양 증설", "b hot", "start");
+  return g;
+}
+
+const RP: Pt[] = [
+  [468, 65],
+  [468, 135],
+];
+const PRI: Pt = [335, 198];
+function replicas(f: number): string {
+  const ev: { w: boolean; r: number }[] = [
+    { w: false, r: 0 },
+    { w: true, r: 0 },
+    { w: false, r: 1 },
+    { w: true, r: 0 },
+  ];
+  const reads = [0, 0];
+  let writes = 0;
+  let dots = "";
+  ev.forEach((e, j) => {
+    const p = prog(f, j);
+    const to: Pt = e.w ? [PRI[0] - 78, PRI[1]] : [RP[e.r][0] - 2, RP[e.r][1]];
+    if (p >= 1) e.w ? writes++ : reads[e.r]++;
+    if (p > 0 && p < 1)
+      dots += dot(pt([92, 118], to, p), e.w ? "act" : "bluebox");
+    if (e.w && p >= 1) {
+      const q = clamp((f - 2 * j - 4) / 3);
+      if (q > 0 && q < 1)
+        RP.forEach(
+          r =>
+            (dots += dot(
+              pt([PRI[0] + 70, PRI[1]], [r[0] + 40, r[1] + 22], q),
+              "off"
+            ))
+        );
+    }
+  });
+  const node = (p: Pt, name: string, fl: number, cls: string) =>
+    rect(p[0], p[1] - 24, 172, 50, "box", 6) +
+    text(p[0] + 86, p[1] - 6, name, "b") +
+    bar(p[0] + 16, p[1] + 6, 140, fl, cls);
   return (
-    g +
-    text(
-      101,
-      220,
-      "접근 파티션 " + touched(true) + "개 / " + touched(false) + "개",
-      "sm mut"
-    )
+    text(16, 24, "읽기 복제본", "h", "start") +
+    CLIENT("요청") +
+    node(RP[0], "읽기 복제본 1", reads[0] / 2, "bluebox") +
+    node(RP[1], "읽기 복제본 2", reads[1] / 2, "bluebox") +
+    rect(PRI[0] - 78, PRI[1] - 24, 172 - 20, 50, "box", 6) +
+    text(PRI[0] + 8, PRI[1] - 6, "기본 서버", "b") +
+    bar(
+      PRI[0] - 62,
+      PRI[1] + 6,
+      124,
+      writes / 2,
+      writes >= 2 ? "act" : "bluebox"
+    ) +
+    (writes >= 2
+      ? text(PRI[0] + 8, PRI[1] + 40, "쓰기는 여기뿐", "sm b hot")
+      : "") +
+    dots
   );
-};
+}
+
+const SH: Pt[] = [
+  [400, 55],
+  [400, 133],
+  [400, 211],
+];
+function shards(f: number): string {
+  const keys = [1, 2, 3];
+  const cnt = [0, 0, 0];
+  let dots = "";
+  keys.forEach((k, j) => {
+    const s = partition(k);
+    const p = prog(f, j);
+    if (p >= 1) cnt[s]++;
+    if (p > 0 && p < 1)
+      dots += dot(pt([92, 118], [SH[s][0] - 2, SH[s][1]], p), "act", String(k));
+  });
+  const tx = clamp((f - 8) / 5);
+  const ends = [0, 2];
+  if (tx > 0 && tx < 1)
+    ends.forEach(
+      s =>
+        (dots += dot(
+          pt([92, 118], [SH[s][0] - 2, SH[s][1]], tx),
+          "bluebox",
+          "TX"
+        ))
+    );
+  let g =
+    text(16, 24, "샤딩: 키 % " + N + " (예시)", "h", "start") + CLIENT("쓰기");
+  SH.forEach((p, i) => {
+    const hot = tx >= 1 && ends.includes(i);
+    g +=
+      rect(p[0], p[1] - 26, 200, 52, hot ? "cmp" : "box", 8) +
+      text(p[0] + 46, p[1] + 5, "샤드 " + i, "b" + (hot ? " hot" : "")) +
+      bar(p[0] + 92, p[1] - 6, 96, cnt[i] / 3, "bluebox");
+  });
+  if (tx >= 1) g += text(260, 262, "샤드 0·2 를 가로지르는 트랜잭션", "b hot");
+  return g + dots;
+}
+
+const BX = [70, 170, 270];
+const BASE = 226;
+const UNIT = 12;
+function keys(f: number): string {
+  const round = Math.min(3, Math.floor(f / 3));
+  const t = ((f % 3) + 1) / 3;
+  const done = f >= 12 ? 4 : round + (t === 1 ? 1 : 0);
+  let g = "";
+  const panel = (ox: number, title: string, reqs: (string | number)[]) => {
+    const c = load(reqs.slice(0, done * 3));
+    const hi = Math.max(...c);
+    g +=
+      rect(4 + ox, 4, 332, 262, "panel", 8) +
+      text(16 + ox, 26, title, "h", "start");
+    BX.forEach((x, i) => {
+      const h = c[i] * UNIT;
+      const hot = hi > N + 1 && c[i] === hi;
+      g +=
+        (h
+          ? rect(ox + x - 25, BASE - h, 50, h, hot ? "act" : "bluebox", 3)
+          : "") +
+        text(ox + x, BASE - h - 8, c[i], "b" + (hot ? " hot" : "")) +
+        text(ox + x, 244, "파티션 " + (i + 1), "sm mut");
+    });
+    if (f < 12) {
+      const before = load(reqs.slice(0, round * 3));
+      reqs.slice(round * 3, round * 3 + 3).forEach((k, m) => {
+        const s = partition(k);
+        const top = BASE - before[s] * UNIT - 8;
+        g += dot(
+          pt(
+            [ox + BX[1] + (m - 1) * 24, 46],
+            [ox + BX[s] + (reqs[0] === reqs[1] ? (m - 1) * 14 : 0), top],
+            t
+          )
+        );
+      });
+    }
+  };
+  panel(0, "키 = 고객 ID", REQ_CUSTOMER);
+  panel(340, "키 = 주문일", REQ_DATE);
+  return g;
+}
+
+function query(f: number): string {
+  const hit = partition(7);
+  const p = clamp(f / 6);
+  const arr = p >= 1;
+  const py = (i: number) => 30 + i * 80;
+  let g =
+    rect(16, 60, 150, 32, "cmp") +
+    text(91, 81, "파티션 키 조회", "b hot") +
+    rect(16, 150, 150, 32, "box") +
+    text(91, 171, "다른 속성 조회", "b");
+  for (let i = 0; i < N; i++) {
+    const lit = arr && i === hit;
+    g +=
+      rect(420, py(i), 220, 52, lit ? "cmp" : "box", 8) +
+      text(530, py(i) + 31, "파티션 " + (i + 1), "b" + (lit ? " hot" : ""));
+  }
+  if (arr) {
+    g += text(91, 108, "접근 " + touched(true) + "개", "b hot");
+    g += text(91, 198, "접근 " + touched(false) + "개", "b hot");
+  }
+  if (!arr && f > 0) {
+    g += dot(pt([166, 76], [418, py(hit) + 26], p));
+    for (let i = 0; i < N; i++)
+      g += dot(pt([166, 166], [418, py(i) + 26], p), "bluebox");
+  }
+  if (arr) g += arrow(168, 76, 418, py(hit) + 26, "wire hot");
+  if (arr)
+    for (let i = 0; i < N; i++)
+      g += arrow(168, 166, 418, py(i) + 26, "wire blue");
+  return g;
+}
 
 export const viz: NetViz = {
   title: "수직 확장에서 샤딩, 파티션 키까지",
@@ -148,49 +261,26 @@ export const viz: NetViz = {
   W: 680,
   H: 270,
   scenes(): Scene[] {
-    const even = load(REQ_CUSTOMER);
-    const skew = load(REQ_DATE);
+    const steps = (n: number, fn: (f: number) => string) =>
+      Array.from({ length: n }, (_, f) => fn(f));
     return [
-      {
-        svg: single(false),
-        caption:
-          "관계형은 서버 한 대에서 시작합니다. 읽기와 쓰기가 모두 한 곳으로 갑니다.",
-      },
-      {
-        svg: single(true),
-        caption:
-          "한계에 닿으면 먼저 서버 사양을 키웁니다(수직 확장). 구조는 그대로입니다.",
-      },
-      {
-        svg: replicas(),
-        caption:
-          "읽기는 읽기 전용 복제본으로 나눕니다. 쓰기는 여전히 기본 서버 하나가 받습니다.",
-      },
-      {
-        svg: shards([], "키로 데이터를 나눠 서버마다 쓰기를 받습니다"),
-        caption:
-          "쓰기가 한계에 닿으면 샤딩합니다. 샤드마다 서로 다른 키 묶음을 맡습니다.",
-      },
-      {
-        svg: shards([0, 2], "한 트랜잭션이 샤드 1·3 을 가로지릅니다"),
-        caption:
-          "비용은 샤드를 가로지르는 조인과 트랜잭션입니다. 이를 직접 책임져야 합니다.",
-      },
-      {
-        svg: bars("파티션 키 = 고객 ID", even),
-        caption:
-          "NoSQL 은 파티셔닝을 모델에 넣습니다. 키가 분산되면 요청도 고르게 나뉩니다.",
-      },
-      {
-        svg: bars("파티션 키 = 주문일(11-09)", skew),
-        caption:
-          "키를 잘못 잡으면 요청이 한 파티션에 쏠립니다(핫스팟). 다른 파티션은 놀고 한 곳만 바쁩니다.",
-      },
-      {
-        svg: query(),
-        caption:
-          "대가는 질의의 자유입니다. 파티션 키로 묻는 질의는 파티션 1개, 그 밖의 질의는 보조 인덱스가 없으면 전부 봅니다.",
-      },
+      mk(steps(17, single), "요청이 몰리면 서버 사양부터 키웁니다(수직 확장)."),
+      mk(
+        steps(14, replicas),
+        "읽기는 복제본으로 나누지만 쓰기는 기본 서버 하나가 받습니다."
+      ),
+      mk(
+        steps(14, shards),
+        "샤딩은 쓰기를 나누는 대신 샤드를 가로지르는 조인과 트랜잭션을 직접 책임집니다."
+      ),
+      mk(
+        steps(13, keys),
+        "파티션 키가 분산되면 요청도 고르게 나뉘고, 쏠리면 핫스팟이 생깁니다."
+      ),
+      mk(
+        steps(8, query),
+        "이 예시에서 파티션 키로 묻는 질의는 파티션 1개, 키 밖 속성 질의는 3개를 모두 봅니다."
+      ),
     ];
   },
 };

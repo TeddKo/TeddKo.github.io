@@ -31,9 +31,11 @@ tags:
 - 클래스 밖에 선언하면 가시성을 따로 정할 수 있습니다. `inline` 으로 만들어 타입 파라미터를 `reified` 로 쓸 수도 있습니다.
 - 생성자는 호출 즉시 상위 클래스나 주 생성자를 호출해야 하지만 팩토리는 원하는 시점에 생성자를 부를 수 있습니다.
 
-한계도 있습니다. 하위 클래스를 만들려면 상위 클래스 생성자가 필요해서 팩토리 함수만으로는 서브클래스를 만들지 못합니다.
+![생성자는 호출마다 새 객체를 만들고 팩토리 함수는 캐시, 인터페이스 뒤 구현, 이름 있는 호출로 이를 풀지만 하위 클래스는 만들지 못하는 과정](@/assets/images/effective-kotlin-3-factory-return.gif)
 
-![객체 생성 방법 지도. companion 팩토리, 확장 팩토리, 최상위 팩토리, 가짜 생성자, 팩토리 클래스, 기본 인자가 있는 주 생성자](@/assets/images/effective-kotlin-3-factory-map.png)
+> 생성자는 항상 새 객체를 만들고 이름이 없지만 팩토리 함수에는 이 제약이 없습니다.
+
+한계도 있습니다. 하위 클래스를 만들려면 상위 클래스 생성자가 필요해서 팩토리 함수만으로는 서브클래스를 만들지 못합니다.
 
 `companion object` 안의 팩토리가 가장 흔한 형태이고 관례적인 이름이 정해져 있습니다.
 
@@ -47,7 +49,7 @@ tags:
 | `getType`                       | 다른 클래스에 있는 팩토리에서, `Type` 은 반환 타입        |
 | `newType`                       | 다른 클래스에 있는 팩토리에서 호출마다 새 인스턴스        |
 
-`companion object` 는 인터페이스를 구현하거나 클래스를 상속할 수 있어서 추상 companion 팩토리가 값을 들고 캐시나 테스트용 가짜 객체를 만드는 데 쓰입니다. companion 을 직접 고칠 수 없으면 확장 함수로 팩토리를 덧붙입니다. 이때 대상 클래스에는 내용이 비어 있더라도 `companion object` 가 선언되어 있어야 합니다. `listOf`, `setOf`, `mapOf` 는 최상위 팩토리의 대표 예이고 이름이 곧 API 가 되므로 최상위 팩토리는 이름 짓기에 공을 들입니다.
+`companion object` 는 인터페이스를 구현하거나 클래스를 상속할 수 있어서 추상 companion 팩토리가 값을 들고 캐시나 테스트용 가짜 객체를 만드는 데 쓰입니다. companion 을 직접 고칠 수 없으면 확장 함수(`fun Tree.Companion.of()` 꼴)로 팩토리를 덧붙입니다. 이때 대상 클래스에는 내용이 비어 있더라도 `companion object` 가 선언되어 있어야 합니다. `listOf`, `setOf`, `mapOf` 는 최상위 팩토리의 대표 예이고 이름이 곧 API 가 되므로 최상위 팩토리는 이름 짓기에 공을 들입니다.
 
 ```kotlin
 class Money private constructor(val cents: Long) {
@@ -103,6 +105,10 @@ val lunch = menu {
 }
 ```
 
+![리시버가 있는 람다가 this 로 Menu 를 가리켜 item 호출이 Menu 에 쌓이고 lunch 로 돌려주는 과정](@/assets/images/effective-kotlin-3-dsl-receiver.gif)
+
+> `menu` 에 넘긴 람다 안의 `item` 호출은 `this` 인 `Menu` 에 쌓여 `lunch` 가 됩니다.
+
 DSL 이 어울리는 곳은 복잡한 자료 구조, 계층 구조, 많은 양의 데이터입니다. 독자에게 중요하지 않은 정보가 반복되는데 이를 줄여 주는 다른 언어 기능이 없을 때도 후보가 됩니다.
 
 ## 6장 클래스 설계
@@ -116,9 +122,11 @@ DSL 이 어울리는 곳은 복잡한 자료 구조, 계층 구조, 많은 양�
 - 메서드 하나를 이해하려고 여러 단계의 부모 클래스를 오르내려야 한다면 구조가 이미 무겁다는 신호입니다.
 - 부모의 내부 구현이 바뀌면 자식의 동작도 함께 달라지므로 캡슐화가 약해집니다.
 
-![왼쪽은 BaseActivity 를 상속해 쓰지 않는 기능까지 물려받는 구조, 오른쪽은 필요한 객체만 프로퍼티로 가진 합성 구조](@/assets/images/effective-kotlin-3-composition-vs-inheritance.png)
+![BaseActivity 를 상속한 ScreenA, ScreenB 는 부모 멤버를 전부 물려받고 부모 변경이 전해지는 반면, 합성은 필요한 객체만 보관하고 위임하는 과정](@/assets/images/effective-kotlin-3-inheritance-vs-composition.gif)
 
-합성은 필요한 객체를 프로퍼티로 보관하고 그 객체의 함수를 호출하는 방식입니다. 보관하고 위임하는 코드가 조금 늘어도 실행 흐름이 눈에 보이고 여러 기능을 한 클래스에 조립해도 계층은 평평하게 유지됩니다. 다형성이 필요하면 위임 패턴을 씁니다. 인터페이스를 구현하되 실제 처리는 내부 객체에 맡기는 방식이고 Kotlin 은 `by` 문법으로 이를 지원합니다(공식 문서의 Delegation 항목).
+> 상속은 `BaseActivity` 의 멤버를 전부 물려받아 부모 변경이 ScreenA, ScreenB 에 전해지고, 합성은 필요한 객체만 두고 `by` 로 넘깁니다.
+
+합성(has-a)은 필요한 객체를 프로퍼티로 보관하고 그 객체의 함수를 호출하는 방식입니다. 보관하고 위임하는 코드가 조금 늘어도 실행 흐름이 눈에 보이고 여러 기능을 한 클래스에 조립해도 계층은 평평하게 유지됩니다. 다형성이 필요하면 인터페이스를 구현하되 실제 처리는 내부 객체에 맡기는 위임 패턴을 쓰고 Kotlin 은 `by` 문법으로 이를 지원합니다(공식 문서의 Delegation 항목).
 
 ```kotlin
 interface Cache { fun get(key: String): String? }
@@ -132,9 +140,9 @@ Kotlin 클래스와 메서드는 기본이 `final` 이라 상속하려면 `open`
 
 ### data 로 묶음 데이터 표현 (Item 37)
 
-`data` 수정자를 붙이면 `toString`, `equals` 와 `hashCode`, `copy`, `componentN` 이 생성됩니다. `toString` 은 클래스 이름과 주 생성자의 모든 프로퍼티를 값과 함께 출력해서 로그와 디버깅에 좋습니다. `equals` 는 주 생성자 프로퍼티가 같은지 비교하고 `hashCode` 는 이와 일관된 결과를 줍니다.
+`data` 수정자를 붙이면 `toString`, `equals` 와 `hashCode`, `copy`, `componentN` 이 생성됩니다. `toString` 은 클래스 이름과 주 생성자의 모든 프로퍼티를 값과 함께 출력해서 로그와 디버깅에 좋습니다. `hashCode` 는 `equals` 와 일관된 결과를 줍니다.
 
-`copy` 는 주 생성자 프로퍼티를 복사한 새 객체를 만들고 이름 붙인 인자로 일부 값만 바꿉니다. 얕은 복사지만 객체가 불변이면 깊은 복사가 필요 없으므로 문제가 없습니다. 그래서 불변 data class 와 잘 어울립니다. `componentN` 은 위치 기반 구조 분해에 쓰입니다.
+`copy` 는 얕은 복사지만 객체가 불변이면 깊은 복사가 필요 없으므로 문제가 없습니다. 그래서 불변 data class 와 잘 어울립니다.
 
 ```kotlin
 data class Player(val id: Int, val name: String, val points: Int)
@@ -143,6 +151,10 @@ val player = Player(0, "Gecko", 9999)
 val thor = player.copy(name = "Thor")
 val (id, name, points) = player
 ```
+
+![일반 클래스는 === 로 서로 다르고 data class 의 equals 는 주 생성자 프로퍼티만 비교하며 copy 가 값을 옮기고 구조 분해가 위치 순서로 꺼내는 과정](@/assets/images/effective-kotlin-3-data-value.gif)
+
+> `data` 가 만드는 `equals`, `copy`, `componentN` 은 모두 주 생성자 프로퍼티를 기준으로 합니다.
 
 구조 분해할 때는 주 생성자의 프로퍼티와 같은 이름을 쓰는 것이 좋습니다. 순서를 잘못 쓰면 IDE 가 경고해 줍니다. 프로퍼티가 하나뿐인 클래스를 구조 분해하는 코드는 피합니다.
 
@@ -213,9 +225,13 @@ data class User(val id: Int, val name: String) {
 
 ### hashCode 의 계약 (Item 41)
 
-`hashCode` 는 해시 테이블을 만들 때 쓰입니다. 해시 함수는 원소마다 숫자를 매기고 그 숫자로 버킷을 정합니다. 같은 원소는 늘 같은 숫자를 받으니 다른 버킷을 뒤지지 않고 곧장 찾아갑니다. 좋은 해시 함수는 빠르고 서로 다른 값에 다른 숫자를 주어 충돌이 적습니다. 가변 객체를 `Set` 이나 `Map` 의 키로 쓰면 값이 바뀌었을 때 엉뚱한 버킷을 보게 되므로 키로 쓰지 않거나 쓴다면 절대 수정하지 않습니다.
+`hashCode` 는 해시 테이블을 만들 때 쓰입니다. 해시 함수는 원소마다 숫자를 매기고 그 숫자로 버킷을 정합니다. 좋은 해시 함수는 빠르고 서로 다른 값에 다른 숫자를 주어 충돌이 적습니다. 가변 객체는 `Set` 이나 `Map` 의 키로 쓰지 않거나 쓴다면 절대 수정하지 않습니다.
 
-계약은 이렇습니다. 객체가 바뀌지 않는 한 몇 번을 호출해도 같은 결과여야 하고 `equals` 로 같은 두 객체는 `hashCode` 도 같아야 합니다. 넓게 흩뿌릴수록 좋지만 필수는 아닙니다. 항상 같은 숫자를 돌려주면 모든 원소가 한 버킷에 몰려 해시 테이블이 의미를 잃습니다. `equals` 를 직접 정의했다면 `hashCode` 도 같은 프로퍼티로 함께 정의합니다. 관례는 해시 값을 더하기 전에 지금까지의 결과에 31 을 곱하는 것이고 JVM 에서는 `Objects.hash()` 도 쓸 수 있습니다. 직접 구현할 일은 드물고 `data` 수정자가 대부분을 해결합니다.
+![hashCode 가 버킷을 정하고 equals 와의 불일치, 키 값 변경, 상수 해시가 탐색을 어긋나게 하는 과정](@/assets/images/effective-kotlin-3-hash-bucket.gif)
+
+> 같은 키가 같은 버킷으로 가야 찾을 수 있어서 `hashCode` 가 어긋나거나 키 값이 바뀌거나 상수이면 탐색이 빗나갑니다.
+
+계약은 이렇습니다. 객체가 바뀌지 않는 한 몇 번을 호출해도 같은 결과여야 하고 `equals` 로 같은 두 객체는 `hashCode` 도 같아야 합니다. 넓게 흩뿌릴수록 좋지만 필수는 아닙니다. `equals` 를 직접 정의했다면 `hashCode` 도 같은 프로퍼티로 함께 정의합니다. 관례는 해시 값을 더하기 전에 지금까지의 결과에 31 을 곱하는 것이고 JVM 에서는 `Objects.hash()` 도 쓸 수 있습니다. 직접 구현할 일은 드물고 `data` 수정자가 대부분을 해결합니다.
 
 ### compareTo 의 계약 (Item 42)
 
@@ -243,6 +259,10 @@ fun B.hi() = "B"
 val a: A = B()
 a.hi()   // "A": 확장은 가상이 아니라 컴파일 시점의 타입으로 정해집니다
 ```
+
+![A 변수가 B 객체를 가리킬 때 멤버는 실제 타입, 확장은 선언 타입으로 호출이 정해지고 멤버가 먼저 선택되는 과정](@/assets/images/effective-kotlin-3-ext-dispatch.gif)
+
+> `a` 의 선언 타입이 A 이면 확장은 `A.hi` 로 가고, 멤버였다면 실제 타입 B 의 함수가 불립니다.
 
 차이를 표로 모으면 다음 정도입니다.
 

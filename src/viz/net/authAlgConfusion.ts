@@ -1,4 +1,5 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { line, rect, text, type NetViz } from "./svg.ts";
+import { film, fly } from "./authMotion.ts";
 
 export type Alg = "none" | "HS256" | "RS256";
 export type Signed = "none" | "publicKey" | "privateKey";
@@ -20,70 +21,78 @@ export function accepts(policy: "header" | "pinned", t: Tok): boolean {
   return t.signedWith === "privateKey";
 }
 
-const ATTACKER =
-  rect(20, 50, 130, 64, "box") +
-  text(85, 74, "공격자", "b") +
-  text(85, 95, "공개키만 앎", "sm mut");
+const Y = 100;
+const GATE = 430;
+const FOLLOW = "헤더 alg 따름";
+const PINNED = "RS256 고정";
+type Api = "idle" | "bad" | "ok";
 
-function server(
-  policy: string,
-  how: string,
-  verdict: string,
-  ok: boolean | null
-): string {
-  let g =
-    rect(400, 20, 260, 190, "box") +
-    text(530, 42, "서버 (RS256 서비스)", "b") +
-    text(530, 62, "공개키로 검증", "sm mut") +
-    (policy
-      ? text(412, 92, "검증 방식", "sm mut", "start") +
-        text(
-          412,
-          110,
-          policy,
-          "b" + (policy.includes("따름") ? " hot" : " blue"),
-          "start"
-        )
-      : "");
-  if (how) g += text(412, 138, how, "sm", "start");
-  if (ok !== null)
-    g +=
-      rect(412, 156, 236, 40, ok ? "cmp" : "off") +
-      text(530, 181, verdict, "b" + (ok ? " hot" : ""));
-  return g;
+function stage(policy: string, api: Api, atkKey: boolean, app = false) {
+  return (
+    line(120, Y, GATE, Y, "wire faint") +
+    rect(20, 60, 100, 90, "box") +
+    text(70, 84, app ? "앱" : "공격자", "b") +
+    text(
+      70,
+      104,
+      app ? "개인키 서명" : atkKey ? "공개키 보유" : "개인키 모름",
+      "sm mut"
+    ) +
+    rect(GATE, 36, 155, 148, "box") +
+    text(GATE + 77, 56, "서버", "b") +
+    rect(GATE + 15, 124, 125, 26, "panel") +
+    text(GATE + 77, 141, "공개키로 RS256 검증", "sm mut") +
+    text(GATE + 77, 172, policy, "b " + (policy === FOLLOW ? "hot" : "blue")) +
+    rect(
+      605,
+      76,
+      65,
+      48,
+      api === "bad" ? "act" : api === "ok" ? "cmp" : "panel"
+    ) +
+    text(
+      637,
+      104,
+      api === "bad" ? "위조 통과" : api === "ok" ? "허용" : "API",
+      "b " + (api === "bad" ? "inv" : "")
+    )
+  );
 }
 
-const send = (head: string, sig: string) =>
-  arrow(150, 74, 400, 74, "wire hot") +
-  text(275, 62, head, "mono sm hot") +
-  text(275, 96, sig, "sm mut");
-
-const FOLLOW = "헤더 alg 를 따름";
-const PINNED = "RS256 고정";
-
-const cell = (x: number, y: number, ok: boolean) =>
-  rect(x, y, 140, 34, ok ? "cmp" : "off") +
-  text(x + 70, y + 22, ok ? "통과" : "거부", "b" + (ok ? " hot" : ""));
-
-function table(): string {
-  const cols = ["alg=none", "HS256 + 공개키", "정상 RS256"];
-  const keys = ["none", "hs", "ok"] as const;
-  let g = "";
-  cols.forEach((c, i) => (g += text(210 + i * 150 + 70, 36, c, "sm b")));
-  (["header", "pinned"] as const).forEach((p, r) => {
-    const y = 50 + r * 50;
-    g += text(
-      20,
-      y + 22,
-      p === "header" ? FOLLOW : PINNED,
-      "b" + (p === "header" ? " hot" : " blue"),
-      "start"
-    );
-    keys.forEach(
-      (k, i) => (g += cell(210 + i * 150, y, accepts(p, TOKENS[k])))
-    );
-  });
-  return g;
+/** 토큰 한 개가 서버를 지나는 한 번의 시도. 정책이 받아들이면 API 까지, 아니면 문 앞에서 401 로 튕긴다. */
+function attempt(
+  t: number,
+  policy: "header" | "pinned",
+  k: keyof typeof TOKENS,
+  label: string
+) {
+  const ok = accepts(policy, TOKENS[k]);
+  const cls = k === "ok" ? "bluebox" : "act";
+  if (ok)
+    return {
+      api: (t >= 0.8 ? (k === "ok" ? "ok" : "bad") : "idle") as Api,
+      chips: fly(
+        t,
+        0,
+        0.8,
+        [
+          [160, Y],
+          [555, Y],
+        ],
+        label,
+        cls
+      ),
+    };
+  const stop: [number, number][] = [
+    [160, Y],
+    [GATE - 50, Y],
+  ];
+  return {
+    api: "idle" as Api,
+    chips:
+      fly(t, 0, 0.5, stop, label, cls) +
+      fly(t, 0.5, 0.9, [stop[1], stop[0]], "거부", "off"),
+  };
 }
 
 export const viz: NetViz = {
@@ -91,73 +100,62 @@ export const viz: NetViz = {
   label:
     "alg=none 과 RS256 공개키를 HS256 비밀로 쓰는 알고리즘 혼동 공격이 헤더를 믿는 서버에서 통과하고, 서버가 알고리즘을 고정하면 거부되는 과정",
   W: 680,
-  H: 230,
-  scenes(): Scene[] {
-    const none = send('{"alg":"none"}', "서명 없음");
-    const hs = send('{"alg":"HS256"}', "서명 = HMAC(공개키, …)");
+  H: 236,
+  scenes() {
+    const one =
+      (p: "header" | "pinned", k: keyof typeof TOKENS, label: string) =>
+      (t: number) => {
+        const r = attempt(t, p, k, label);
+        return (
+          stage(p === "header" ? FOLLOW : PINNED, r.api, true, k === "ok") +
+          r.chips
+        );
+      };
+    const none = "alg=none";
+    const hs = "HS256+공개키";
     return [
-      {
-        svg: ATTACKER + server("", "", "", null),
-        caption:
-          "서버는 RS256 으로 발급한 토큰을 공개키로 검증합니다. 공개키는 공개된 값이라 공격자도 알지만 개인키는 모릅니다.",
-      },
-      {
-        svg:
-          ATTACKER +
-          none +
-          server(
-            FOLLOW,
-            "none 이면 서명 검사 생략",
-            "통과: 위조 성공",
-            accepts("header", TOKENS.none)
-          ),
-        caption:
-          "공격 1: 헤더를 alg=none 으로 바꾸고 서명을 지웁니다. 서버가 헤더 alg 를 믿으면 서명 검사 없이 통과합니다.",
-      },
-      {
-        svg:
-          ATTACKER +
-          hs +
-          server(
-            FOLLOW,
-            "HS256 이면 공개키를 HMAC 비밀로 검증",
-            "통과: 위조 성공",
-            accepts("header", TOKENS.hs)
-          ),
-        caption:
-          "공격 2: alg 를 HS256 으로 바꾸고 공개키를 HMAC 비밀로 서명합니다. 서버가 헤더를 따르면 통과합니다.",
-      },
-      {
-        svg:
-          ATTACKER +
-          none +
-          server(
-            PINNED,
-            "alg 가 RS256 이 아니면 거부",
-            "401 거부",
-            accepts("pinned", TOKENS.none)
-          ),
-        caption:
-          "방어: 서버가 허용 알고리즘을 RS256 으로 고정하면 alg=none 토큰은 헤더와 무관하게 거부됩니다.",
-      },
-      {
-        svg:
-          ATTACKER +
-          hs +
-          server(
-            PINNED,
-            "공개키는 RS256 검증에만 사용",
-            "401 거부",
-            accepts("pinned", TOKENS.hs)
-          ),
-        caption:
-          "키마다 알고리즘을 묶어 두면 공개키는 HMAC 비밀로 쓰일 수 없어 HS256 위조도 거부됩니다.",
-      },
-      {
-        svg: table(),
-        caption:
-          "헤더가 알고리즘을 정하게 두면 위조가 통과하고, 서버가 고정하면 정상 토큰만 통과합니다.",
-      },
+      film(
+        9,
+        "서버는 RS256 으로 발급한 토큰을 공개키로 검증하고, 공개키는 공개된 값이라 공격자도 압니다.",
+        t =>
+          stage(FOLLOW, "idle", t >= 0.95) +
+          fly(
+            t,
+            0.2,
+            0.95,
+            [
+              [GATE + 77, 137],
+              [GATE + 77, 108],
+              [160, 108],
+              [75, 128],
+            ],
+            "공개키",
+            "bluebox"
+          )
+      ),
+      film(
+        11,
+        "헤더가 알고리즘을 정하는 서버는 alg 를 none 으로 바꾸고 서명을 지운 토큰을 통과시킵니다.",
+        one("header", "none", none)
+      ),
+      film(
+        11,
+        "alg 를 HS256 으로 바꾸고 공개키를 HMAC 비밀로 서명한 토큰도 통과합니다.",
+        one("header", "hs", hs)
+      ),
+      film(
+        14,
+        "서버가 허용 알고리즘을 RS256 으로 고정하면 none 토큰도 HS256 토큰도 거부됩니다.",
+        t =>
+          t < 0.5
+            ? one("pinned", "none", none)(t * 2)
+            : one("pinned", "hs", hs)(t * 2 - 1)
+      ),
+      film(
+        9,
+        "고정한 서버도 개인키로 서명한 정상 RS256 토큰은 통과시킵니다.",
+        one("pinned", "ok", "RS256")
+      ),
     ];
   },
 };
