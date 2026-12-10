@@ -1,88 +1,135 @@
-import { rect, text, type NetViz, type Scene } from "./svg.ts";
+import { circle, rect, text, arrow, type NetViz, type Scene } from "./svg.ts";
+import { anim, chip, cross, lerp, prog } from "./cspKit.ts";
 
-type Box = { x: number; w: number; label: string };
-type Layer = { y: number; boxes: Box[] };
-
-const L: Layer[] = [
-  { y: 212, boxes: [{ x: 40, w: 600, label: "IP 패킷" }] },
+const LY = [26, 68, 110, 152, 194];
+const CY = LY.map(y => y + 17);
+const COLS = [
   {
-    y: 164,
-    boxes: [
-      { x: 40, w: 340, label: "TCP" },
-      { x: 400, w: 240, label: "UDP" },
-    ],
+    x: 20,
+    labels: ["REST · GraphQL", "HTTP/1.1 · HTTP/2", "TLS 1.3", "TCP", "IP"],
+    segs: ["IP", "TCP", "TLS", "HTTP/2", "본문"],
+    w: [30, 40, 40, 58, 46],
   },
   {
-    y: 116,
-    boxes: [
-      { x: 40, w: 340, label: "TLS 1.3" },
-      { x: 400, w: 240, label: "QUIC (TLS 1.3 포함)" },
-    ],
-  },
-  {
-    y: 68,
-    boxes: [
-      { x: 40, w: 150, label: "HTTP/1.1" },
-      { x: 200, w: 180, label: "HTTP/2" },
-      { x: 400, w: 240, label: "HTTP/3" },
-    ],
-  },
-  {
-    y: 20,
-    boxes: [
-      {
-        x: 40,
-        w: 600,
-        label: "API 스타일: REST, GraphQL, gRPC, WebSocket, SSE",
-      },
-    ],
+    x: 360,
+    labels: ["REST · GraphQL", "HTTP/3", "QUIC (TLS 1.3 포함)", "UDP", "IP"],
+    segs: ["IP", "UDP", "QUIC", "HTTP/3", "본문"],
+    w: [30, 40, 46, 58, 46],
   },
 ];
+const FULL = [1, 1, 1, 1, 1];
 
-function draw(upto: number, note: string): string {
+/** 열 하나: 층 5개(위가 0), p[k] 는 층이 올라오는 정도, dot 은 내려가는 점(0~1), bar 는 붙은 헤더 수. */
+function col(ci: number, p: number[], dot: number | null, bar: number): string {
+  const c = COLS[ci];
+  const dy = dot === null ? -99 : lerp(10, CY[4], dot);
   let g = "";
-  L.forEach((layer, i) => {
-    if (i > upto) return;
-    layer.boxes.forEach(b => {
-      g += rect(b.x, layer.y, b.w, 36, i === upto ? "cmp" : "box", 6);
-      g += text(b.x + b.w / 2, layer.y + 23, b.label, "b");
-    });
+  for (let k = 4; k >= 0; k--) {
+    if (p[k] <= 0) continue;
+    const y = LY[k] + (1 - p[k]) * 20;
+    const hot = Math.abs(dy - CY[k]) <= 17;
+    g += rect(c.x, y, 300, 34, hot ? "cmp" : "box", 6);
+    g += text(c.x + 150, y + 21, c.labels[k], "b");
+  }
+  if (dot !== null) g += circle(c.x + 14, dy, 7, "act");
+  const end = c.x + 292;
+  let x = end;
+  for (let j = 4; j >= 5 - bar; j--) {
+    x -= c.w[j];
+    g += chip(
+      x + c.w[j] / 2,
+      250,
+      c.segs[j],
+      j === 4 ? "act" : "cmp",
+      c.w[j] - 2
+    );
+  }
+  return g;
+}
+
+const passed = (dot: number) =>
+  CY.filter(y => lerp(10, CY[4], dot) >= y).length;
+
+const LANE = [78, 146, 214];
+const SEND = [0.02, 0.16, 0.3, 0.44];
+
+/** TCP 와 UDP 레인에 번호 점 4개를 보낸다. 2번은 중간에서 유실된다. */
+function lanes(t: number): string {
+  let g =
+    rect(14, 40, 76, 200, "panel", 8) +
+    text(52, 140, "클라이언트", "b") +
+    rect(566, 40, 100, 200, "panel", 8) +
+    text(616, 54, "서버", "b");
+  ["TCP", "UDP", "QUIC · UDP 위"].forEach((name, li) => {
+    const y = LANE[li];
+    g += text(330, y - 26, name, "h") + arrow(96, y, 558, y, "wire faint");
+    for (let i = 0; i < 4; i++) {
+      const s = SEND[i];
+      const p = prog(t, s, 0.32);
+      let arrived = p >= 1;
+      if (i === 1) {
+        const lost = prog(t, s, 0.32) >= 0.5;
+        if (lost) {
+          g += cross(330, y);
+          arrived = false;
+          const r = prog(t, 0.5, 0.32);
+          if (li !== 1) {
+            if (r > 0 && r < 1) g += chip(lerp(112, 548, r), y, 2, "act", 26);
+            arrived = r >= 1;
+          }
+        } else if (p > 0) g += chip(lerp(112, 548, p), y, 2, "act", 26);
+      } else if (p > 0 && p < 1)
+        g += chip(lerp(112, 548, p), y, i + 1, "act", 26);
+      const cx = 574 + i * 22;
+      const missing = i === 1 && li === 1 && t >= 0.7;
+      g += rect(
+        cx,
+        y - 10,
+        20,
+        20,
+        arrived ? "act" : missing ? "off" : "box",
+        4
+      );
+      if (arrived) g += text(cx + 10, y + 4, i + 1, "sm b inv");
+    }
   });
-  return g + text(340, 272, note, "b hot");
+  return g;
 }
 
 export const viz: NetViz = {
-  title: "IP 위에 전송, 보안, HTTP, API 스타일이 층으로 쌓인다",
+  title: "요청이 층을 내려가며 헤더가 붙고, 전송 방식에 따라 갈린다",
   label:
-    "아래에서 위로 IP, TCP 와 UDP, TLS 1.3 과 QUIC, HTTP/1.1 과 HTTP/2 와 HTTP/3, REST GraphQL gRPC WebSocket SSE 가 쌓이는 프로토콜 스택",
+    "REST 요청이 HTTP, TLS 1.3 또는 QUIC, TCP 또는 UDP, IP 를 차례로 내려가며 헤더가 붙는 과정과, TCP 는 유실된 패킷을 재전송하고 UDP 는 그대로 두는 차이",
   W: 680,
-  H: 292,
+  H: 276,
   scenes(): Scene[] {
+    const rise = (t: number) =>
+      [0, 1, 2, 3, 4].map(k => prog(t, ((4 - k) / 5) * 0.75, 0.25));
     return [
-      {
-        svg: draw(0, "가장 아래: IP 패킷"),
-        caption: "가장 아래에서 서버와 클라이언트는 IP 패킷을 주고받습니다.",
-      },
-      {
-        svg: draw(1, "전송 계층의 갈림길: TCP 또는 UDP"),
-        caption:
-          "TCP 는 순서가 보장되는 바이트 스트림이고 유실된 패킷을 재전송합니다. UDP 는 데이터그램을 던질 뿐 아무것도 보장하지 않습니다.",
-      },
-      {
-        svg: draw(2, "TLS 1.3 (RFC 8446, 2018년 8월)"),
-        caption:
-          "TLS 1.3 은 1-RTT 핸드셰이크로 암호화된 연결을 세웁니다. 이전에 접속한 서버에는 0-RTT 도 가능하지만 재전송 공격(replay) 보장이 없고, 이 얘기는 HTTP/3 쪽에서 다시 나옵니다.",
-      },
-      {
-        svg: draw(3, "HTTP/3 은 TCP 가 아니라 UDP 위의 QUIC 에 얹힙니다"),
-        caption:
-          "UDP 위에서 신뢰성을 직접 만든 프로토콜이 QUIC 이고, TLS 1.3 이 QUIC 안에 들어 있습니다. HTTP/1.1 과 HTTP/2 는 TCP 위입니다.",
-      },
-      {
-        svg: draw(4, "그 위에 API 스타일이 올라갑니다"),
-        caption:
-          "API 스타일은 HTTP 위에 올라갑니다. REST, GraphQL, SSE 는 HTTP 버전 어디서든, gRPC 는 HTTP/2, WebSocket 은 HTTP/1.1 Upgrade 또는 HTTP/2 위에서 동작합니다.",
-      },
+      anim(
+        10,
+        t => col(0, rise(t), null, 0) + col(1, rise(t), null, 0),
+        "IP 위에 전송, 보안, HTTP, API 스타일이 차례로 쌓입니다.",
+        110
+      ),
+      anim(
+        14,
+        t => col(0, FULL, t, passed(t)) + col(1, FULL, null, 0),
+        "HTTP/1.1 과 HTTP/2 요청은 TLS 1.3 을 거쳐 TCP 위로 내려가며 헤더가 앞에 붙습니다.",
+        100
+      ),
+      anim(
+        14,
+        t => col(0, FULL, null, 5) + col(1, FULL, t, passed(t)),
+        "HTTP/3 요청은 TLS 1.3 을 품은 QUIC 을 거쳐 UDP 위로 내려갑니다.",
+        100
+      ),
+      anim(
+        24,
+        lanes,
+        "TCP 는 유실된 2번을 다시 보내 채우고, UDP 는 비워 두며, UDP 위의 QUIC 은 스스로 재전송합니다.",
+        80
+      ),
     ];
   },
 };

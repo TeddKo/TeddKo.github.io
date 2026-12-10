@@ -1,42 +1,184 @@
-import { arrow, line, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  arrow,
+  circle,
+  line,
+  lerp,
+  rect,
+  text,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
 
-type Row = { msg: string; hot?: boolean; local?: boolean };
 const LX = 80;
 const RX = 600;
+const STEP = 100;
 
-function queries(rows: Row[], note: string): string {
-  let g =
-    rect(20, 16, 120, 32, "box", 6) +
-    text(LX, 37, "GraphQL 리졸버", "b") +
+const seg = (t: number, a: number, b: number) =>
+  Math.min(1, Math.max(0, (t - a) / (b - a)));
+const frames = (n: number, draw: (t: number) => string) =>
+  Array.from({ length: n }, (_, k) => draw((k + 1) / n));
+
+const scene = (steps: string[], caption: string): Scene => ({
+  svg: steps[steps.length - 1],
+  steps,
+  stepMs: STEP,
+  caption,
+});
+
+const note = (s: string) => text(340, 252, s, "b hot");
+
+function endpoints(l: string, r: string, hlLeft = false): string {
+  return (
+    rect(20, 16, 120, 32, hlLeft ? "cmp" : "box", 6) +
+    text(LX, 37, l, "b") +
     rect(540, 16, 120, 32, "box", 6) +
-    text(RX, 37, "DB", "b") +
+    text(RX, 37, r, "b") +
     line(LX, 50, LX, 222, "wire faint dash") +
-    line(RX, 50, RX, 222, "wire faint dash");
-  rows.forEach((r, i) => {
-    const y = 74 + i * 38;
-    if (!r.local) g += arrow(LX + 8, y, RX - 8, y, r.hot ? "wire hot" : "wire");
-    g += text(340, y - 7, r.msg, "mono sm");
-  });
-  return g + text(340, 252, note, "b hot");
+    line(RX, 50, RX, 222, "wire faint dash")
+  );
 }
 
-function list(
-  title: string,
-  lines: string[],
-  note: string,
-  hotAt = -1
-): string {
-  let g = text(16, 24, title, "h", "start");
-  lines.forEach((l, i) => {
-    g += text(
-      24,
-      62 + i * 26,
-      l,
-      "sm" + (i === hotAt ? " b hot" : ""),
-      "start"
-    );
+/** N+1: 글 목록 쿼리 하나 뒤에 글마다 작성자 쿼리가 따로 DB 로 날아간다. */
+const NPLUS1 = [
+  "SELECT * FROM posts  (글 목록 1번)",
+  "SELECT * FROM users WHERE id = 1",
+  "SELECT * FROM users WHERE id = 2",
+  "SELECT * FROM users WHERE id = 3",
+];
+
+function nPlusOne(t: number): string {
+  let g = endpoints("GraphQL 리졸버", "DB");
+  let landed = 0;
+  NPLUS1.forEach((msg, i) => {
+    const y = 74 + i * 38;
+    const p = seg(t, i * 0.15, i * 0.15 + 0.5);
+    if (p <= 0) return;
+    if (p >= 1) landed++;
+    g +=
+      arrow(LX + 8, y, RX - 8, y, i ? "wire hot" : "wire") +
+      text(340, y - 7, msg, "mono sm") +
+      circle(lerp(LX + 14, RX - 14, p), y, 5, i ? "act" : "bluebox");
   });
-  return g + text(340, 252, note, "b hot");
+  return g + note("쿼리 " + landed + "개 (글 3개 예시)");
+}
+
+/** DataLoader: 키 1, 2, 3 이 모이고(DB 호출 없음) IN 쿼리 하나로 나간다. */
+function dataLoader(t: number): string {
+  const gather = seg(t, 0, 0.45);
+  const sent = seg(t, 0.6, 1);
+  let g = endpoints("GraphQL 리졸버", "DB");
+  g +=
+    arrow(LX + 8, 74, RX - 8, 74, "wire") +
+    text(340, 67, "SELECT * FROM posts  (글 목록 1번)", "mono sm") +
+    circle(RX - 14, 74, 5, "bluebox");
+  const hit = t > 0.45 && t < 0.62;
+  g +=
+    text(250, 104, "DataLoader", "sm mut") +
+    rect(200, 112, 100, 80, hit ? "cmp" : "panel", 8);
+  [1, 2, 3].forEach((id, i) => {
+    if (sent > 0) return;
+    const y = 128 + i * 24;
+    g +=
+      circle(
+        lerp(LX + 22, 250, gather),
+        lerp(122 + i * 30, y, gather),
+        9,
+        "box"
+      ) +
+      text(
+        lerp(LX + 22, 250, gather),
+        lerp(122 + i * 30, y, gather) + 4,
+        id,
+        "sm b"
+      );
+  });
+  if (sent > 0)
+    g +=
+      arrow(304, 152, RX - 8, 152, "wire hot") +
+      text(450, 145, "SELECT … WHERE id IN (1, 2, 3)", "mono sm");
+  if (sent > 0) g += rect(lerp(310, RX - 50, sent), 146, 40, 12, "act", 6);
+  return g + note("쿼리 " + (sent >= 1 ? 2 : 1) + "개");
+}
+
+/** 수요 제어: 한도 검사에서 깊은 질의는 되돌아가고, persisted query 는 해시로 줄어 통과한다. */
+function demand(t: number): string {
+  const ys = [76, 140, 204];
+  let g =
+    text(70, 20, "클라이언트", "b") +
+    text(RX - 10, 20, "서버", "b") +
+    rect(20, 28, 100, 200, "panel", 8) +
+    rect(540, 28, 100, 200, "panel", 8);
+  ys.forEach(y => (g += line(120, y, 540, y, "wire faint")));
+  ["일반 질의", "깊고 넓은 질의", "persisted query"].forEach(
+    (s, i) => (g += text(132, ys[i] - 12, s, "sm mut", "start"))
+  );
+  const p = [0, 1, 2].map(i => seg(t, i * 0.1, i * 0.1 + 0.8));
+  const bounce = p[1] > 0.5 && p[1] < 0.85;
+  g +=
+    rect(330, 28, 16, 190, bounce ? "cmp" : "box", 4) +
+    text(338, 20, "한도 검사", "sm b hot");
+  g += circle(lerp(130, 525, p[0]), ys[0], 5, "bluebox");
+  const x1 =
+    p[1] < 0.6
+      ? lerp(130, 314, p[1] / 0.6)
+      : lerp(314, 230, (p[1] - 0.6) / 0.4);
+  g += circle(x1, ys[1], 9, p[1] >= 1 ? "off" : "act");
+  const x2 = lerp(140, 525, p[2]);
+  const w = lerp(80, 14, seg(p[2], 0, 0.4));
+  g +=
+    rect(x2 - w / 2, ys[2] - 7, w, 14, "bluebox", 3) +
+    text(x2, ys[2] + 26, p[2] < 0.4 ? "질의 본문" : "해시", "sm b hot");
+  return g;
+}
+
+/** 파싱 실패는 400, 검증 실패는 422 로 돌아오고 둘 다 data 가 없다. */
+function statusCodes(t: number): string {
+  let g =
+    endpoints("클라이언트", "서버") +
+    text(340, 20, "application/graphql-response+json", "mono sm hot");
+  [
+    ["문법 오류 질의", "400"],
+    ["검증 실패 질의", "422"],
+  ].forEach(([label, code], i) => {
+    const y = 100 + i * 70;
+    const a = i * 0.2;
+    const req = seg(t, a, a + 0.4);
+    const res = seg(t, a + 0.4, a + 0.8);
+    g += text(150, y - 16, label, "sm mut", "start");
+    g += line(LX + 8, y, RX - 8, y, "wire faint");
+    if (res === 0) g += circle(lerp(LX + 14, RX - 14, req), y, 6, "act");
+    else {
+      const x = lerp(RX - 40, LX + 90, res);
+      g +=
+        rect(x - 22, y - 10, 44, 20, "act", 5) + text(x, y + 4, code, "b inv");
+      if (res >= 1) g += text(x + 36, y + 4, "data 없음", "sm mut", "start");
+    }
+  });
+  return g;
+}
+
+/** 일부 필드만 실패하면 200 번대에 data 와 errors 가 함께 오고 클라이언트가 errors 를 확인한다. */
+function partial(t: number): string {
+  const y = 120;
+  const req = seg(t, 0, 0.4);
+  const res = seg(t, 0.4, 0.85);
+  const check = t > 0.88;
+  let g = endpoints("클라이언트", "서버", check);
+  g += text(150, y - 26, "일부 필드 실패 질의", "sm mut", "start");
+  g += line(LX + 8, y, RX - 8, y, "wire faint");
+  if (res === 0) g += circle(lerp(LX + 14, RX - 14, req), y, 6, "act");
+  else {
+    const left = lerp(440, 215, res) - 81;
+    g +=
+      rect(left, y - 10, 44, 20, "box", 5) +
+      text(left + 22, y + 4, "200", "b") +
+      rect(left + 48, y - 10, 52, 20, "bluebox", 5) +
+      text(left + 74, y + 4, "data", "b inv") +
+      rect(left + 104, y - 10, 58, 20, "act", 5) +
+      text(left + 133, y + 4, "errors", "b inv");
+  }
+  if (check) g += text(340, 190, "본문 errors 확인", "b hot");
+  return g;
 }
 
 export const viz: NetViz = {
@@ -47,80 +189,26 @@ export const viz: NetViz = {
   H: 270,
   scenes(): Scene[] {
     return [
-      {
-        svg: queries(
-          [
-            { msg: "SELECT * FROM posts  (글 목록 1번)" },
-            { msg: "SELECT * FROM users WHERE id = 1", hot: true },
-            { msg: "SELECT * FROM users WHERE id = 2", hot: true },
-            { msg: "SELECT * FROM users WHERE id = 3", hot: true },
-          ],
-          "목록 하나에 쿼리 하나, 글마다 쿼리 하나씩 (글 3개 예시)"
-        ),
-        caption:
-          "질의는 필드 단위로 리졸버를 호출합니다. 글 목록을 가져온 뒤 글마다 작성자를 따로 조회하면 N+1 문제가 되고, GraphQL 공식 문서도 같은 이름으로 설명합니다.",
-      },
-      {
-        svg: queries(
-          [
-            { msg: "SELECT * FROM posts  (글 목록 1번)" },
-            {
-              msg: "리졸버들이 요청한 키 1, 2, 3 을 모아 둡니다 (DB 호출 없음)",
-              local: true,
-            },
-            { msg: "SELECT * FROM users WHERE id IN (1, 2, 3)", hot: true },
-          ],
-          "DataLoader: 한 번에 모아서 한꺼번에 묻습니다"
-        ),
-        caption:
-          "흔한 해법은 DataLoader 같은 배칭입니다. 한 번의 실행 동안 리졸버들이 요청한 키를 모았다가 한꺼번에 DB 에 묻습니다.",
-      },
-      {
-        svg: list(
-          "질의가 POST 본문에 있어 URL 캐시가 안 통하고 깊고 넓은 질의가 서버를 누를 수 있습니다",
-          [
-            "공식 보안 문서(Security)의 수요 제어 장치",
-            "  - 목록 필드의 페이지네이션",
-            "  - 질의 깊이와 너비 제한",
-            "  - 복잡도 분석",
-            "persisted query: 질의 본문 대신 해시를 보냅니다 (성능 문서)",
-            "  - 요청 크기를 줄이고 GET 요청의 URL 길이 제한을 피합니다",
-            "허용 목록(trusted documents): 같은 발상이지만 공개 API 에는 맞지 않습니다",
-          ],
-          "캐싱과 비용 관리는 서버가 따로 챙깁니다"
-        ),
-        caption:
-          "질의 본문 대신 해시를 보내는 persisted query 는 성능 문서에, 같은 발상의 허용 목록은 보안 문서에 소개되어 있습니다.",
-      },
-      {
-        svg: list(
-          "응답 미디어 타입 application/graphql-response+json",
-          [
-            "질의를 파싱하지 못함 → 400, data 없음",
-            "검증에 실패함 → 422, data 없음",
-            "요청 자체가 잘못되어 data 가 없으면 4xx 나 5xx 를 돌려줍니다",
-          ],
-          "요청 자체가 잘못되면 4xx 나 5xx",
-          0
-        ),
-        caption:
-          "GraphQL over HTTP 는 아직 작업 초안 단계라 서버 구현마다 차이가 있을 수 있습니다.",
-      },
-      {
-        svg: list(
-          "실행 중 일부 필드에서 오류가 난 응답",
-          [
-            "data 와 errors 가 함께 담겨 옵니다",
-            "상태 코드는 200 번대입니다",
-            "기존 application/json 응답은 같은 규칙을 따르되 Content-Type 만 다릅니다",
-            "그래서 클라이언트는 상태 코드만 믿지 말고 본문의 errors 필드를 확인합니다",
-          ],
-          "200 이어도 errors 를 확인합니다",
-          3
-        ),
-        caption:
-          "REST 와 달리 상태 코드가 200 번대여도 일부 필드가 실패했을 수 있습니다.",
-      },
+      scene(
+        frames(10, nPlusOne),
+        "글 목록 쿼리 1번 뒤 글마다 작성자 쿼리가 나가 N+1 이 됩니다."
+      ),
+      scene(
+        frames(10, dataLoader),
+        "DataLoader 는 리졸버들이 요청한 키를 모아 한 번에 DB 에 묻습니다."
+      ),
+      scene(
+        frames(12, demand),
+        "깊고 넓은 질의는 한도 검사에서 막히고 persisted query 는 해시만 보냅니다."
+      ),
+      scene(
+        frames(12, statusCodes),
+        "파싱 실패는 400, 검증 실패는 422 이고 둘 다 data 가 없습니다."
+      ),
+      scene(
+        frames(12, partial),
+        "일부 필드만 실패해도 200 번대 응답에 data 와 errors 가 함께 옵니다."
+      ),
     ];
   },
 };

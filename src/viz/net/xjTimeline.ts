@@ -1,109 +1,225 @@
-import { circle, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  arrow,
+  circle,
+  lerp,
+  line,
+  moveAlong,
+  rect,
+  text,
+  tween,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
+
+const chip = (x: number, y: number, w: number, s: string, cls = "box") =>
+  rect(x - w / 2, y - 11, w, 22, cls, 6) +
+  text(x, y + 4, s, cls === "act" ? "sm b inv" : "sm b");
+
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
 const ROWS = [
-  ["1998.02", "XML 1.0 W3C 권고안"],
-  ["2003", "SOAP 1.2 W3C 권고안"],
-  ["2006.07", "RFC 4627 (JSON)"],
-  ["2008.11", "XML 1.0 5판"],
-  ["2013.06", "Twitter API v1.1"],
-  ["2017.12", "RFC 8259 (STD 90)"],
+  ["XSD", "네임스페이스"],
+  ["XSLT", "XML-RPC"],
+  ["SOAP", "WSDL"],
+  ["WS-*"],
 ];
+const REST = [172, 138, 104, 70];
 
-function draw(
-  shown: number,
-  cur: number,
-  head: string,
-  lines: string[]
-): string {
-  let g = "";
-  ROWS.slice(0, shown).forEach(([d, t], i) => {
-    const y = 20 + i * 38;
-    g += rect(8, y, 250, 30, i === cur ? "cmp" : "box", 6);
-    g += circle(24, y + 15, 4, i === cur ? "act" : "box");
-    g += text(38, y + 20, d, "mono sm mut", "start");
-    g += text(104, y + 20, t, i === cur ? "b hot" : "b", "start");
+function stackFrame(f: number): string {
+  let g =
+    text(16, 28, "XML 위에 쌓인 도구", "h", "start") +
+    rect(190, 208, 300, 30, "act", 6) +
+    text(340, 228, "XML 1.0 · 1998.02", "b inv");
+  ROWS.forEach((r, i) => {
+    const p = clamp((f - 2 * i) / 3);
+    if (p <= 0) return;
+    const y = lerp(-34, REST[i], p);
+    r.forEach((s, k) => {
+      const w = r.length === 1 ? 300 : 148;
+      const x = r.length === 1 ? 190 : 190 + k * 152;
+      g += rect(x, y, w, 30, "cmp", 6) + text(x + w / 2, y + 19, s, "b");
+    });
   });
-  g += rect(276, 20, 396, 228, "panel", 6);
-  g += text(292, 48, head, "h hot", "start");
-  lines.forEach((l, i) => (g += text(292, 78 + i * 24, l, "", "start")));
   return g;
 }
 
+const wsdl = (st: number, dot: string) =>
+  text(16, 28, "WSDL 에서 나오는 것", "h", "start") +
+  rect(40, 106, 90, 38, "box", 6) +
+  text(85, 130, "WSDL", "b") +
+  arrow(132, 125, 268, 125, "wire") +
+  rect(270, 96, 110, 58, st === 1 ? "act" : "cmp", 6) +
+  text(325, 130, "도구", st === 1 ? "b inv" : "b") +
+  arrow(382, 118, 498, 80, "wire") +
+  arrow(382, 132, 498, 170, "wire") +
+  rect(500, 60, 140, 36, st === 2 ? "cmp" : "box", 6) +
+  text(570, 83, "클라이언트 스텁", "b") +
+  rect(500, 154, 140, 36, st === 2 ? "cmp" : "box", 6) +
+  text(570, 177, "XSD 검증", "b") +
+  (st === 2
+    ? text(570, 112, "생성", "sm b hot") + text(570, 212, "통과", "sm b hot")
+    : "") +
+  dot;
+
+const AX = (y: number) => 40 + ((y - 1998) / 20) * 580;
+const EVENTS: [number, string, string, boolean][] = [
+  [1998.1, "XML 1.0", "1998.02", true],
+  [2003.4, "SOAP 1.2", "2003", true],
+  [2006.58, "RFC 4627", "2006.07", false],
+  [2008.9, "XML 5판", "2008.11", true],
+  [2013.45, "Twitter v1.1", "InfoQ 2013.06", false],
+  [2017.95, "RFC 8259", "2017.12", false],
+];
+
+function axis(k: number): string {
+  const dx = lerp(AX(1998.1), AX(2017.95), k / 10);
+  let g =
+    text(16, 44, "XML", "h hot", "start") +
+    text(16, 212, "JSON", "h blue", "start") +
+    line(AX(1998.1), 125, AX(2017.95), 125, "wire ink");
+  EVENTS.forEach(([yr, name, date, up]) => {
+    const x = AX(yr);
+    const hit = dx >= x - 0.5;
+    if (hit) {
+      const ty = up ? 76 : 172;
+      g +=
+        line(x, up ? 100 : 130, x, up ? 120 : 150, "wire faint") +
+        text(x, ty + (up ? 0 : 6), name, "b sm") +
+        text(x, ty + (up ? 14 : 20), date, "mono sm mut");
+    }
+    g += circle(x, 125, 5, hit ? "act" : "box");
+  });
+  return g + circle(dx, 125, 7, "act");
+}
+
+function twitter(f: number): string {
+  const names = ["XML", "Atom", "RSS"];
+  const ys = [70, 110, 150];
+  const out = f >= 4;
+  let g =
+    rect(30, 60, 110, 130, "panel", 8) +
+    text(85, 130, "API v1.1", "b") +
+    rect(306, 40, 8, 125, "act", 3) +
+    text(310, 28, "JSON 만", "sm b hot") +
+    rect(480, 60, 150, 130, "panel", 8) +
+    text(555, 80, "클라이언트", "sm mut");
+  g +=
+    f >= 8
+      ? rect(500, 100, 110, 40, "act", 6) + text(555, 125, "JSON 파서", "b inv")
+      : rect(500, 100, 110, 40, "cmp", 6) + text(555, 125, "XML 파서", "b");
+  names.forEach((n, i) => {
+    const x =
+      f <= 3 ? lerp(175, 282, f / 3) : lerp(282, 200, Math.min(1, (f - 3) / 3));
+    g += chip(x, ys[i], 48, n, out ? "off" : "box");
+  });
+  const u = clamp((f - 5) / 3);
+  const jx =
+    u < 0.75 ? lerp(175, 450, u / 0.75) : lerp(450, 555, (u - 0.75) / 0.25);
+  const jy = u < 0.75 ? 180 : lerp(180, 120, (u - 0.75) / 0.25);
+  return f >= 8 ? g : g + chip(jx, jy, 48, "JSON", "act");
+}
+
+function rfc(f: number): string {
+  const pos = (i: number) => 40 + i * 230;
+  const reach = f <= 5 ? Math.min(2, (f * 410) / 5 / 230) : 2;
+  const names = ["RFC 4627", "RFC 7159", "RFC 8259"];
+  let g = "";
+  names.forEach((n, i) => {
+    const on = i <= Math.floor(reach + 0.15);
+    g +=
+      rect(
+        pos(i),
+        85,
+        140,
+        50,
+        i === 2 && f >= 5 ? "act" : on ? "cmp" : "box",
+        8
+      ) + text(pos(i) + 70, 116, n, i === 2 && f >= 5 ? "b inv" : "b");
+  });
+  g +=
+    text(110, 152, "Informational", "sm mut") +
+    text(570, 152, "STD 90", "sm b hot") +
+    arrow(182, 92, 268, 92, "wire") +
+    arrow(412, 92, 498, 92, "wire");
+  if (f <= 5)
+    g += moveAlong(
+      [
+        [182, 92],
+        [270, 92],
+        [410, 92],
+        [498, 92],
+      ],
+      5,
+      (x, y) => circle(x, y, 7, "act")
+    )[f - 1];
+  const dropY = f < 6 ? 28 : f === 6 ? 50 : 62;
+  g += chip(570, dropY, 90, "UTF-8 필수", "cmp");
+  if (f >= 8) {
+    const by = f === 8 ? 205 : f === 9 ? 175 : 198;
+    g += chip(570, by, 80, "BOM", f === 10 ? "off" : "act");
+  }
+  if (f >= 10) {
+    g += text(570, 174, "BOM 금지", "sm b hot");
+  }
+  return g;
+}
+
+const frames = (n: number, f: (k: number) => string) =>
+  tween(n, t => f(Math.round(t * n)));
+const scene = (steps: string[], caption: string): Scene => ({
+  svg: steps[steps.length - 1],
+  steps,
+  stepMs: 100,
+  caption,
+});
+
 export const viz: NetViz = {
-  title: "XML 1.0 에서 RFC 8259 까지 연표",
+  title: "XML 1.0 에서 RFC 8259 까지",
   label:
-    "1998년 XML 1.0, 2003년 SOAP 1.2, 2006년 RFC 4627, 2008년 XML 5판, 2013년 Twitter API v1.1, 2017년 RFC 8259 로 이어지는 연표와 XML 위에 쌓인 도구",
+    "XML 1.0 위에 XSD, XSLT, SOAP, WSDL 같은 도구가 쌓이고 WSDL 에서 스텁이 생성되는 모습, 1998년 XML 1.0 부터 2017년 RFC 8259 까지 XML 과 JSON 의 이정표, JSON 만 지원하게 된 Twitter API v1.1, RFC 4627 에서 8259 까지의 개정",
   W: 680,
-  H: 268,
+  H: 250,
   scenes(): Scene[] {
+    const wsdlSteps = [
+      ...moveAlong(
+        [
+          [132, 125],
+          [270, 125],
+        ],
+        3,
+        (x, y) => wsdl(0, circle(x, y, 6, "act"))
+      ),
+      wsdl(1, ""),
+      ...tween(3, t =>
+        wsdl(
+          1,
+          circle(lerp(380, 498, t), lerp(125, 80, t), 6, "act") +
+            circle(lerp(380, 498, t), lerp(125, 170, t), 6, "act")
+        )
+      ),
+      wsdl(2, ""),
+    ];
     return [
-      {
-        svg: draw(1, 0, "XML 1.0 (1998년 2월)", [
-          "설계 목표: 사람이 읽을 수 있을 것,",
-          "처리 프로그램은 쓰기 쉬울 것,",
-          "마크업의 간결함은 거의 중요하지 않다",
-          "(Terseness in XML markup is of minimal importance)",
-          "용량보다 명확함. 문서를 다루는 SGML 의 후계",
-        ]),
-        caption:
-          "XML 1.0 은 1998년 2월 W3C 권고안이 되었습니다. 지금 보는 5판은 오류 정정을 합친 것입니다.",
-      },
-      {
-        svg: draw(1, 0, "XML 위에 쌓인 도구", [
-          "XSD: 구조와 타입 검증, 네임스페이스: 어휘 혼합",
-          "XSLT: XML 을 다른 XML 이나 HTML 로 변환",
-          "XML-RPC: HTTP 위에서 XML 로 원격 함수 호출",
-          "SOAP: Envelope 안에 Header 와 Body",
-          "WSDL: 연산과 메시지 구조를 기계가 읽는 형태로 기술",
-          "WS-Security 같은 WS-*: 보안과 트랜잭션 영역",
-        ]),
-        caption:
-          "WSDL 을 도구에 넣으면 클라이언트 스텁이 생성되고 XSD 로 검증까지 됩니다.",
-      },
-      {
-        svg: draw(2, 1, "SOAP 1.2", [
-          "2003년 W3C 권고안",
-          "정오표를 반영한 2판이 2007년 4월",
-          "Envelope 안에 Header 와 Body 를 넣는 메시지 규약",
-        ]),
-        caption:
-          "SOAP 1.2 는 2003년에 권고안이 되었고 2판은 2007년 4월에 나왔습니다.",
-      },
-      {
-        svg: draw(3, 2, "RFC 4627 (2006년 7월)", [
-          "Douglas Crockford 가 씀",
-          "표준 트랙이 아니라 Informational",
-          "JavaScript 객체 리터럴에서 파생된 표기",
-        ]),
-        caption: "JSON 의 첫 RFC 는 표준 트랙이 아닌 Informational 이었습니다.",
-      },
-      {
-        svg: draw(4, 3, "XML 1.0 5판 (2008년 11월)", [
-          "새 버전이 아니라",
-          "4판까지 쌓인 오류 정정을 합친 것",
-        ]),
-        caption:
-          "XML 1.0 의 현재 판은 새 버전이 아니라 오류 정정을 합친 5판입니다.",
-      },
-      {
-        svg: draw(5, 4, "Twitter API v1.1 (InfoQ 2013년 6월 17일자)", [
-          "JSON 만 지원",
-          "XML, Atom, RSS 를 없앰",
-          "XML 응답에 맞춰 만든 클라이언트는",
-          "파서를 갈아 끼워야 했음",
-        ]),
-        caption: "API 제공자가 JSON 으로 형식을 정리한 사례입니다.",
-      },
-      {
-        svg: draw(6, 5, "RFC 8259 (2017년 12월)", [
-          "STD 90, 지금의 정본. 같은 문법을 ECMA-404 도 정의",
-          "4627 → 7159 → 8259 로 이어진 개정",
-          "UTF-8 인코딩 필수",
-          "네트워크로 보내는 JSON 에 BOM 금지",
-        ]),
-        caption:
-          "8259 는 UTF-8 을 필수로 두고 BOM 을 붙이지 말라고 못박았습니다.",
-      },
+      scene(
+        frames(9, stackFrame),
+        "XML 1.0 위로 XSD 부터 WS-* 까지 도구가 층층이 쌓였습니다."
+      ),
+      scene(
+        wsdlSteps,
+        "WSDL 을 도구에 넣으면 클라이언트 스텁이 생성되고 XSD 로 검증까지 됩니다."
+      ),
+      scene(
+        frames(10, axis),
+        "점이 1998년부터 2017년까지 지나며 XML 과 JSON 의 이정표가 차례로 켜집니다."
+      ),
+      scene(
+        frames(9, twitter),
+        "XML, Atom, RSS 칩은 벽에 튕겨 나가고 JSON 만 클라이언트 파서에 닿습니다."
+      ),
+      scene(
+        frames(10, rfc),
+        "RFC 4627 이 7159 를 거쳐 8259 로 개정되며 UTF-8 은 필수, BOM 은 금지입니다."
+      ),
     ];
   },
 };

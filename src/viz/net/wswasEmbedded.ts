@@ -1,120 +1,164 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { arrow, rect, text, type NetViz } from "./svg.ts";
+import { at, chip, node, scene, seg } from "./wswasKit.ts";
 
-function nest(
-  x: number,
-  outer: string,
-  inner: string,
-  outerCls: string,
-  label: string,
-  sub: string
-): string {
-  return (
-    rect(x, 56, 270, 130, outerCls, 8) +
-    text(x + 135, 80, outer, "b") +
-    rect(x + 40, 100, 190, 66, "box", 6) +
-    text(x + 135, 128, inner, "b") +
-    text(x + 135, 148, sub, "sm mut") +
-    text(x + 135, 206, label, "sm mut")
-  );
+const MY = 125;
+
+function deploy(t: number): string {
+  const done = t > 0.55;
+  let g = rect(200, 55, 280, 140, "box", 8) + text(340, 78, "Tomcat", "b");
+  if (done) g += node(260, 100, 160, 50, "앱", "cmp", "WAR");
+  else
+    g += chip(
+      at(
+        [
+          [70, MY],
+          [340, MY],
+        ],
+        seg(t, 0, 0.5)
+      ),
+      60,
+      "WAR",
+      "bluebox",
+      "sm mono"
+    );
+  return g + text(340, 222, "서버 버전 · 설정 따로 관리", "sm mut");
 }
 
-function pair(hotL: boolean, note: string): string {
-  return (
-    nest(
-      30,
-      "Tomcat",
-      "앱 (WAR)",
-      hotL ? "cmp" : "box",
-      "서버가 앱을 품음",
-      "외부 Tomcat 에 배포"
-    ) +
-    nest(
-      380,
-      "JAR 하나",
-      "내장 Tomcat + 앱",
-      hotL ? "box" : "cmp",
-      "앱이 서버를 품음",
-      "main 에서 서버를 띄움"
-    ) +
-    text(340, 244, note, "b")
-  );
+function jar(t: number): string {
+  const up = t > 0.45;
+  let g =
+    t < 0.4
+      ? chip(
+          at(
+            [
+              [60, MY],
+              [260, MY],
+            ],
+            seg(t, 0, 0.35)
+          ),
+          84,
+          "java -jar",
+          "bluebox",
+          "sm mono"
+        )
+      : "";
+  g += rect(200, 55, 300, 140, "cmp", 8) + text(350, 78, "JAR 하나", "b");
+  g +=
+    node(220, 100, 130, 60, "내장 Tomcat", up ? "cmp" : "off") +
+    node(370, 100, 110, 60, "앱", "box");
+  if (t > 0.7)
+    g +=
+      arrow(528, MY, 502, MY, "wire hot") +
+      chip([600, MY], 120, "server.port 8080", "box", "sm mono");
+  return g;
 }
 
-function proxyChain(
-  scheme: string,
-  seen: string,
-  ok: boolean,
-  note: string
-): string {
-  return (
-    rect(20, 90, 110, 56, "box", 6) +
-    text(75, 123, "클라이언트", "b") +
-    rect(220, 90, 110, 56, "cmp", 6) +
-    text(275, 123, "Nginx", "b") +
-    rect(450, 90, 190, 56, ok ? "cmp" : "off", 6) +
-    text(545, 114, "Spring Boot", "b") +
-    text(545, 134, "앱이 보는 스킴: " + seen, "sm mono") +
-    arrow(132, 118, 218, 118, "wire hot") +
-    arrow(332, 118, 448, 118, "wire hot") +
-    text(175, 84, "HTTPS", "sm hot") +
-    text(390, 84, "X-Forwarded-Proto: " + scheme, "sm mono mut") +
-    text(340, 244, note, ok ? "b" : "b hot")
+function jetty(t: number): string {
+  const swapped = t > 0.7;
+  let g = chip(
+    [140, 18],
+    200,
+    "spring-boot-starter-tomcat",
+    t > 0.15 ? "off" : "box",
+    "sm mono"
   );
+  if (!swapped)
+    g += chip(
+      at(
+        [
+          [575, 40],
+          [285, 40],
+          [285, 130],
+        ],
+        seg(t, 0.25, 0.7)
+      ),
+      210,
+      "spring-boot-starter-jetty",
+      "bluebox",
+      "sm mono"
+    );
+  g += rect(200, 62, 300, 140, "cmp", 8) + text(350, 84, "JAR 하나", "b");
+  g +=
+    node(220, 112, 130, 60, swapped ? "내장 Jetty" : "내장 Tomcat", "cmp") +
+    node(370, 112, 110, 60, "앱", "box");
+  return g;
+}
+
+function proxy(t: number, native: boolean): string {
+  const p = seg(t, 0, 0.7);
+  const x = 70 + 495 * p;
+  const past = x > 290;
+  const f = seg(t, 0.7, 1);
+  let g =
+    arrow(122, 120, 238, 120, "wire hot") +
+    arrow(352, 120, 478, 120, "wire hot");
+  if (p < 1)
+    g += chip(
+      [x, 120],
+      56,
+      past ? "http" : "https",
+      past ? "box" : "bluebox",
+      "sm mono"
+    );
+  if (past && !(native && f >= 1)) {
+    const hy = native ? 62 + 58 * f : 62 + 130 * f;
+    g += chip(
+      [Math.min(x, 565), hy],
+      200,
+      "X-Forwarded-Proto: https",
+      f && !native ? "off" : "bluebox",
+      "sm mono"
+    );
+  }
+  g += node(20, 95, 100, 50, "클라이언트");
+  g += node(240, 95, 110, 50, "Nginx", "cmp");
+  g += node(
+    480,
+    95,
+    170,
+    50,
+    "Spring Boot",
+    t > 0.85 ? (native ? "cmp" : "off") : "box",
+    native ? "NATIVE" : "NONE"
+  );
+  if (t > 0.85)
+    g += text(
+      565,
+      172,
+      "앱이 보는 스킴 " + (native ? "https" : "http"),
+      native ? "sm b" : "sm hot b"
+    );
+  return g;
 }
 
 export const viz: NetViz = {
-  title: "서버가 앱을 품는 구조에서 앱이 서버를 품는 구조로",
+  title:
+    "서버가 앱을 품는 구조에서 앱이 서버를 품는 구조로, 프록시 뒤 헤더 해석",
   label:
-    "외부 Tomcat 에 WAR 를 올리던 방식에서 Spring Boot 가 내장 서버를 품은 JAR 를 java -jar 로 실행하는 방식으로 바뀌고 Nginx 뒤에서 forward-headers-strategy 를 켜는 과정",
+    "WAR 를 외부 Tomcat 에 올리던 방식에서 JAR 하나를 java -jar 로 실행하면 내장 Tomcat 이 뜨는 방식으로 바뀌고, starter 를 바꿔 Jetty 로 교체하며, Nginx 뒤에서 server.forward-headers-strategy 가 NONE 이면 앱이 HTTPS 를 HTTP 로 오해하고 NATIVE 로 켜면 바로잡히는 과정",
   W: 680,
-  H: 270,
-  scenes(): Scene[] {
+  H: 240,
+  scenes() {
     return [
-      {
-        svg: pair(true, "WAR 를 외부 Tomcat 에 올리던 방식"),
-        caption: "서버 버전과 설정을 앱과 따로 관리해야 했습니다.",
-      },
-      {
-        svg: pair(
-          false,
-          "JAR 하나를 java -jar 로 실행하면 서버와 앱이 같이 올라옴"
-        ),
-        caption:
-          "Spring Boot 는 Tomcat 을 의존성으로 품고 main 에서 띄웁니다. 포트는 server.port 로, 기본값은 8080 입니다.",
-      },
-      {
-        svg: pair(
-          false,
-          "서블릿 스택의 기본 서버는 Tomcat, Jetty 로 교체 가능"
-        ),
-        caption:
-          "spring-boot-starter-tomcat 을 제외하고 spring-boot-starter-jetty 를 넣으면 Jetty 로 바뀝니다.",
-      },
-      {
-        svg: proxyChain(
-          "https",
-          "http",
-          false,
-          "기본값 NONE(클라우드 플랫폼 외): HTTPS 를 HTTP 로 오해"
-        ),
-        caption:
-          "기본값은 지원되는 클라우드 플랫폼이 아니면 NONE 이라서, 켜지 않으면 HTTPS 로 들어온 요청을 앱이 HTTP 로 오해해 리다이렉트가 어긋날 수 있습니다.",
-      },
-      {
-        svg: proxyChain(
-          "https",
-          "https",
-          true,
-          "server.forward-headers-strategy=NATIVE 로 프록시 헤더를 해석"
-        ),
-        caption:
-          "X-Forwarded-For 와 X-Forwarded-Proto 를 앱이 해석하게 합니다. 압축은 Nginx 와 앱 중 한 곳에서만 걸면 되니 앞단에서 처리한다면 앱 쪽은 끄는 편이 낫습니다.",
-      },
-      {
-        svg: pair(false, "서버 설정이 앱 코드 쪽 책임이 됨"),
-        caption:
-          "컨테이너 이미지에는 JAR 하나가 들어가고 서버 버전도 앱 의존성과 함께 올라갑니다. 외부 Tomcat 의 버전과 설정을 따로 관리하던 부담이 줄었습니다.",
-      },
+      scene("WAR 는 따로 떠 있는 Tomcat 안으로 배포됩니다.", deploy),
+      scene(
+        "JAR 를 java -jar 로 실행하면 안에 든 Tomcat 이 같이 올라와 8080 으로 받습니다.",
+        jar
+      ),
+      scene(
+        "starter 를 Tomcat 에서 Jetty 로 바꾸면 내장 서버가 교체됩니다.",
+        jetty
+      ),
+      scene(
+        "기본값 NONE 이면 앱이 X-Forwarded-Proto 를 무시해 HTTPS 를 HTTP 로 봅니다.",
+        t => proxy(t, false),
+        12
+      ),
+      scene(
+        "NATIVE 로 켜면 앱이 X-Forwarded-Proto 를 받아 HTTPS 로 압니다.",
+        t => proxy(t, true),
+        12
+      ),
     ];
   },
 };

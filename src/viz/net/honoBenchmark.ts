@@ -1,5 +1,5 @@
 import { rect, text, type NetViz, type Scene } from "./svg.ts";
-import { flow, head, lines, row } from "./honoKit.ts";
+import { dot, node, play, seg, type Pt } from "./honoKit.ts";
 
 export const FASTIFY = { get: 89733, post: 69080 };
 export const EXPRESS = { get: 67794, post: 44142 };
@@ -13,138 +13,162 @@ export const barW = (v: number, max: number, full = 360) =>
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
+/** k 만큼 차오른 막대. 숫자는 다 차오른 뒤에 붙는다. */
 const bar = (
+  x: number,
   y: number,
   name: string,
   v: number,
   max: number,
-  unit: string,
+  full: number,
+  k: number,
   cls = "cmp"
-) =>
-  text(20, y + 18, name, "b", "start") +
-  rect(180, y, barW(v, max), 26, cls, 4) +
-  text(180 + barW(v, max) + 8, y + 18, fmt(v) + " " + unit, "mono b", "start");
+) => {
+  const w = barW(v, max, full) * k;
+  return (
+    text(x, y - 4, name, "sm b mut", "start") +
+    rect(x, y, w, 24, cls, 4) +
+    (k >= 1 ? text(x + 8, y + 16, fmt(v), "mono sm b", "start") : "")
+  );
+};
+
+const panels = (): Scene =>
+  play("세 자료는 출처, 환경, 단위가 달라 한 축에 놓을 수 없습니다.", 14, t => {
+    const k = seg(t, 0, 0.8);
+    const P = [
+      {
+        h: "Fastify 페이지",
+        e: "Node.js 단일 인스턴스 · 요청/초",
+        b: [
+          ["Fastify", FASTIFY.get],
+          ["Express", EXPRESS.get],
+        ] as [string, number][],
+      },
+      {
+        h: "Hono 문서",
+        e: "Cloudflare Workers · M1 · ops/초",
+        b: [["Hono", HONO_WORKERS]] as [string, number][],
+      },
+      {
+        h: "Elysia 베타 글",
+        e: "Bun · 요청/초",
+        b: [
+          ["Elysia", ELYSIA_BUN],
+          ["Hono", HONO_BUN],
+        ] as [string, number][],
+      },
+    ];
+    let g = "";
+    P.forEach((p, i) => {
+      const x = 10 + i * 228;
+      g +=
+        rect(x, 14, 216, 190, "panel", 8) +
+        text(x + 108, 36, p.h, "b") +
+        text(x + 108, 54, p.e, "sm mut");
+      const max = Math.max(...p.b.map(b => b[1]));
+      p.b.forEach(
+        (b, j) =>
+          (g += bar(
+            x + 12,
+            90 + j * 48,
+            b[0],
+            b[1],
+            max,
+            190,
+            k,
+            j ? "box" : "cmp"
+          ))
+      );
+    });
+    return g;
+  });
+
+const duel = (): Scene =>
+  play(
+    "Fastify 5.12.7 대 Express 5.3.0, Node.js 단일 인스턴스, 초당 요청입니다.",
+    14,
+    t => {
+      const k = seg(t, 0, 0.85);
+      return (
+        text(20, 22, "GET /", "h", "start") +
+        text(660, 22, "Fastify 페이지 · illustrative", "sm mut", "end") +
+        bar(20, 50, "Fastify", FASTIFY.get, FASTIFY.get, 360, k) +
+        bar(20, 90, "Express", EXPRESS.get, FASTIFY.get, 360, k, "box") +
+        text(20, 140, "POST /  JSON 본문 에코", "h", "start") +
+        bar(20, 168, "Fastify", FASTIFY.post, FASTIFY.get, 360, k) +
+        bar(20, 208, "Express", EXPRESS.post, FASTIFY.get, 360, k, "box")
+      );
+    }
+  );
+
+const router = (): Scene =>
+  play(
+    "라우터만 잰 수치라서 DB 호출과 직렬화 비용은 들어 있지 않습니다.",
+    16,
+    t => {
+      const k = seg(t, 0, 0.5);
+      const e = seg(t, 0.6, 1);
+      return (
+        text(
+          20,
+          22,
+          "Cloudflare Workers · M1 · 라우터 비교 중 최고",
+          "h",
+          "start"
+        ) +
+        bar(20, 70, "Hono", HONO_WORKERS, HONO_WORKERS, 330, k) +
+        (e > 0
+          ? node(20 + (1 - e) * 400, 120, 90, 28, "DB 호출", "off", "sm") +
+            node(120 + (1 - e) * 400, 120, 90, 28, "직렬화", "off", "sm")
+          : "") +
+        (e >= 1 ? text(230, 139, "들어 있지 않음", "sm mut", "start") : "")
+      );
+    }
+  );
+
+const bottleneck = (): Scene => {
+  const S = [
+    { n: "프레임워크", w: 6, c: "bluebox" },
+    { n: "DB", w: 40, c: "cmp" },
+    { n: "외부 호출", w: 30, c: "cmp" },
+    { n: "직렬화", w: 24, c: "cmp" },
+  ];
+  const X0 = 20;
+  const FULL = 620;
+  const xs = S.reduce<number[]>(
+    (a, s, i) => [...a, a[i] + (s.w / 100) * FULL],
+    [X0]
+  );
+  return play(
+    "요청이 지나가는 시간만큼 막대가 차오르고 대부분은 프레임워크 밖에서 쓰입니다.",
+    32,
+    t => {
+      const x = X0 + FULL * seg(t, 0, 0.9);
+      let g = node(X0, 90, FULL, 14, "", "panel");
+      S.forEach((s, i) => {
+        const w = Math.max(0, Math.min(x, xs[i + 1]) - xs[i]);
+        if (w > 0) g += rect(xs[i], 90, w, 14, s.c, 3);
+        const mx = i ? (xs[i] + xs[i + 1]) / 2 : X0;
+        g += text(mx, i ? 84 : 74, s.n, "b", i ? "middle" : "start");
+        if (x >= xs[i + 1])
+          g += text(mx, 128, s.w + "%", "mono sm b", i ? "middle" : "start");
+      });
+      return (
+        g +
+        dot([x, 97] as Pt, "act", 6) +
+        text(340, 190, "대기 비율은 예시", "sm mut")
+      );
+    }
+  );
+};
 
 export const viz: NetViz = {
   title: "성능 수치는 출처와 환경을 같이 읽어야 한다",
   label:
-    "Fastify 와 Hono 와 Elysia 가 각자 게시한 벤치마크 수치와 그 조건, 그리고 실제 병목이 프레임워크 밖에 있는 경우를 보여 주는 과정",
+    "Fastify 와 Hono 와 Elysia 가 각자 게시한 벤치마크 막대가 각자의 축에서 차오르는 모습과, 요청이 프레임워크를 지나 DB, 외부 호출, 직렬화에서 오래 머무는 과정",
   W: 680,
   H: 250,
   scenes(): Scene[] {
-    return [
-      {
-        svg:
-          head("공개된 자료는 전부 프레임워크 제작자가 게시한 것입니다") +
-          row(
-            40,
-            [
-              { t: "Fastify 벤치마크 페이지", s: ["2026년 11월 1일 갱신"] },
-              {
-                t: "Node.js 단일 인스턴스",
-                s: ["Fastify 5.12.7 대 Express 5.3.0"],
-              },
-              { t: "초당 요청" },
-            ],
-            52
-          ) +
-          row(
-            100,
-            [
-              { t: "Hono 벤치마크 문서" },
-              { t: "Cloudflare Workers", s: ["MacBook Pro M1, 라우터만"] },
-              { t: "초당 ops" },
-            ],
-            52
-          ) +
-          row(
-            160,
-            [
-              { t: "Elysia 2 베타 글" },
-              { t: "Bun", s: ["Elysia 대 Hono"] },
-              { t: "초당 요청" },
-            ],
-            52
-          ),
-        caption: "세 자료의 출처와 환경이 제각각입니다.",
-      },
-      {
-        svg:
-          head("Fastify 5.12.7 대 Express 5.3.0, Node.js 단일 인스턴스") +
-          text(20, 54, "GET /", "h", "start") +
-          bar(62, "Fastify", FASTIFY.get, FASTIFY.get, "요청/초") +
-          bar(94, "Express", EXPRESS.get, FASTIFY.get, "요청/초", "box") +
-          text(20, 152, "POST /  JSON 본문 에코", "h", "start") +
-          bar(160, "Fastify", FASTIFY.post, FASTIFY.get, "요청/초") +
-          bar(192, "Express", EXPRESS.post, FASTIFY.get, "요청/초", "box") +
-          text(
-            20,
-            240,
-            "차트 스스로 illustrative comparison 이라 부르고 하드웨어, Node 버전, 부하 도구 설정은 밝히지 않습니다.",
-            "sm mut",
-            "start"
-          ),
-        caption: "페이지는 실제 라우트로 측정해 보라고 안내합니다.",
-      },
-      {
-        svg:
-          head("Hono 벤치마크 문서: benchmarks are only benchmarks") +
-          bar(48, "Hono", HONO_WORKERS, HONO_WORKERS, "ops/초") +
-          lines(
-            20,
-            104,
-            ["Cloudflare Workers 의 라우터 비교 대상 중 가장 높게 나왔습니다."],
-            "b"
-          ) +
-          lines(20, 150, [
-            "MacBook Pro M1 에서 라우터만 비교한 결과입니다.",
-            "DB 호출이나 직렬화 비용은 들어 있지 않습니다.",
-            "Node.js 와 Bun 결과는 스크린샷으로만 올라와 있습니다.",
-          ]),
-        caption: "라우터 성능만 잰 수치라서, 서비스 전체의 처리량이 아닙니다.",
-      },
-      {
-        svg:
-          head("Elysia 2 베타 글: Bun 에서 초당 요청") +
-          bar(48, "Elysia", ELYSIA_BUN, ELYSIA_BUN, "요청/초") +
-          bar(84, "Hono", HONO_BUN, ELYSIA_BUN, "요청/초", "box") +
-          lines(20, 150, [
-            "같은 글에서 저자는 2.0 이 처리량 자체를 크게 올리지는 않을 것이라고 밝힙니다.",
-            "개선 대상은 시작 시간, 메모리, 번들 크기입니다.",
-          ]),
-        caption: "Elysia 저자가 쓴 글의 수치입니다.",
-      },
-      {
-        svg:
-          head(
-            "실제 서비스에서는 병목이 프레임워크 밖에 있는 경우가 많습니다"
-          ) +
-          flow(
-            44,
-            [
-              { t: "요청" },
-              { t: "프레임워크" },
-              { t: "DB", cls: "cmp" },
-              { t: "외부 호출", cls: "cmp" },
-              { t: "직렬화", cls: "cmp" },
-            ],
-            52,
-            20,
-            640,
-            30
-          ) +
-          lines(
-            20,
-            150,
-            [
-              "강조한 세 구간이 병목인 경우가 많습니다.",
-              "팀의 실제 라우트와 런타임으로 직접 재 보는 쪽이 확실합니다.",
-            ],
-            "b"
-          ),
-        caption:
-          "프레임워크보다 DB, 외부 호출, 직렬화가 병목인 경우가 많습니다.",
-      },
-    ];
+    return [panels(), duel(), router(), bottleneck()];
   },
 };

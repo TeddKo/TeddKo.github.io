@@ -1,168 +1,241 @@
-import { type NetViz, type Scene } from "./svg.ts";
-import { flow, head, lines, row } from "./honoKit.ts";
+import { arrow, line, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { along, dot, node, play as playAt, seg } from "./honoKit.ts";
+
+const play = (c: string, n: number, d: (t: number) => string) =>
+  playAt(c, n, d, 60);
+
+const Y1 = 94;
+const Y2 = 174;
+
+type Opt = {
+  gate: string;
+  /** 검증이 핸들러 안에 있는 모양 */
+  inside?: boolean;
+  /** 검증 뒤 입력과 응답에 타입이 붙는 모양 */
+  typed?: boolean;
+  /** 문자열 파라미터가 숫자로 바뀌는 모양 */
+  coerce?: boolean;
+  /** 스키마 하나가 검증과 타입으로 갈라지는 모양 */
+  schema?: string;
+};
+
+/** 올바른 id 7 은 검증을 지나 응답이 되고, 잘못된 id abc 는 400 으로 돌아온다. */
+function lanes(caption: string, o: Opt): Scene {
+  const gx = o.inside ? 210 : 190;
+  const gw = 130;
+  const hx = 400;
+  return play(caption, 14, t => {
+    const v = along(
+      [
+        [70, Y1 + 10],
+        [590, Y1 + 10],
+      ],
+      seg(t, 0, 0.75)
+    );
+    const bad =
+      t < 0.35
+        ? along(
+            [
+              [70, Y2],
+              [gx - 8, Y2],
+            ],
+            seg(t, 0, 0.35)
+          )
+        : along(
+            [
+              [gx - 8, Y2],
+              [112, Y2],
+            ],
+            seg(t, 0.35, 0.6)
+          );
+    const inGate = v[0] >= gx && v[0] <= gx + gw;
+    const typedNow = o.typed && v[0] > gx + gw;
+    let g = "";
+    if (o.inside)
+      g +=
+        rect(190, 40, 380, 170, "soft", 8) +
+        text(380, 56, "핸들러 함수", "sm mut");
+    if (o.schema) {
+      g +=
+        node(gx, 8, gw, 26, o.schema, "cmp", "b") +
+        arrow(gx + gw / 2, 34, gx + gw / 2, 46, "wire hot");
+      g +=
+        line(gx + gw, 21, hx + 55, Y1 - 20, "wire hot") +
+        text(hx + 55, 34, "컴파일 타입", "sm hot");
+    }
+    g += node(20, Y1 - 14, 50, 28, "7") + node(20, Y2 - 14, 50, 28, "abc");
+    g +=
+      rect(gx, 44, gw, 164, inGate ? "cmp" : "panel", 8) +
+      text(gx + gw / 2, 66, o.gate, "b mono");
+    g +=
+      rect(hx, Y1 - 20, 110, 40, v[0] >= hx ? "cmp" : "box", 6) +
+      text(hx + 55, Y1 - 4, o.inside ? "로직" : "핸들러", "b");
+    g += node(
+      590,
+      Y1 - 20,
+      80,
+      40,
+      o.typed ? "c.json" : "JSON",
+      v[0] >= 590 ? (o.typed ? "bluebox" : "cmp") : "box",
+      v[0] >= 590 && o.typed ? "b inv" : "b"
+    );
+    g += dot(v, typedNow ? "bluebox" : "act");
+    if (o.coerce)
+      g += text(v[0], Y1 + 34, v[0] > gx + gw / 2 ? "7" : "'7'", "sm mono b");
+    if (typedNow) g += text(gx + gw + 36, Y1 - 2, "입력 타입", "sm blue");
+    const back = t >= 0.35;
+    g += dot(bad, back ? "off" : "act");
+    if (back) g += text(gx - 40, Y2 - 14, "400", "b hot");
+    return g;
+  });
+}
+
+function rpc(): Scene {
+  return play("RPC 는 서버 AppType 으로 컴파일 때 검사합니다.", 16, t => {
+    const ty = along(
+      [
+        [130, 62],
+        [540, 62],
+      ],
+      seg(t, 0, 0.35)
+    );
+    const ok = along(
+      [
+        [580, 90],
+        [580, 172],
+        [90, 172],
+        [90, 90],
+      ],
+      seg(t, 0.4, 1)
+    );
+    const bad =
+      t < 0.7
+        ? along(
+            [
+              [620, 90],
+              [620, 214],
+              [425, 214],
+            ],
+            seg(t, 0.4, 0.7)
+          )
+        : [425, 214];
+    return (
+      rect(20, 40, 150, 44, "box", 6) +
+      text(34, 66, "서버", "b", "start") +
+      node(
+        520,
+        40,
+        140,
+        44,
+        "hc<AppType>",
+        t > 0.35 ? "cmp" : "box",
+        "b mono"
+      ) +
+      node(90, 50, 76, 24, "AppType", "cmp", "sm b mono") +
+      rect(260, 150, 160, 80, t > 0.5 && t < 0.9 ? "cmp" : "panel", 8) +
+      text(340, 222, "컴파일러", "b") +
+      (t < 0.35 ? dot(ty, "bluebox") : "") +
+      (t >= 0.4
+        ? dot(ok) + text(ok[0] + 10, ok[1] + 4, "id 7", "sm mono b", "start")
+        : "") +
+      (t >= 0.4
+        ? dot(bad as [number, number], t < 0.7 ? "act" : "off") +
+          text(bad[0] + 10, bad[1] + 4, "id abc", "sm mono b", "start")
+        : "") +
+      (t >= 0.7 ? text(408, 218, "✕", "b hot") : "")
+    );
+  });
+}
+
+function nest(): Scene {
+  return play(
+    "12 부터 데코레이터와 Standard Schema 를 둘 다 씁니다.",
+    14,
+    t => {
+      const a = along(
+        [
+          [70, 100],
+          [462, 100],
+        ],
+        seg(t, 0, 0.75)
+      );
+      const b =
+        t < 0.35
+          ? along(
+              [
+                [70, 130],
+                [182, 130],
+              ],
+              seg(t, 0, 0.35)
+            )
+          : along(
+              [
+                [182, 130],
+                [112, 130],
+              ],
+              seg(t, 0.35, 0.6)
+            );
+      const c = along(
+        [
+          [70, 215],
+          [462, 215],
+        ],
+        seg(t, 0, 0.75)
+      );
+      const lit = (p: number[], x: number) =>
+        p[0] >= x && p[0] <= x + 230 ? "cmp" : "panel";
+      return (
+        text(20, 22, "전통", "b mut", "start") +
+        text(20, 160, "12", "b mut", "start") +
+        node(20, 86, 50, 28, "7") +
+        node(20, 116, 50, 28, "abc") +
+        node(20, 201, 50, 28, "7") +
+        rect(190, 42, 230, 100, lit(a, 190), 8) +
+        text(305, 64, "ValidationPipe", "b mono") +
+        text(305, 82, "DTO + class-validator", "sm mut") +
+        rect(190, 160, 230, 66, lit(c, 190), 8) +
+        text(305, 184, "StandardSchemaValidationPipe", "b mono sm") +
+        text(305, 202, "Zod · Valibot · ArkType", "sm mut") +
+        node(450, 80, 100, 40, "핸들러", a[0] >= 450 ? "cmp" : "box") +
+        node(450, 195, 100, 40, "핸들러", c[0] >= 450 ? "cmp" : "box") +
+        dot(a) +
+        dot(c) +
+        dot(b, t >= 0.35 ? "off" : "act") +
+        (t >= 0.35
+          ? text(150, 122, "400", "b hot") +
+            text(130, 156, "message 배열", "sm mut")
+          : "")
+      );
+    }
+  );
+}
 
 export const viz: NetViz = {
   title: "같은 GET /users/:id, 검증이 붙는 자리가 다르다",
   label:
-    "Express 핸들러 안 검증, Hono zValidator 와 RPC, Fastify JSON Schema, Elysia t 스키마, NestJS 파이프와 DTO 가 검증과 타입을 얻는 방식",
+    "Express 핸들러 안 검증, Hono zValidator 와 RPC, Fastify JSON Schema, Elysia t 스키마, NestJS 파이프와 DTO 로 올바른 id 는 통과하고 잘못된 id 는 400 으로 돌아오는 과정",
   W: 680,
-  H: 270,
+  H: 250,
   scenes(): Scene[] {
     return [
-      {
-        svg:
-          head("Express: 내장 검증이 없습니다") +
-          flow(
-            40,
-            [
-              { t: "route 핸들러" },
-              {
-                t: "Params.safeParse(req.params)",
-                s: ["zod 를 직접 호출"],
-                cls: "cmp",
-              },
-              { t: "실패 시 400" },
-            ],
-            60,
-            20,
-            640,
-            34
-          ) +
-          lines(20, 150, [
-            "검증이 핸들러 안에 들어갑니다.",
-            "타입 안전성도 req.params 를 다루는 개발자 몫입니다.",
-          ]),
-        caption:
-          "Express 는 검증이 핸들러 안에 들어가고, 타입 안전성도 개발자가 챙깁니다.",
-      },
-      {
-        svg:
-          head("Hono: 검증 미들웨어가 입력 타입을 핸들러에 넘깁니다") +
-          flow(
-            40,
-            [
-              { t: "zValidator", s: ['("param", schema)'], cls: "cmp" },
-              { t: 'c.req.valid("param")', s: ["입력 타입"] },
-              { t: "c.json()", s: ["응답 타입"] },
-            ],
-            60,
-            20,
-            640,
-            34
-          ) +
-          lines(20, 150, [
-            "@hono/zod-validator 말고도 Standard Schema 를 지원하는",
-            "@hono/standard-validator 의 sValidator 로 Zod, Valibot, ArkType 을 쓸 수 있습니다.",
-          ]),
-        caption:
-          "Hono 는 라우트 정의에 검증이 붙고, 검증 대상은 param 처럼 지정합니다.",
-      },
-      {
-        svg:
-          head("Hono RPC: 서버 타입을 클라이언트로") +
-          flow(
-            40,
-            [
-              { t: "서버", s: ["export type AppType"], cls: "cmp" },
-              { t: "클라이언트", s: ["hc<AppType>(url)"] },
-              { t: "컴파일러 검사", s: ["호출 인자 = 검증 스키마?"] },
-            ],
-            60,
-            20,
-            640,
-            34
-          ) +
-          lines(20, 150, [
-            "응답은 표준 fetch Response 처럼 res.json() 으로 읽습니다.",
-            '모노레포라면 서버와 클라이언트 양쪽 tsconfig.json 에 "strict": true 가 필요합니다.',
-          ]),
-        caption:
-          "RPC 는 서버가 AppType 을 내보내고 클라이언트가 hc<AppType>(url) 로 호출하는 방식입니다.",
-      },
-      {
-        svg:
-          head("Fastify: 기본은 JSON Schema") +
-          row(
-            40,
-            [
-              {
-                t: "schema 옵션",
-                s: ["body, querystring", "params, headers"],
-                cls: "cmp",
-              },
-              { t: "Ajv v8", s: ["검증", "coerceTypes: 'array'"] },
-              { t: "response 스키마", s: ["있으면 직렬화에도 사용"] },
-            ],
-            76
-          ) +
-          lines(20, 150, [
-            "기본 설정의 coerceTypes: 'array' 덕분에 문자열 파라미터가 스키마 타입으로 바뀝니다.",
-            "타입 추론은 타입 프로바이더를 따로 붙여야 얻습니다.",
-            "문서에는 json-schema-to-ts, TypeBox, Zod 용이 나옵니다.",
-          ]),
-        caption:
-          "Fastify 는 스키마를 옵션에 넘기면 Ajv 가 검증하고, 타입은 타입 프로바이더가 맡습니다.",
-      },
-      {
-        svg:
-          head("Elysia: t 스키마 하나로 검증과 타입") +
-          flow(
-            40,
-            [
-              { t: "t.Object(...)", s: ["스키마 하나"], cls: "cmp" },
-              { t: "런타임 검증" },
-              { t: "컴파일 타입", s: ["핸들러 인자에 추론"] },
-              { t: "Eden 클라이언트", s: ["코드 생성 없이", "프론트엔드에서"] },
-            ],
-            70,
-            20,
-            640,
-            30
-          ) +
-          lines(20, 150, [
-            "Standard Schema 를 지원해서 Zod 나 Valibot 도 됩니다.",
-            "서버 타입을 클라이언트와 공유한다는 점에서 Hono RPC 와 Eden 은 같은 계열입니다.",
-          ]),
-        caption: "t 스키마 하나가 런타임 검증과 컴파일 타입을 겸합니다.",
-      },
-      {
-        svg:
-          head("NestJS: 파이프와 DTO") +
-          row(
-            40,
-            [
-              {
-                t: "전통적인 방식",
-                s: [
-                  "DTO 클래스에 class-validator",
-                  "데코레이터 + ValidationPipe 전역 등록",
-                ],
-              },
-              { t: "잘못된 입력", s: ["message 배열이 담긴 400"], cls: "off" },
-            ],
-            70
-          ) +
-          row(
-            130,
-            [
-              {
-                t: "NestJS 12",
-                s: ["StandardSchemaValidationPipe 추가"],
-                cls: "cmp",
-              },
-              {
-                t: "@Body({ schema: createUserSchema })",
-                s: [
-                  "Zod, Valibot, ArkType 스키마를",
-                  "파라미터 데코레이터에 붙임",
-                ],
-              },
-            ],
-            70
-          ),
-        caption:
-          "NestJS 12 부터는 데코레이터 방식과 Standard Schema 방식을 둘 다 쓸 수 있습니다.",
-      },
+      lanes("Express 는 검증이 핸들러 안에 있습니다.", {
+        gate: "safeParse",
+        inside: true,
+      }),
+      lanes("Hono 는 검증을 지난 입력에 타입이 붙습니다.", {
+        gate: "zValidator",
+        typed: true,
+      }),
+      rpc(),
+      lanes("Fastify 는 Ajv 가 검증하고 id 를 숫자로 바꿉니다.", {
+        gate: "Ajv",
+        coerce: true,
+      }),
+      lanes("Elysia 는 t 스키마 하나로 검증과 타입을 얻습니다.", {
+        gate: "런타임 검증",
+        schema: "t 스키마 하나",
+      }),
+      nest(),
     ];
   },
 };
