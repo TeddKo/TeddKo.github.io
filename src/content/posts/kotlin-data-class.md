@@ -19,7 +19,9 @@ data class User(val name: String, val age: Int)
 
 이 한 줄로 다섯 가지 멤버가 생깁니다. `equals()` 와 `hashCode()` 는 프로퍼티 값이 같으면 같은 객체로 취급하게 하고 `toString()` 은 `User(name=Kim, age=30)` 형태의 문자열을 돌려줍니다. `component1()`, `component2()` 는 선언 순서대로 프로퍼티를 꺼내며 구조 분해가 이 함수를 호출합니다. `copy()` 는 일부 프로퍼티만 바꾼 새 인스턴스를 만듭니다.
 
-![User 클래스의 주 생성자 프로퍼티 name, age 에서 equals, hashCode, toString, componentN, copy 가 생성되고 본문 프로퍼티 memo 는 제외되는 그림](@/assets/images/kotlin-data-class-members.png)
+![User 의 주 생성자 프로퍼티 name, age 값이 equals, hashCode, toString, componentN, copy 로 흘러 들어가고 본문 프로퍼티 memo 는 닿지 못하고 되돌아오는 애니메이션](@/assets/images/kotlin-data-class-members.gif)
+
+> 다섯 멤버는 모두 주 생성자의 name, age 값에서 만들어집니다.
 
 ```kotlin
 val a = User("Kim", 30)
@@ -46,7 +48,11 @@ println(a)                // User(name=Kim, age=30)
 println(a.copy().memo)    // "" (빈 문자열)
 ```
 
-`memo` 가 달라도 두 객체는 같고 출력에도 나오지 않습니다. `copy()` 는 주 생성자를 다시 호출하므로 복사본의 `memo` 는 초기값으로 돌아갑니다. 비교에 들어가야 하는 값은 생성자로 옮기고 비교에서 빠져도 되는 부가 상태만 본문에 두는 방식으로 이 성질을 씁니다.
+![name, age 가 같고 memo 만 다른 두 User 가 equals 로 같다고 판정되고, copy 한 객체의 memo 는 초기값으로 돌아가는 애니메이션](@/assets/images/kotlin-data-class-equals-copy.gif)
+
+> `memo` 가 달라도 두 객체는 같고, `copy()` 복사본의 `memo` 는 초기값입니다.
+
+`copy()` 는 주 생성자를 다시 호출하므로 본문 프로퍼티는 초기값으로 만들어집니다. 비교에 들어가야 하는 값은 생성자로 옮기고 비교에서 빠져도 되는 부가 상태만 본문에 두는 방식으로 이 성질을 씁니다.
 
 본문에 `equals`, `hashCode`, `toString` 을 직접 구현하면 컴파일러는 그 멤버를 생성하지 않고 작성한 구현을 씁니다. `componentN` 과 `copy` 는 직접 구현할 수 없어서 같은 시그니처를 선언하면 중복 선언으로 컴파일 오류가 납니다.
 
@@ -64,7 +70,11 @@ println(t1.members)                // [a, b]
 println(t1.members === t2.members) // true
 ```
 
-복사본에서 `members` 를 고쳤는데 원본에도 반영됩니다. 깊은 복사가 필요하면 `members = t1.members.toMutableList()` 처럼 바꿀 프로퍼티를 `copy()` 인자로 새로 만들어 넘겨야 합니다. 프로퍼티를 `List` 같은 읽기 전용 타입으로 선언하면 이런 실수가 줄어듭니다.
+![Team 을 copy 하면 members 참조만 복사되어 한 MutableList 를 공유하고, toMutableList 로 새 리스트를 만들면 공유가 끊기는 애니메이션](@/assets/images/kotlin-data-class-shallow-copy.gif)
+
+> 복사본에서 `members` 를 고치면 원본에도 반영되고, 새 리스트를 넘기면 공유가 끊깁니다.
+
+깊은 복사가 필요하면 `members = t1.members.toMutableList()` 처럼 바꿀 프로퍼티를 `copy()` 인자로 새로 만들어 넘겨야 합니다. 프로퍼티를 `List` 같은 읽기 전용 타입으로 선언하면 이런 실수가 줄어듭니다.
 
 ## 선언 규칙과 상속
 
@@ -96,7 +106,11 @@ val (name, age) = User("Kim", 30)
 for ((key, value) in mapOf("k" to a)) println("$key $value")
 ```
 
-분해는 이름을 보지 않고 위치로 짝을 맞춥니다. `data class P(val x: Int, val y: Int)` 의 프로퍼티 순서를 바꾸면 `val (x, y) = p` 는 컴파일 오류 없이 값이 뒤바뀐 채 동작합니다. 같은 타입이 이어지는 프로퍼티일수록 위험해서 분해를 많이 쓰는 클래스는 프로퍼티 순서를 바꿀 때 사용처를 함께 확인해야 합니다.
+![componentN 값이 위치 순서대로 변수에 들어가고 프로퍼티 선언 순서를 바꾸면 x, y 값이 오류 없이 뒤바뀌는 애니메이션](@/assets/images/kotlin-data-class-destructuring.gif)
+
+> 분해는 이름이 아닌 위치로 짝을 맞추므로 `data class P(val x: Int, val y: Int)` 의 프로퍼티 순서를 바꾸면 `val (x, y) = p` 의 값이 뒤바뀝니다.
+
+같은 타입이 이어지는 프로퍼티일수록 위험해서 분해를 많이 쓰는 클래스는 프로퍼티 순서를 바꿀 때 사용처를 함께 확인해야 합니다.
 
 ## 가능하면 val 로 둡니다
 
@@ -112,7 +126,13 @@ println(set.contains(m))  // false
 println(set.size)         // 1
 ```
 
-원소는 그대로 남아 있지만 해시 값이 달라져 다른 버킷을 찾아가기 때문입니다. 값이 바뀔 때는 `copy()` 로 새 객체를 만드는 편이 이런 문제를 피하고 여러 곳에서 같은 객체를 공유해도 안전합니다. data class 를 `val` 프로퍼티만으로 선언하라는 관례는 여기서 나옵니다.
+원소는 그대로 남아 있지만 해시 값이 달라져 다른 버킷을 찾아가기 때문입니다.
+
+![var 프로퍼티를 바꾼 객체가 해시 셋에서 contains false 가 되고, val 이면 copy 로 새 객체를 만들어 원본이 계속 찾아지는 애니메이션](@/assets/images/kotlin-data-class-hash-var.gif)
+
+> `val` 이면 값 변경을 `copy()` 로 처리하므로 원본의 해시가 변하지 않아 계속 찾아집니다.
+
+값이 바뀔 때는 `copy()` 로 새 객체를 만드는 편이 이런 문제를 피하고 여러 곳에서 같은 객체를 공유해도 안전합니다. data class 를 `val` 프로퍼티만으로 선언하라는 관례는 여기서 나옵니다.
 
 ## JVM 레코드로 컴파일하기
 

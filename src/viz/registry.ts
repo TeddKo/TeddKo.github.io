@@ -76,15 +76,43 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "vm-lru-replacement": () => import("./vm/LruReplacement.svelte"),
   "java-virtual-threads-mount": () =>
     import("./java/VirtualThreadsMount.svelte"),
-  "kotlin-coroutines-state-machine": () =>
-    import("./kotlin/CoroutineStateMachine.svelte"),
-  "kotlin-flow-operators": () => import("./kotlin/FlowOperators.svelte"),
-  "kotlin-flow-stateflow-conflation": () =>
-    import("./kotlin/StateFlowConflation.svelte"),
   "dart-null-safety-promotion": () =>
     import("./dart/NullSafetyPromotion.svelte"),
   "effective-kotlin-4-sequence-vs-iterable": () =>
-    import("./kotlin/SequenceVsIterable.svelte"),
+    import("./net/Ek4SeqVsIter.svelte"),
+  "effective-kotlin-4-boxing": () => import("./net/Ek4Boxing.svelte"),
+  "effective-kotlin-4-inline-cost": () => import("./net/Ek4InlineCost.svelte"),
+  "effective-kotlin-4-merge-ops": () => import("./net/Ek4MergeOps.svelte"),
+  "effective-kotlin-4-mutable-copy": () =>
+    import("./net/Ek4MutableCopy.svelte"),
+  "kotlin-coroutines-cps": () => import("./net/KcpsSignature.svelte"),
+  "kotlin-coroutines-state-machine": () =>
+    import("./net/KcpsStateMachine.svelte"),
+  "kotlin-coroutines-resume-flow": () => import("./net/KcpsResume.svelte"),
+  "kotlin-coroutines-no-block": () => import("./net/KcpsNoBlock.svelte"),
+  "kotlin-coroutines-dispatcher": () => import("./net/KcpsDispatcher.svelte"),
+  "kotlin-coroutines-structured-cancel": () =>
+    import("./net/KcpsStructured.svelte"),
+  "kotlin-data-class-members": () => import("./net/KdcMembers.svelte"),
+  "kotlin-data-class-equals-copy": () => import("./net/KdcEqualsCopy.svelte"),
+  "kotlin-data-class-shallow-copy": () => import("./net/KdcShallowCopy.svelte"),
+  "kotlin-data-class-hash-var": () => import("./net/KdcHashVar.svelte"),
+  "kotlin-data-class-destructuring": () =>
+    import("./net/KdcDestructure.svelte"),
+  "kotlin-flow-cold-hot": () => import("./net/KflowColdHot.svelte"),
+  "kotlin-flow-operators": () => import("./net/KflowOperators.svelte"),
+  "kotlin-flow-backpressure": () => import("./net/KflowBackpressure.svelte"),
+  "kotlin-flow-stateflow-conflation": () =>
+    import("./net/KflowStateFlow.svelte"),
+  "kotlin-flow-while-subscribed": () =>
+    import("./net/KflowWhileSubscribed.svelte"),
+  "kotlin-flow-catch": () => import("./net/KflowCatch.svelte"),
+  "kotlin-generics-erasure": () => import("./net/KgenErasure.svelte"),
+  "kotlin-generics-wildcard": () => import("./net/KgenWildcard.svelte"),
+  "kotlin-generics-variance": () => import("./net/KgenVariance.svelte"),
+  "kotlin-generics-interop": () => import("./net/KgenInterop.svelte"),
+  "kotlin-generics-star-raw": () => import("./net/KgenStar.svelte"),
+  "kotlin-generics-reified": () => import("./net/KgenReified.svelte"),
   "cqrs-event-sourcing-split": () => import("./net/CqrsSplit.svelte"),
   "cqrs-event-sourcing-version": () => import("./net/CqrsVersion.svelte"),
   "cqrs-event-sourcing-replay": () => import("./net/CqrsReplay.svelte"),
