@@ -16,7 +16,9 @@ tags:
 
 `suspend fun load(id: Int): User` 를 컴파일하면 파라미터가 하나 늘고 반환 타입이 달라집니다.
 
-![suspend fun load(id) 가 load(id, cont: Continuation<User>) 로 바뀌고 반환 타입이 Any? 가 되며 끝까지 실행되면 User 를, 중단되면 COROUTINE_SUSPENDED 를 반환하는 그림](@/assets/images/kotlin-coroutines-cps.png)
+![load 가 id 와 Continuation 을 받고 끝나면 User, 중단되면 COROUTINE_SUSPENDED 를 돌려주며 중단 뒤 resumeWith 로 재개되는 애니메이션](@/assets/images/kotlin-coroutines-cps.gif)
+
+> 추가되는 것은 인자 `Continuation` 하나이고, 반환은 결과 값 또는 중단 표시 둘 중 하나가 됩니다.
 
 호출이 끝난 뒤에 할 일을 담은 객체를 인자로 넘기는 방식을 Continuation Passing Style, 줄여서 CPS 라고 부릅니다. 추가된 파라미터 `Continuation<User>` 가 그 객체입니다. 인터페이스는 단순해서 코루틴 컨텍스트 프로퍼티 하나와 결과를 받아 이어서 실행하는 함수 하나로 이루어집니다.
 
@@ -27,7 +29,7 @@ public interface Continuation<in T> {
 }
 ```
 
-반환 타입이 `Any?` 가 되는 것은 이 함수가 두 종류의 값을 돌려줄 수 있어서입니다. 중단 없이 끝나면 결과인 `User` 를 그대로 반환하고 중단해야 하면 `COROUTINE_SUSPENDED` 라는 특수한 마커를 반환합니다. 호출한 쪽은 반환값이 이 마커인지 확인해서 자기도 중단할지 정합니다. 마커가 반환되는 순간 호출 스택이 풀리면서 스레드가 다른 일을 하러 돌아갑니다.
+반환 타입이 `Any?` 가 되는 것은 이 함수가 두 종류의 값을 돌려줄 수 있어서입니다. 중단 없이 끝나면 결과인 `User` 를 그대로 반환하고 중단해야 하면 `COROUTINE_SUSPENDED` 라는 특수한 마커를 반환합니다. 호출한 쪽은 반환값이 이 마커인지 확인해서 자기도 중단할지 정합니다.
 
 ## 상태 머신이 만들어집니다
 
@@ -81,9 +83,11 @@ fun load(cont: Continuation<String>): Any? {
 }
 ```
 
-`label` 은 중단 지점을 호출하기 전에 갱신됩니다. `fetchA(sm)` 이 바로 값을 돌려주면 `label == 1` 분기로 이어서 실행되고 마커를 돌려주면 `load` 는 마커를 그대로 반환해 끝납니다. 나중에 `fetchA` 가 끝나 `sm` 을 재개하면 `label` 이 1 이므로 첫 분기를 건너뛰고 그 결과로 두 번째 분기를 실행합니다. `fetchA` 와 `fetchB` 를 마커만 반환하는 함수로 바꾸고 `Continuation` 을 직접 구현해 컴파일하면, 이 의사 코드도 `A`, `B` 를 차례로 재개했을 때 `AB` 를 돌려줍니다.
+`label` 은 중단 지점을 호출하기 전에 갱신됩니다. `fetchA(sm)` 이 바로 값을 돌려주면 `label == 1` 분기로 이어서 실행됩니다. `fetchA` 와 `fetchB` 를 마커만 반환하는 함수로 바꾸고 `Continuation` 을 직접 구현해 컴파일하면, 이 의사 코드도 `A`, `B` 를 차례로 재개했을 때 `AB` 를 돌려줍니다.
 
-![suspend fun load 의 상태 머신이 label 0, 1, 2 로 넘어가며 fetchA 와 fetchB 에서 COROUTINE_SUSPENDED 를 반환하고 재개될 때마다 cont 의 필드가 갱신되는 과정, 스레드가 중단 중에는 비어 있는 타임라인을 보여 주는 애니메이션](@/assets/images/kotlin-coroutines-state-machine.gif)
+![cont 객체의 label 이 0, 1, 2 로 넘어가며 fetchA, fetchB 에서 중단되고 재개될 때마다 result 와 L$0 필드가 채워지고 스레드가 비는 애니메이션](@/assets/images/kotlin-coroutines-state-machine.gif)
+
+> 재개하면 저장된 `label` 로 같은 함수에 다시 들어와 이미 지난 분기를 건너뜁니다.
 
 ## 재개는 resumeWith 에서 시작합니다
 
@@ -112,7 +116,11 @@ fun main() {
 }
 ```
 
-실행하면 출력 순서는 `main continues`, `after first resume`, `result = AB` 입니다. `startCoroutine` 은 첫 `fetch()` 에서 중단되고 곧바로 돌아오므로 `main continues` 가 먼저 찍힙니다. 이어서 `resume("A")` 가 두 번째 `fetch()` 까지 실행하고 다시 중단되어 `after first resume` 이 찍히고 `resume("B")` 가 나머지를 끝냅니다. 같은 스레드에서 일어나는 일입니다.
+실행하면 출력 순서는 `main continues`, `after first resume`, `result = AB` 입니다.
+
+![main 스레드가 start, 출력, resume A, 출력, resume B 를 하는 동안 코루틴이 중단과 재개를 반복하고 saved 와 출력 창이 바뀌는 타임라인](@/assets/images/kotlin-coroutines-resume-flow.gif)
+
+> `resume` 은 호출한 스레드에서 코루틴을 이어 실행하다가 다음 중단에서 돌아옵니다.
 
 ## 스레드를 막지 않는 이유
 
@@ -133,9 +141,17 @@ fun main() = runBlocking {
 
 `runBlocking` 은 호출한 스레드 하나에서 돌아갑니다. 코루틴 1000 개가 각각 100ms 를 기다려도 `measureTimeMillis` 로 잰 전체 시간은 500ms 를 넘지 않습니다. 각 코루틴이 `delay` 에서 중단되는 동안 스레드는 다른 코루틴의 다음 구간을 실행하기 때문입니다.
 
+![한 스레드에서 작업 4개가 100ms 씩 기다릴 때 Thread.sleep 은 스레드를 붙잡아 줄줄이 밀리고 delay 는 스레드를 비워 함께 기다리는 비교 애니메이션](@/assets/images/kotlin-coroutines-no-block.gif)
+
+> `sleep` 은 대기가 스레드 위에서 줄을 서고, `delay` 는 스레드 밖에서 겹칩니다.
+
 ## Dispatcher 는 재개를 어느 스레드에서 할지 정합니다
 
-`resumeWith` 가 호출된 스레드에서 곧바로 이어 실행하는 것이 항상 맞지는 않습니다. 코루틴 컨텍스트에 들어 있는 `CoroutineDispatcher` 는 `Continuation` 을 감싸 재개 작업을 자기가 관리하는 스레드로 보냅니다. `Dispatchers.Default` 는 CPU 코어 수(최소 2)에 맞춘 공유 스레드 풀이고 `Dispatchers.IO` 는 블로킹 호출을 위한 풀이며 Default 와 스레드를 공유합니다. 안드로이드에서는 `Dispatchers.Main` 이 메인 스레드에서 재개시킵니다. `withContext(Dispatchers.IO) { ... }` 는 블록을 다른 디스패처로 옮겨 실행하고 끝나면 원래 디스패처로 재개합니다. 이때 스레드 전환을 일으키는 지점도 같은 `Continuation` 입니다.
+`resumeWith` 가 호출된 스레드에서 곧바로 이어 실행하는 것이 항상 맞지는 않습니다. 코루틴 컨텍스트에 들어 있는 `CoroutineDispatcher` 는 `Continuation` 을 감싸 재개 작업을 자기가 관리하는 스레드로 보냅니다. `Dispatchers.Default` 는 CPU 코어 수(최소 2)에 맞춘 공유 스레드 풀이고 `Dispatchers.IO` 는 블로킹 호출을 위한 풀이며 Default 와 스레드를 공유합니다. 안드로이드에서는 `Dispatchers.Main` 이 메인 스레드에서 재개시킵니다. `withContext` 로 디스패처를 바꿀 때 스레드 전환을 일으키는 지점도 같은 `Continuation` 입니다.
+
+![완료 신호로 resumeWith 가 불려도 Dispatcher 가 Continuation 을 Default 스레드 풀이나 Main 스레드로 보내고, Main 에서 withContext 로 IO 디스패처에 갔다 돌아오는 애니메이션](@/assets/images/kotlin-coroutines-dispatcher.gif)
+
+> Default, IO, Main 은 같은 `Continuation` 이 이어 실행될 스레드만 다르게 고릅니다.
 
 ## 구조적 동시성
 
@@ -148,7 +164,12 @@ coroutineScope {
 }   // IllegalStateException: boom 이 밖으로 전파됨, 첫 번째 자식은 취소됨
 ```
 
-자식 하나가 예외로 실패하면 형제 코루틴이 취소되고 예외가 부모를 거쳐 호출자에게 전달되므로 `never` 는 출력되지 않습니다. 취소는 협력적으로 동작합니다. `delay` 같은 중단 지점에서 `CancellationException` 이 던져져 코루틴이 끝나므로, 중단 지점이 없는 긴 계산은 취소 신호를 받지 못합니다.
+자식 하나가 예외로 실패하면 부모는 나머지 자식을 취소하고 예외를 호출자에게 전달하므로 `never` 는 출력되지 않습니다. 취소는 협력적으로 동작합니다. `delay` 같은 중단 지점에서 `CancellationException` 이 던져져 코루틴이 끝납니다.
+
+![자식 B 의 예외가 부모로 올라가 형제 A 를 취소하고 호출자에게 전파되는 과정과, 취소가 다음 중단 지점에서만 받아들여지는 애니메이션](@/assets/images/kotlin-coroutines-structured-cancel.gif)
+
+> 예외는 자식에서 부모로 올라가고, 취소는 부모에서 형제로 내려갑니다.
+> 중단 지점이 없는 긴 계산은 취소 신호를 받지 못합니다.
 
 ## 참고 자료
 

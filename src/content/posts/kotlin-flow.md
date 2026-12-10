@@ -30,7 +30,9 @@ println("collect 2"); f.collect { print("  $it") }; println()
 
 출력은 `collect 1`, `producer start`, `1 2 3`, `collect 2`, `producer start`, `1 2 3` 순서입니다. `numbers()` 를 호출해 `f` 를 얻는 시점에는 `producer start` 가 나오지 않고 두 번의 `collect` 에서 한 번씩 나옵니다. 구독자가 없으면 아무 일도 하지 않으므로 낭비가 없고 구독자마다 별개의 실행이 생기므로 값을 공유하지 않습니다.
 
-![cold Flow 는 collector 마다 flow 블록이 따로 실행되고 hot Flow 인 StateFlow 와 SharedFlow 는 하나의 흐름을 여러 collector 가 공유하는 그림](@/assets/images/kotlin-flow-cold-hot.png)
+![cold Flow 는 collect 마다 flow 블록이 따로 실행되고 StateFlow 는 흐름 하나를 공유하며 SharedFlow 는 replay 만큼 늦은 구독자에게 다시 주는 애니메이션](@/assets/images/kotlin-flow-cold-hot.gif)
+
+> cold 는 collect 마다 flow 블록이 처음부터 돌고, StateFlow 는 구독자와 무관하게 값을 들고 하나의 흐름을 나눕니다. SharedFlow 는 replay 만큼만 늦은 구독자에게 다시 줍니다.
 
 ## 만드는 방법
 
@@ -56,9 +58,9 @@ val result = flowOf(1, 2, 3, 4, 5, 6)
 println(result)  // [20, 40, 60]
 ```
 
-원소는 하나씩 파이프라인 전체를 통과합니다. 1 이 `filter` 에서 걸러진 뒤에야 2 가 방출되고 2 가 `map` 까지 지나 수집자에게 도착한 다음 3 이 나옵니다. 아래 애니메이션에서 걸러진 값은 점선 테두리의 흐린 원으로, 통과한 값은 다음 줄에서 10 배가 되어 나타납니다.
+![종단 연산자 호출 뒤 flowOf 1~6 이 filter 로 짝수만 통과하고 map 으로 10 배가 되어 toList 에 20, 40, 60 이 쌓이는 애니메이션](@/assets/images/kotlin-flow-operators.gif)
 
-![flowOf(1..6) 에서 filter 로 짝수만 통과시키고 map 으로 10 배를 한 뒤 collect 결과 20, 40, 60 이 쌓이는 과정을 마블 다이어그램으로 보여 주는 애니메이션](@/assets/images/kotlin-flow-operators.gif)
+> 원소는 하나씩 상류에서 하류까지 통과하고, 걸러진 값은 그 자리에서 끝납니다.
 
 ## 컨텍스트 보존과 flowOn
 
@@ -92,7 +94,7 @@ slow().collect { delay(300) }                 // 약 1200ms
 slow().buffer().collect { delay(300) }        // 약 1000ms
 ```
 
-`buffer()` 는 방출과 수집을 별개 코루틴으로 나눠 상류가 기다리지 않게 합니다. 100ms 만에 첫 값이 나오고 이후 수집 3 회가 300ms 씩 이어지므로 합계가 1000ms 입니다. 모든 값을 처리하되 시간을 겹치는 선택입니다.
+`buffer()` 는 방출과 수집을 별개 코루틴으로 나눠 상류가 기다리지 않게 합니다. 모든 값을 처리하되 시간을 겹치는 선택입니다.
 
 중간 값을 버려도 되는 경우에는 `conflate()` 와 `collectLatest` 가 있습니다.
 
@@ -101,11 +103,15 @@ slow().conflate().collect { delay(300); println(it) }   // 1, 3
 slow().collectLatest { delay(300); println(it) }        // 3
 ```
 
-`conflate()` 는 수집자가 바쁜 동안 쌓인 값 중 최신 값만 남깁니다. 1 을 처리하는 300ms 동안 2 와 3 이 방출되고 수집자는 이 중 3 을 받습니다. `collectLatest` 는 새 값이 오면 진행 중이던 처리를 취소하고 새 값으로 다시 시작하므로 마지막 값만 끝까지 처리됩니다. 검색어 입력처럼 최신 값만 의미 있는 곳에 맞습니다.
+`conflate()` 는 수집자가 바쁜 동안 쌓인 값 중 최신 값만 남깁니다. `collectLatest` 는 새 값이 오면 진행 중이던 처리를 취소하고 새 값으로 다시 시작합니다. 검색어 입력처럼 최신 값만 의미 있는 곳에 맞습니다.
+
+![상류 100ms, 수집 300ms 일 때 기본, buffer, conflate, collectLatest 가 값 1, 2, 3 을 처리하는 시간 막대와 총 소요 시간을 비교하는 애니메이션](@/assets/images/kotlin-flow-backpressure.gif)
+
+> buffer 는 1, 2, 3 을 모두 처리하고, conflate 는 2 를 덮어 1 과 3 만, collectLatest 는 진행 중이던 처리를 취소해 3 만 끝까지 처리합니다.
 
 ## 예외는 catch 와 onCompletion 이 다룹니다
 
-`catch` 는 자기보다 상류에서 발생한 예외만 잡습니다. 수집 블록에서 던진 예외는 `catch` 를 지나 그대로 호출자에게 전달됩니다.
+`catch` 는 자기보다 상류에서 발생한 예외만 잡습니다.
 
 ```kotlin
 flow { emit(1); throw RuntimeException("up") }
@@ -119,7 +125,11 @@ try {
 } catch (e: IllegalArgumentException) { println("escapes catch: " + e.message) }
 ```
 
-`onCompletion` 은 정상 종료와 예외 종료 양쪽에서 호출되고 예외로 끝났으면 `cause` 에 그 예외가 들어옵니다. 위 예제에서는 `catch` 가 예외를 처리했으므로 `cause` 가 `null` 입니다. `flow { }` 안에서 `emit` 을 `try/catch` 로 감싸 하류에서 온 예외를 잡아 버리면 안 된다는 규칙(예외 투명성)도 있어서 예외 처리는 `catch` 연산자에 맡기는 편이 안전합니다.
+![flow 에서 collect 까지 값이 흐르다 상류 예외는 catch 가 잡아 0 을 내보내고, 수집 블록 예외는 catch 를 지나 호출자로 가며 onCompletion 의 cause 가 달라지는 애니메이션](@/assets/images/kotlin-flow-catch.gif)
+
+> 수집 블록에서 던진 예외는 `catch` 를 지나 그대로 호출자에게 전달됩니다.
+
+`onCompletion` 은 정상 종료와 예외 종료 양쪽에서 호출되고 예외로 끝났으면 `cause` 에 그 예외가 들어옵니다. `flow { }` 안에서 `emit` 을 `try/catch` 로 감싸 하류에서 온 예외를 잡아 버리면 안 된다는 규칙(예외 투명성)도 있어서 예외 처리는 `catch` 연산자에 맡기는 편이 안전합니다.
 
 ## StateFlow 는 최신 값 하나를 들고 있습니다
 
@@ -134,11 +144,11 @@ delay(500)
 println(seen)  // [0, 3]
 ```
 
-수집자가 0 을 받고 `delay(100)` 에 들어가 있는 동안 1, 2, 3 이 차례로 대입되어 값이 덮이고 수집자가 돌아왔을 때 읽는 것은 3 입니다. 마지막 `3` 은 현재 값과 같아서 무시됩니다. `StateFlow` 는 현재 상태를 담는 타입이어서 모든 방출을 수집자에게 보장하지 않습니다.
+`StateFlow` 는 현재 상태를 담는 타입이어서 모든 방출을 수집자에게 보장하지 않습니다.
 
-아래 애니메이션은 수집자가 1 을 받은 뒤 바빠지는 경우를 그린 것으로, 위 코드와 시점만 다르고 원리는 같습니다.
+![StateFlow 에 1, 2, 3, 3 을 차례로 대입하는 동안 delay(100) 에 든 collector 가 0 을 받고 덮인 1, 2 를 건너뛰어 3 을 받아 [0, 3] 이 되는 애니메이션](@/assets/images/kotlin-flow-stateflow-conflation.gif)
 
-![StateFlow 에 1, 2, 3, 3, 4 를 차례로 대입하는 동안 느린 collector 가 1 을 처리하는 사이 덮인 2 를 건너뛰고 0, 1, 3, 4 를 받으며 같은 값 3 의 재대입은 무시되는 애니메이션](@/assets/images/kotlin-flow-stateflow-conflation.gif)
+> 수집자가 받은 값은 0 과 3 뿐이고, 덮인 1 과 2 는 흐린 칩으로 남습니다.
 
 `StateFlow` 의 `collect` 는 끝나지 않습니다. 같은 코루틴에서 `StateFlow` 를 두 번 이어서 `collect` 하면 두 번째 호출에 도달하지 못하므로, 수집마다 별도 `launch` 가 필요합니다. 값을 읽고 바꾸는 `update { }` 와 `updateAndGet { }` 은 경쟁 상태에서 안전합니다.
 
@@ -153,7 +163,7 @@ println(sh.replayCache)       // [2, 3]
 println(sh.take(2).toList())  // [2, 3]  (늦게 구독해도 replay 만큼 받음)
 ```
 
-`replay = 0` 인 `SharedFlow` 에서는 구독자가 없을 때 `emit` 한 값이 곧바로 사라집니다. `emit` 이 중단되지도 않고 그대로 반환됩니다. 버퍼가 가득 찼을 때의 동작은 `onBufferOverflow` 로 정하며 기본은 `SUSPEND`(구독자를 기다림), `DROP_OLDEST` 와 `DROP_LATEST` 로 바꿀 수 있습니다(이 경우 `replay` 나 `extraBufferCapacity` 가 1 이상이어야 합니다). `StateFlow` 는 사실상 `replay = 1`, 버퍼가 차면 `DROP_OLDEST`, 같은 값은 건너뛰는 `SharedFlow` 입니다. 한 번만 소비해야 하는 화면 이동 같은 이벤트는 구독자가 없는 동안 값이 사라지거나 재구독 때 다시 전달되는 두 위험이 모두 있어서 상태로 모델링하는 방식이 권장됩니다.
+버퍼가 가득 찼을 때의 동작은 `onBufferOverflow` 로 정하며 기본은 `SUSPEND`(구독자를 기다림), `DROP_OLDEST` 와 `DROP_LATEST` 로 바꿀 수 있습니다(이 경우 `replay` 나 `extraBufferCapacity` 가 1 이상이어야 합니다). `StateFlow` 는 사실상 `replay = 1`, 버퍼가 차면 `DROP_OLDEST`, 같은 값은 건너뛰는 `SharedFlow` 입니다. 한 번만 소비해야 하는 화면 이동 같은 이벤트는 구독자가 없는 동안 값이 사라지거나 재구독 때 다시 전달되는 두 위험이 모두 있어서 상태로 모델링하는 방식이 권장됩니다.
 
 ## stateIn 과 shareIn 은 cold 를 hot 으로 바꿉니다
 
@@ -165,7 +175,11 @@ val up = flow { started++; emit(started); awaitCancellation() }
 val st = up.stateIn(scope, SharingStarted.WhileSubscribed(200), -1)
 ```
 
-이 `st` 를 확인하면 구독자가 없는 동안에는 `started` 가 0, `value` 가 초기값 -1 입니다. 구독하면 상류가 시작되어 `started` 가 1 이 됩니다. 구독자가 떠났다가 200ms 안에 돌아오면 상류가 그대로여서 `started` 는 1 에 머뭅니다. 200ms 를 넘겨 돌아오면 상류가 다시 시작되어 `started` 가 2 가 됩니다. `value` 는 상류가 멈춘 뒤에도 `replayExpirationMillis` 기본값(`Long.MAX_VALUE`) 때문에 1 로 남아 있다가, 상류가 다시 시작되어 2 를 내보내면 그때 바뀝니다.
+![stateIn 과 WhileSubscribed(200) 에서 구독자가 오고 가는 동안 상류의 시작 횟수 started 와 value 가 바뀌는 과정을 보여 주는 애니메이션](@/assets/images/kotlin-flow-while-subscribed.gif)
+
+> 상류 재시작 여부는 구독자가 비어 있던 시간이 200ms 를 넘었는지로 갈립니다.
+
+`value` 가 상류가 멈춘 뒤에도 남는 것은 `replayExpirationMillis` 기본값이 `Long.MAX_VALUE` 이기 때문입니다.
 
 ## Android 에서는 생명주기에 맞춰 수집합니다
 

@@ -343,3 +343,158 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.equal(pick("member", "A", "B"), "B");
   assert.equal(pick("extension", "A", "B"), "A");
 }
+
+{
+  const { sizes, footers, OBJ, PER_BOXED  } = await import("../src/viz/net/ek4Boxing.ts");
+  const { normalCost, inlineCost, CALLS  } = await import("../src/viz/net/ek4InlineCost.ts");
+  const { opsCount, untouched  } = await import("../src/viz/net/ek4SeqVsIter.ts");
+  const { costs, RESULT  } = await import("../src/viz/net/ek4MergeOps.ts");
+  const { copiedBy, N: EK4_N  } = await import("../src/viz/net/ek4MutableCopy.ts");
+
+{
+  assert.equal(OBJ, 16);
+  assert.equal(PER_BOXED, 20);
+  assert.deepEqual(sizes(4), { prim: 16, boxed: 80 });
+  assert.deepEqual(footers(), {
+    plain: "4B",
+    boxed: "4B + 16B = 20B",
+    intArray: "4 × 4B = 16B",
+    boxedArray: "4 × (4B + 16B) = 80B",
+  });
+}
+
+{
+  assert.deepEqual(normalCost(CALLS), { objects: 3, jumps: 12 });
+  assert.deepEqual(inlineCost(CALLS), { objects: 0, jumps: 0, copies: 3 });
+}
+
+{
+  assert.equal(opsCount("iter"), 12);
+  assert.equal(opsCount("seq"), 6);
+  assert.equal(untouched(), 3);
+}
+
+{
+  assert.deepEqual(costs(), { two: { passes: 2, temps: 1 }, one: { passes: 1, temps: 0 } });
+  assert.deepEqual(RESULT, [1, 3]);
+}
+
+{
+  assert.equal(copiedBy(EK4_N), 10);
+}
+}
+
+{
+  const { totals  } = await import("../src/viz/net/kcpsNoBlock.ts");
+  const { OUTPUT  } = await import("../src/viz/net/kcpsResume.ts");
+  const { STEPS  } = await import("../src/viz/net/kcpsStateMachine.ts");
+  const { POOLS  } = await import("../src/viz/net/kcpsDispatcher.ts");
+  const { stopsAt, CANCEL_X, TICKS  } = await import("../src/viz/net/kcpsStructured.ts");
+
+{
+  assert.deepEqual(totals(4), { sleep: 400, delay: 100 });
+  assert.deepEqual(OUTPUT, ["main continues", "after first resume", "result = AB"]);
+  assert.deepEqual(STEPS.map((s) => s.label), [0, 1, 2]);
+  assert.deepEqual(STEPS.map((s) => s.suspends), ["fetchA", "fetchB", null]);
+  assert.deepEqual(POOLS, ["Default", "IO", "Main"]);
+  assert.equal(stopsAt(CANCEL_X), 310);
+  assert.equal(stopsAt(TICKS[TICKS.length - 1] + 1), null);
+}
+}
+
+{
+
+
+{
+  const { MEMBERS } = await import("../src/viz/net/kdcMembers.ts");
+  assert.equal(MEMBERS.length, 5);
+}
+
+{
+  const { user, equalsUser, copyUser } = await import("../src/viz/net/kdcEqualsCopy.ts");
+  const a = user("Kim", 30, "A");
+  assert.ok(equalsUser(a, user("Kim", 30, "B")));
+  assert.equal(copyUser(a).memo, "");
+}
+
+{
+  const { sim } = await import("../src/viz/net/kdcShallowCopy.ts");
+  const r = sim();
+  assert.equal(r.sharedAfterCopy, true);
+  assert.deepEqual(r.t1Members, ["a", "b"]);
+  assert.deepEqual(r.fixedMembers, ["a", "b", "c"]);
+  assert.equal(r.sharedAfterFix, false);
+}
+
+{
+  const { sim } = await import("../src/viz/net/kdcHashVar.ts");
+  const r = sim();
+  assert.equal(r.foundAfterMutate, false);
+  assert.equal(r.foundAfterCopy, true);
+}
+
+{
+  const { destructure } = await import("../src/viz/net/kdcDestructure.ts");
+  const v = { x: 3, y: 4 };
+  assert.deepEqual(destructure(["x", "y"], v), [3, 4]);
+  assert.deepEqual(destructure(["y", "x"], v), [4, 3]);
+}
+
+{
+  const { viz } = await import("../src/viz/net/kdcHashVar.ts");
+  const sc = viz.scenes();
+  assert.ok(sc[2].svg.includes(">false<"));
+  assert.ok(sc[4].svg.includes(">true<"));
+}
+
+{
+  const { viz } = await import("../src/viz/net/kdcDestructure.ts");
+  assert.ok(viz.scenes()[2].svg.includes("x = 4"));
+}
+}
+
+{
+
+{
+  const { simulate } = await import("../src/viz/net/kflowBackpressure.ts");
+  const total = (m: "default" | "buffer" | "conflate" | "latest") => simulate(m).total;
+  assert.deepEqual(["default", "buffer", "conflate", "latest"].map(m => total(m as "default")), [1200, 1000, 700, 600]);
+  assert.deepEqual(simulate("default").output, [1, 2, 3]);
+  assert.deepEqual(simulate("buffer").output, [1, 2, 3]);
+  assert.deepEqual(simulate("conflate").output, [1, 3]);
+  assert.deepEqual(simulate("latest").output, [3]);
+}
+
+{
+  const { SETS, GETS } = await import("../src/viz/net/kflowStateFlow.ts");
+  assert.deepEqual(GETS.map(g => g.v), [0, 3]);
+  assert.deepEqual(SETS.map(s => s.v), [1, 2, 3]);
+}
+
+{
+  const { startCount } = await import("../src/viz/net/kflowWhileSubscribed.ts");
+  assert.equal(startCount([]), 1);
+  assert.equal(startCount([100]), 1);
+  assert.equal(startCount([100, 300]), 2);
+}
+
+{
+  const { RESULT } = await import("../src/viz/net/kflowOperators.ts");
+  assert.deepEqual(RESULT, [20, 40, 60]);
+}
+}
+
+{
+  const { CASES: VCASES, assignable  } = await import("../src/viz/net/kgenVariance.ts");
+  const { CASES: ICASES, wildcard  } = await import("../src/viz/net/kgenInterop.ts");
+  const { ITEMS, PASS  } = await import("../src/viz/net/kgenReified.ts");
+
+{
+  assert.deepEqual(VCASES.map((c) => c.ok), [true, true, false]);
+  assert.equal(assignable("in", "Cat", "Animal"), false);
+  assert.deepEqual(ICASES.map((c) => c.to), ["List<? extends Number>", "Consumer<? super Number>", "List<Number>", "List<String>"]);
+  assert.ok(ICASES.every((c) => c.wild === c.to.includes("?")));
+  assert.equal(wildcard("inv", "param", false), "");
+  assert.deepEqual(ITEMS.filter((_, i) => PASS[i]), [1, 2]);
+}
+}
