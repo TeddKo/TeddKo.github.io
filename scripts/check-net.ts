@@ -3,6 +3,12 @@ import { summary } from "../src/viz/net/restVsGraphql.ts";
 import { ROWS, trailerOk, clientCount, serverCount } from "../src/viz/net/grpcCallTypes.ts";
 import { pollingSim, webhookSim } from "../src/viz/net/pollingVsWebhook.ts";
 import { simulate } from "../src/viz/net/lbRrVsLc.ts";
+import { CHAIN } from "../src/viz/net/acaUdfFlow.ts";
+import { R, NAMES } from "../src/viz/net/acaCleanRings.ts";
+import { MAP } from "../src/viz/net/acaMapping.ts";
+import { crossing, GOOGLE_LAYER, CLEAN_LAYER } from "../src/viz/net/acaDepInversion.ts";
+import { MAPPINGS, MODELS, REACH } from "../src/viz/net/acaModelMapping.ts";
+import { REACHES } from "../src/viz/net/acaModuleWall.ts";
 
 {
   const peak = (p: "rr" | "lc") => simulate(p)[8].peaks;
@@ -633,4 +639,97 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
     ["Object", "Object?", "String?", "Null"].map(acceptsNull),
     [false, true, true, true]
   );
+}
+
+{
+  const { clearsStore } = await import("../src/viz/net/aacvmStore.ts");
+  assert.equal(clearsStore("ON_DESTROY", false), true);
+  assert.equal(clearsStore("ON_DESTROY", true), false);
+  assert.equal(clearsStore("ON_STOP", false), false);
+}
+
+{
+  const { SURVIVES } = await import("../src/viz/net/aacvmLifespan.ts");
+  assert.deepEqual(SURVIVES["재컴포지션"], [true, true, true, true]);
+  assert.deepEqual(SURVIVES["컴포지션 이탈"], [false, false, false, true]);
+  assert.deepEqual(SURVIVES["구성 변경"], [false, true, true, true]);
+  assert.deepEqual(SURVIVES["프로세스 종료"], [false, false, true, false]);
+}
+
+{
+  const { survivors } = await import("../src/viz/net/aacvmOwner.ts");
+  assert.deepEqual(survivors([]), [true, true, true, true]);
+  assert.deepEqual(survivors([3]), [true, true, true, false]);
+  assert.deepEqual(survivors([3, 1]), [true, false, true, false]);
+  assert.deepEqual(survivors([0]), [false, false, false, false]);
+}
+
+{
+  assert.deepEqual(CHAIN, ["UI", "ViewModel", "UseCase", "Repository", "DataSource"]);
+  assert.deepEqual(R, [35, 70, 105, 140]);
+  assert.equal(NAMES.length, 4);
+  assert.deepEqual(MAP.map((m) => m.ring), [3, 2, 1, 2, 3]);
+}
+
+{
+  assert.deepEqual(crossing(GOOGLE_LAYER), ["domain>data"]);
+  assert.deepEqual(crossing(CLEAN_LAYER), ["data>domain"]);
+}
+
+{
+  assert.deepEqual(MAPPINGS, [0, 2]);
+  assert.equal(MODELS[1].length - 1, MAPPINGS[1]);
+  assert.ok(REACH[0].includes(1));
+  assert.ok(!REACH[1].includes(1));
+}
+
+{
+  assert.deepEqual([REACHES.doc.android, REACHES.pure.android], [true, false]);
+  assert.ok(REACHES.doc.kotlinx && REACHES.pure.kotlinx);
+}
+
+{
+  const { donutCounts, FINAL } = await import("../src/viz/net/crsDonut.ts");
+  assert.deepEqual(donutCounts(), [
+    { ran: 2, skipped: 2, notCalled: 0 },
+    { ran: 1, skipped: 0, notCalled: 3 },
+  ]);
+  assert.equal(FINAL.length, 2);
+}
+
+{
+  const { skipped } = await import("../src/viz/net/crsPhases.ts");
+  assert.deepEqual([0, 1, 2].map(skipped), [0, 1, 2]);
+}
+
+{
+  const { outcome, compares } = await import("../src/viz/net/crsPassInstance.ts");
+  assert.deepEqual([outcome("ref", 1, 1), outcome("ref", 1, 2), outcome("deep", 1, 2)], ["skip", "run", "skip"]);
+  assert.deepEqual([compares("ref"), compares("deep")], [1, 3]);
+}
+
+{
+  const { decide, pick } = await import("../src/viz/net/crsModuleBoundary.ts");
+  assert.deepEqual([decide(true), decide(false)], ["runtime", "unstable"]);
+  assert.deepEqual([pick(true), pick(false)], ["equals", "==="]);
+}
+
+{
+  const { cartRun } = await import("../src/viz/net/crsContract.ts");
+  assert.deepEqual(cartRun(), { skipped: true, data: 2, ui: 1 });
+}
+
+{
+  const { stateOwner } = await import("../src/viz/net/rvlcKey.ts");
+  const before = ["A", "B", "C"];
+  const after = ["X", "A", "B", "C"];
+  assert.equal(stateOwner(false, before, after, "B"), "A");
+  assert.equal(stateOwner(true, before, after, "B"), "B");
+}
+
+{
+  const { collides } = await import("../src/viz/net/sduiKey.ts");
+  assert.equal(collides(["t1", "c1"]), false);
+  assert.equal(collides(["t1", "c1", "", ""]), true);
+  assert.equal(collides(["t1", "t1"]), true);
 }

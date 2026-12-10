@@ -15,11 +15,9 @@ tags:
 
 Android 공식 [Guide to app architecture](https://developer.android.com/topic/architecture) 는 관심사 분리(separation of concerns)를 가장 중요한 원칙으로 두고 최소 두 개 레이어를 권장합니다.
 
-![UI 레이어(UI 요소와 ViewModel), 선택적 도메인 레이어(UseCase), 데이터 레이어(Repository 와 DataSource)가 위에서 아래로 의존하는 Google 권장 앱 아키텍처 다이어그램](@/assets/images/android-arch-google-layers.png)
-
 UI 레이어는 화면에 데이터를 보여 주고 사용자 입력을 받습니다. 구성 요소는 UI 요소(Jetpack Compose 등)와 상태 홀더(대표적으로 `ViewModel`)입니다. UI 는 상태(`UiState`)를 읽어 그리기만 합니다. 도메인 레이어는 선택입니다. 복잡하거나 여러 ViewModel 에서 재사용되는 비즈니스 로직을 UseCase 로 캡슐화하는 자리인데, 가이드는 필요할 때만 쓰라고 명시합니다. 데이터 레이어는 앱 데이터를 노출하고 비즈니스 로직 대부분을 담습니다. Repository 가 진입점이고, Repository 는 0개 이상의 DataSource(네트워크, DB, 파일 등)를 가집니다. 다른 레이어는 DataSource 에 직접 접근하지 않습니다.
 
-의존 방향은 가이드의 다이어그램 설명에 적힌 그대로 "도메인 레이어는 데이터 레이어 클래스에 의존한다"입니다. UI 요소 → 상태 홀더 → (도메인) → 데이터 순으로 한쪽 방향입니다. 도메인 레이어를 두더라도 UI 가 데이터 레이어에 직접 접근하도록 허용할지, 반드시 UseCase 를 거치게 할지는 코드베이스에 맞춰 고르라고 안내합니다.
+의존 방향은 가이드의 다이어그램 설명에 적힌 그대로 "도메인 레이어는 데이터 레이어 클래스에 의존한다"입니다. 도메인 레이어를 두더라도 UI 가 데이터 레이어에 직접 접근하도록 허용할지, 반드시 UseCase 를 거치게 할지는 코드베이스에 맞춰 고르라고 안내합니다.
 
 ### SSOT 와 UDF
 
@@ -27,9 +25,11 @@ UI 레이어는 화면에 데이터를 보여 주고 사용자 입력을 받습�
 
 SSOT(Single Source of Truth)는 각 데이터 타입에 소유자를 하나만 두어 그 소유자만 데이터를 수정할 수 있게 하는 원칙입니다. 오프라인 우선 앱에서는 보통 로컬 DB 가 SSOT 입니다. 외부에는 불변 타입으로 노출합니다.
 
-UDF(Unidirectional Data Flow)는 상태는 아래로(위에서 UI 로), 이벤트는 위로 흐르게 하는 구조입니다. ViewModel 이 상태를 보유·노출하고 UI 는 이벤트를 ViewModel 에 알립니다. ViewModel 이 상태를 갱신하면 UI 가 새 상태로 다시 그려집니다.
+UDF(Unidirectional Data Flow)는 상태는 아래로(위에서 UI 로), 이벤트는 위로 흐르게 하는 구조입니다. ViewModel 이 상태를 보유·노출하고 UI 는 이벤트를 ViewModel 에 알립니다.
 
-![UI 가 이벤트를 ViewModel 로 보내고 ViewModel 이 UiState 를 UI 로 내려보내는 단방향 데이터 흐름 루프](@/assets/images/android-arch-udf-loop.png)
+![UI 레이어, 도메인(선택), 데이터 레이어 띠 위에서 UseCase 를 건너뛰는 의존, 클릭 이벤트가 Repository 쪽으로 가고 Retrofit 응답이 Room 에 쓰인 뒤 ViewModel 의 UiState 가 UI 로 전달되는 흐름](@/assets/images/android-arch-udf-flow.gif)
+
+> 오프라인 우선 앱에서는 원격 응답이 SSOT 인 로컬 DB 에 먼저 쓰입니다.
 
 ### 권장 사항 중 눈에 띄는 것들
 
@@ -47,7 +47,9 @@ UDF(Unidirectional Data Flow)는 상태는 아래로(위에서 UI 로), 이벤�
 
 [The Clean Architecture](https://blog.cleancoder.com/uncle-bob/2012/08/13/the-clean-architecture.html) 는 Robert C. Martin 이 2012년에 정리한 개념입니다. 특정 플랫폼을 위한 것이 아닙니다. 업무 규칙을 프레임워크로부터 독립시키는 것이 목적입니다. 동심원으로 그려집니다.
 
-![안쪽부터 Entities, Use Cases, Interface Adapters, Frameworks & Drivers 의 동심원과 의존성은 항상 안쪽을 향한다는 Dependency Rule](@/assets/images/android-arch-clean-circles.png)
+![Entities, Use Cases, Interface Adapters, Frameworks & Drivers 동심원에서 의존이 안쪽으로만 향하고 인터페이스를 바깥이 구현해 의존성이 역전되는 과정](@/assets/images/android-arch-clean-rings.gif)
+
+> 안쪽 원이 Room 을 직접 부르는 길은 막히고, 안쪽 인터페이스를 바깥 구현체가 거쳐 갑니다.
 
 | 원 (안 → 밖)             | 역할                                                                                      |
 | ------------------------ | ----------------------------------------------------------------------------------------- |
@@ -62,7 +64,9 @@ UDF(Unidirectional Data Flow)는 상태는 아래로(위에서 UI 로), 이벤�
 
 1:1 로 대응하지는 않지만 대략 이렇게 포개집니다.
 
-![Google 가이드의 UI, 도메인, 데이터 레이어가 Clean Architecture 의 각 원과 대략 대응되는 매핑 다이어그램](@/assets/images/android-arch-mapping.png)
+![UI 요소와 DataSource 는 바깥 원, ViewModel 과 Repository 는 Interface Adapters, UseCase 는 Use Cases 원으로 포개지는 대응](@/assets/images/android-arch-mapping.gif)
+
+> 구성 요소 다섯 중 UseCase 만 안쪽 Use Cases 원으로 들어갑니다.
 
 | Google 가이드                  | Clean Architecture             | 비고                                    |
 | ------------------------------ | ------------------------------ | --------------------------------------- |
@@ -78,13 +82,15 @@ UDF(Unidirectional Data Flow)는 상태는 아래로(위에서 UI 로), 이벤�
 
 가장 크게 갈리는 지점입니다.
 
-![왼쪽 Google 기본 구조는 UI 에서 UseCase 를 거쳐 데이터 레이어의 Repository 로 위에서 아래로 의존하고 오른쪽 Clean Architecture 는 RepositoryImpl 이 도메인의 Repository 인터페이스를 구현해 의존성이 역전된다](@/assets/images/android-arch-dependency-direction.png)
+![구글 예제는 UseCase 가 데이터 레이어의 구체 클래스 NewsRepository 를 가리키고, Clean 은 Repository 인터페이스를 도메인에 두어 RepositoryImpl 이 도메인을 가리키는 방향 역전](@/assets/images/android-arch-dependency-inversion.gif)
 
-구글 가이드의 기본형은 UI → (도메인) → 데이터입니다. 가장 아래인 데이터 레이어에 도메인이 의존합니다. 가이드의 예제에서도 UseCase 가 `NewsRepository` 같은 데이터 레이어 클래스를 직접 받습니다.
+> Clean 에서는 구현체 화살표가 도메인을 가리켜 data → domain 이 됩니다.
+
+구글 가이드의 기본형은 UI → (도메인) → 데이터이고, 가장 아래인 데이터 레이어에 도메인이 의존합니다.
 
 오해하기 쉬운 부분이 있어서 덧붙입니다. 가이드가 인터페이스 사용을 금지하는 것은 아닙니다. 데이터 소스 의존을 인터페이스로 받으면 구현을 바꾸거나 테스트하기 쉽다고 언급합니다. 권장 사항의 네이밍 규칙(`OfflineFirstNewsRepository`, `DefaultNewsRepository` 등)도 Repository 인터페이스와 구현체를 전제로 합니다. 다만 가이드는 그 인터페이스를 어디에 둘지 규정하지 않습니다. 가이드의 예제는 데이터 레이어의 구체 클래스(`NewsRepository`)를 그대로 쓰며 공식 샘플 Now in Android 는 Repository 인터페이스와 구현을 모두 `core:data` 모듈에 둡니다.
 
-Clean Architecture 는 반대입니다. `Repository` 인터페이스를 도메인 레이어에 둡니다. 데이터 레이어의 `RepositoryImpl` 이 그것을 구현합니다. 의존성이 data → domain 으로 뒤집힙니다.
+Clean Architecture 는 반대로 `Repository` 인터페이스를 도메인 레이어에 두고, 구현인 `RepositoryImpl` 은 데이터 레이어에 둡니다.
 
 ### 도메인 레이어의 지위
 
@@ -94,9 +100,17 @@ Clean Architecture 는 반대입니다. `Repository` 인터페이스를 도메�
 
 가이드는 복잡한 앱에서 레이어별 모델을 권장하지만(권장), 간단한 앱이라면 데이터 레이어 모델을 UI 까지 그대로 써도 됩니다. Clean 은 경계를 넘을 때마다 경계 전용 데이터 구조를 두는 것이 원칙입니다. 그래서 `UserDto → User(Entity) → UserUiModel` 같은 매핑 코드가 많아집니다.
 
+![간단한 앱은 UserDto 를 UI 까지 쓰고 분리한 구조는 UserDto, User, UserUiModel 로 매핑하며, 필드 이름 변경(예시)에 공유 쪽은 UI 코드, 분리 쪽은 매핑 1 만 고치는 비교](@/assets/images/android-arch-model-mapping.gif)
+
+> 서버 스키마가 자주 바뀐다면 매핑 비용을 감수할 가치가 있습니다.
+
 ### 모듈화
 
 가이드는 작은 앱이라면 `data`/`ui` 패키지(또는 모듈)로 나눠도 된다고 합니다. 모듈 분리는 별도 [모듈화](https://developer.android.com/topic/modularization) 문서에서 다룹니다. Clean 쪽은 레이어 경계를 모듈로 강제하면 효과가 큽니다. `domain` 모듈이 순수 Kotlin(JVM) 모듈이면 Android 의존성이 컴파일 단계에서 막힙니다.
+
+![문서에 적은 규칙은 Android 의존 import 가 domain 에 들어오게 두고, 순수 Kotlin 모듈은 컴파일에서 막지만 kotlinx-coroutines 는 통과시키는 모습](@/assets/images/android-arch-module-wall.gif)
+
+> 문서에만 적은 규칙은 Android 의존 import 를 막지 못합니다.
 
 ### 한 표로
 
@@ -193,7 +207,7 @@ fun ArticleScreen(viewModel: ArticleViewModel) {
 
 UseCase 는 한 가지 일만 하고 가변 상태를 갖지 않아야 합니다. 가이드도 UseCase 는 가변 데이터를 갖지 않고 main-safe 해야 한다고 설명합니다. ViewModel 은 Android 프레임워크 타입을 모르는 쪽이 좋아 `Context`, `Resources` 대신 UI 에서 문자열 리소스 ID 나 상태 값을 넘기고 UI 가 해석하게 합니다.
 
-마지막으로, 규칙은 문서보다 모듈로 강제하는 편이 확실합니다. "domain 은 Android 를 쓰지 않는다"를 문서에 적어 두는 것보다 순수 Kotlin 모듈로 만들어 컴파일이 실패하게 하는 쪽이 낫습니다.
+마지막으로, 규칙은 문서보다 모듈로 강제하는 편이 확실합니다.
 
 ## 마치며
 
