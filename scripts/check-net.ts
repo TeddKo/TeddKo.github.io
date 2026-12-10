@@ -9,6 +9,12 @@ import { MAP } from "../src/viz/net/acaMapping.ts";
 import { crossing, GOOGLE_LAYER, CLEAN_LAYER } from "../src/viz/net/acaDepInversion.ts";
 import { MAPPINGS, MODELS, REACH } from "../src/viz/net/acaModelMapping.ts";
 import { REACHES } from "../src/viz/net/acaModuleWall.ts";
+import { viz as s2Limits, VERSIONS } from "../src/viz/net/s2wmLimits.ts";
+import { viz as s2Doze } from "../src/viz/net/s2wmDoze.ts";
+import { viz as s2Bg } from "../src/viz/net/s2wmBgService.ts";
+import { viz as s2Exact } from "../src/viz/net/s2wmExactAlarm.ts";
+import { viz as s2Work } from "../src/viz/net/s2wmWork.ts";
+import { viz as s2Choice, BUCKETS, TASKS } from "../src/viz/net/s2wmChoice.ts";
 
 {
   const peak = (p: "rr" | "lc") => simulate(p)[8].peaks;
@@ -732,4 +738,79 @@ import { REACHES } from "../src/viz/net/acaModuleWall.ts";
   assert.equal(collides(["t1", "c1"]), false);
   assert.equal(collides(["t1", "c1", "", ""]), true);
   assert.equal(collides(["t1", "t1"]), true);
+}
+
+{
+  assert.deepEqual(
+    VERSIONS.map((v) => [v.v, v.api]),
+    [["6.0", 23], ["8.0", 26], ["12", 31], ["13", 33], ["14", 34], ["15", 35]]
+  );
+  for (const v of [s2Limits, s2Doze, s2Bg, s2Exact, s2Work, s2Choice]) {
+    const scenes = v.scenes();
+    assert.ok(scenes.length >= 4 && scenes.length <= 7);
+    for (const s of scenes) {
+      assert.equal(s.steps?.[s.steps.length - 1], s.svg);
+      assert.ok(!s.svg.includes("NaN"));
+    }
+  }
+  assert.ok(s2Doze.scenes()[4].svg.includes("앱당 9분"));
+  assert.ok(s2Bg.scenes()[2].svg.includes("5초"));
+  assert.ok(s2Limits.scenes()[5].svg.includes("타입마다 6시간"));
+  assert.deepEqual(TASKS.map((t) => BUCKETS[t.to].name), ["코루틴", "AlarmManager", "포그라운드 서비스", "WorkManager"]);
+}
+
+{
+  const { SAR } = await import("../src/viz/net/bioidStrength.ts");
+  assert.deepEqual([SAR.class3, SAR.class2], [7, 20]);
+}
+
+{
+  const { USABLE_AFTER_NEW_FINGERPRINT: u } = await import("../src/viz/net/bioidIosFlags.ts");
+  assert.deepEqual([u[".biometryCurrentSet"], u[".biometryAny"]], [false, true]);
+}
+
+{
+  const { RUNS, viz } = await import("../src/viz/net/duiWeb.ts");
+  assert.deepEqual(RUNS, [2, 1, 0]);
+  const last = viz.scenes().at(-1)!.caption;
+  assert.match(last, /React 2개, Vue 1개, Svelte 와 SolidJS 는 0개/);
+}
+
+{
+  const imp = await import("../src/viz/net/rnfcImpeller.ts");
+  const bridge = await import("../src/viz/net/rnfcBridge.ts");
+  assert.equal(imp.costs(true)[imp.STALL_AT], imp.STALL_COST);
+  assert.equal(imp.total(imp.costs(false)), imp.CELLS);
+  assert.ok(imp.total(imp.costs(true)) > imp.total(imp.costs(false)));
+  assert.equal(imp.ROUTES.find(r => r.from === "API 29 이상")?.to, "Impeller");
+  assert.equal(imp.ROUTES.find(r => r.from === "API 29 미만")?.to, "예전 OpenGL 렌더러");
+  assert.equal(imp.ROUTES.find(r => r.from === "Vulkan 없는 기기")?.to, "예전 OpenGL 렌더러");
+  assert.ok(bridge.replyX(bridge.LEGACY_PATH) > bridge.FRAME_X);
+  assert.ok(bridge.replyX(bridge.JSI_PATH) < bridge.FRAME_X);
+}
+
+{
+  const { depsOf } = await import("../src/viz/net/fsfmPackages.ts");
+  assert.deepEqual(depsOf("app").sort(), ["core_data", "core_designsystem", "router", "shared_common"]);
+  assert.deepEqual(depsOf("core_domain"), ["shared_common"]);
+  assert.deepEqual(depsOf("core_data").sort(), ["core_database", "core_domain", "core_network"]);
+  assert.ok(depsOf("feature_search").includes("core_data"));
+  assert.ok(!depsOf("feature_root").includes("core_data"));
+  assert.deepEqual(depsOf("feature_root").sort(), ["core_domain", "shared_ui"]);
+}
+
+{
+  const { inDegree } = await import("../src/viz/net/fsfmPackages.ts");
+  assert.equal(inDegree("core_domain"), 4);
+  assert.equal(inDegree("shared_ui"), 3);
+  assert.equal(inDegree("core_data"), 3);
+}
+
+{
+  const { EDGES } = await import("../src/viz/net/fsfmPackages.ts");
+  const { LEVELS } = await import("../src/viz/net/fsfmBuild.ts");
+  const lv = (n: string) => LEVELS.findIndex((l) => l.includes(n));
+  assert.equal(LEVELS.flat().length, 12);
+  for (const e of EDGES)
+    if (e.from !== "router" && lv(e.from) >= 0 && lv(e.to) >= 0) assert.ok(lv(e.to) < lv(e.from), e.from + " -> " + e.to);
 }

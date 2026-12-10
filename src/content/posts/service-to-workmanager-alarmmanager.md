@@ -34,21 +34,31 @@ context.startService(Intent(context, UploadService::class.java).putExtra("path",
 
 ## 버전마다 제한이 하나씩 붙었습니다
 
-백그라운드 작업이 `Service` 에서 멀어진 이유는 플랫폼이 버전마다 제한을 더했기 때문입니다. 아래 도표는 이 글에서 다루는 제한을 버전 순서로 놓은 것입니다.
+백그라운드 작업이 `Service` 에서 멀어진 이유는 플랫폼이 버전마다 제한을 더했기 때문입니다. 아래 그림은 이 글에서 다루는 제한을 버전 순서로 놓은 것입니다.
 
-![Android 6.0 의 Doze 부터 8.0 의 백그라운드 서비스 제한, 12 의 포그라운드 서비스 시작 제한과 정확 알람 권한, 13 의 USE_EXACT_ALARM, 14 의 포그라운드 서비스 타입 필수와 정확 알람 기본 거부, 15 의 dataSync 와 mediaProcessing 시간 제한을 순서대로 나열한 타임라인](@/assets/images/service-to-workmanager-alarmmanager-timeline.png)
+![백그라운드 작업이 Android 6.0 Doze 의 벽, 8.0 서비스 중지, 12 시작 제한, 13·14 권한 자물쇠, 15 의 6시간 타임아웃에 차례로 막히는 과정](@/assets/images/service-to-workmanager-alarmmanager-limits.gif)
+
+> 버전이 올라갈수록 백그라운드 작업이 지나야 하는 관문이 늘었습니다.
 
 ### Android 6.0: Doze 와 App Standby
 
-[Doze 와 App Standby 문서](https://developer.android.com/training/monitoring-device-state/doze-standby)에 따르면 두 기능은 Android 6.0 이상의 모든 앱에 적용됩니다. 기기를 충전하지 않고 화면을 끈 채 가만히 두면 Doze 에 들어가고, 이때 네트워크 접근을 막고 wake lock 을 무시하며 `setExact()` 를 포함한 표준 알람을 다음 유지 보수 창으로 미룹니다. `JobScheduler` 도 실행되지 않고, WorkManager 가 내부적으로 `JobScheduler` 를 쓰기 때문에 WorkManager 작업도 돌지 않습니다. 유지 보수 창이 열리면 밀린 동기화, 작업, 알람이 한꺼번에 실행됩니다.
+[Doze 와 App Standby 문서](https://developer.android.com/training/monitoring-device-state/doze-standby)에 따르면 두 기능은 Android 6.0 이상의 모든 앱에 적용됩니다. 기기를 충전하지 않고 화면을 끈 채 가만히 두면 Doze 에 들어가고, 이때 네트워크 접근, wake lock, 표준 알람, `JobScheduler` 가 제한됩니다. WorkManager 가 내부적으로 `JobScheduler` 를 쓰기 때문에 WorkManager 작업도 돌지 않습니다.
 
-Doze 중에도 울려야 하는 알람에는 `setAndAllowWhileIdle()` 과 `setExactAndAllowWhileIdle()` 이 있고, 앱당 9분에 한 번을 넘길 수 없습니다. `setAlarmClock()` 알람은 정상적으로 울립니다.
+![기기가 Doze 에 들어가면 알람과 작업이 벽 앞에 쌓이고 유지 보수 창에서 실행되며, AllowWhileIdle 알람은 9분 간격으로, setAlarmClock() 은 그대로 통과하는 과정](@/assets/images/service-to-workmanager-alarmmanager-doze.gif)
+
+> Doze 중 알람과 작업은 유지 보수 창까지 밀리고, 창이 열리면 한꺼번에 실행됩니다.
+
+Doze 중에도 울려야 하는 알람에는 `setAndAllowWhileIdle()` 과 `setExactAndAllowWhileIdle()` 이 있고, 두 알람 모두 앱당 9분에 한 번을 넘길 수 없습니다. `setAlarmClock()` 알람은 정상적으로 울립니다.
 
 ### Android 8.0: 백그라운드 실행 제한
 
 [백그라운드 실행 제한](https://developer.android.com/about/versions/oreo/background)(API 26)은 서비스에 직접 영향을 줍니다. 앱이 백그라운드로 가면 몇 분 동안은 서비스를 만들고 쓸 수 있고, 그 시간이 지나 idle 이 되면 시스템이 `stopSelf()` 를 부른 것처럼 백그라운드 서비스를 중지합니다. 분 단위의 정확한 값은 문서에 없고 "several minutes" 라고만 나옵니다.
 
-포그라운드로 시작하려면 `startForegroundService()` 를 부르고, 서비스가 만들어진 뒤 5초 안에 `startForeground()` 로 알림을 띄워야 합니다. 지키지 않으면 서비스가 중지되고 앱은 ANR 로 처리됩니다. 대안은 `JobScheduler` 작업이고, 많은 경우 백그라운드 서비스를 `JobScheduler` 로 바꿀 수 있습니다.
+![앱이 백그라운드로 가고 몇 분 뒤 서비스가 중지되는 과정과, startForegroundService() 뒤 5초 안에 알림을 띄우는 경우와 못 띄워 ANR 이 나는 경우](@/assets/images/service-to-workmanager-alarmmanager-bg-service.gif)
+
+> 앱이 idle 로 간주되면 백그라운드 서비스는 중지되고, 포그라운드 서비스는 `startForegroundService()` 뒤 5초 안에 `startForeground()` 로 알림을 띄워야 합니다.
+
+대안은 `JobScheduler` 작업이고, 많은 경우 백그라운드 서비스를 `JobScheduler` 로 바꿀 수 있습니다.
 
 ### Android 12: 포그라운드 서비스 시작 제한과 정확 알람 권한
 
@@ -76,7 +86,7 @@ targetSdk 34 이상 앱은 포그라운드 서비스마다 타입을 하나 이�
 
 ### Android 15: dataSync 와 mediaProcessing 시간 제한
 
-targetSdk 35 이상 앱의 `dataSync` 와 `mediaProcessing` 포그라운드 서비스는 타입마다 24시간 동안 합계 6시간까지만 실행됩니다([타임아웃 문서](https://developer.android.com/develop/background-work/services/fgs/timeout)). 한도에 닿으면 시스템이 `Service.onTimeout(int, int)` 를 부르고, 서비스는 몇 초 안에 `stopSelf()` 를 호출해야 합니다. 그러지 않으면 `RemoteServiceException` 으로 앱이 종료됩니다. `mediaProcessing` 은 Android 15 에서 새로 생긴 타입이고, 사용자가 앱을 포그라운드로 가져오면 타이머가 초기화됩니다. [Android 15 동작 변경](https://developer.android.com/about/versions/15/behavior-changes-15)에는 `BOOT_COMPLETED` 수신기가 `dataSync`, `camera`, `mediaPlayback`, `phoneCall`, `mediaProjection`, `microphone` 타입의 포그라운드 서비스를 시작할 수 없다는 제한도 있습니다(`microphone` 은 Android 14 부터).
+targetSdk 35 이상 앱의 `dataSync` 와 `mediaProcessing` 포그라운드 서비스는 타입마다 24시간 동안 합계 6시간까지만 실행됩니다([타임아웃 문서](https://developer.android.com/develop/background-work/services/fgs/timeout)). 한도에 닿으면 시스템이 `Service.onTimeout(int, int)` 를 부르고, 서비스가 몇 초 안에 `stopSelf()` 를 호출하지 않으면 `RemoteServiceException` 으로 앱이 종료됩니다. `mediaProcessing` 은 Android 15 에서 새로 생긴 타입이고, 사용자가 앱을 포그라운드로 가져오면 타이머가 초기화됩니다. [Android 15 동작 변경](https://developer.android.com/about/versions/15/behavior-changes-15)에는 `BOOT_COMPLETED` 수신기가 `dataSync`, `camera`, `mediaPlayback`, `phoneCall`, `mediaProjection`, `microphone` 타입의 포그라운드 서비스를 시작할 수 없다는 제한도 있습니다(`microphone` 은 Android 14 부터).
 
 ## 지금은 작업 유형으로 나눕니다
 
@@ -89,7 +99,9 @@ targetSdk 35 이상 앱의 `dataSync` 와 `mediaProcessing` 포그라운드 서�
 | 바로 실행해야 하고 중단되면 안 되는 작업     | 포그라운드 서비스, WorkManager 장시간 워커 | 대안 API 를 먼저 확인합니다                                   |
 | 정확한 시각의 알림 (개요 밖, 알람 문서 기준) | AlarmManager 정확 알람                     | 알람 시계, 캘린더처럼 정확한 시각이 핵심인 경우               |
 
-![세 가지 질문에 차례로 답해 코루틴, AlarmManager, 포그라운드 서비스, WorkManager 중 하나를 고르는 흐름도](@/assets/images/service-to-workmanager-alarmmanager-flow.png)
+![작업이 화면 동안만, 정확한 시각, 진행 표시 세 질문을 지나 처음 예가 나온 곳으로 가고, 모두 아니오이면 WorkManager 로 가는 흐름. 코루틴은 viewModelScope·lifecycleScope](@/assets/images/service-to-workmanager-alarmmanager-choice.gif)
+
+> 화면 동안만, 정확한 시각, 진행 표시 순서로 묻고 세 질문이 모두 아니오이면 WorkManager 입니다.
 
 ### 코루틴
 
@@ -97,7 +109,13 @@ targetSdk 35 이상 앱의 `dataSync` 와 `mediaProcessing` 포그라운드 서�
 
 ### WorkManager
 
-[WorkManager 문서](https://developer.android.com/develop/background-work/background-tasks/persistent)는 앱이 보이는 상태를 벗어나도 이어지는 작업에 이 라이브러리를 권합니다. 예약된 작업은 내부 SQLite 데이터베이스에 저장되어 앱 재시작과 재부팅 뒤에도 다시 예약되고, 네트워크·충전·유휴 같은 제약 조건을 선언할 수 있습니다. 작업 유형은 세 가지입니다.
+[WorkManager 문서](https://developer.android.com/develop/background-work/background-tasks/persistent)는 앱이 보이는 상태를 벗어나도 이어지는 작업에 이 라이브러리를 권합니다. 네트워크·충전·유휴 같은 제약 조건을 선언할 수 있습니다.
+
+![코루틴은 앱을 떠나면 멈추고 WorkManager 작업은 SQLite 에 저장되어 재부팅 뒤 실행되며, 실패하면 간격을 늘려 재시도하고 expedited 쿼터가 바닥나면 일반 작업이 되거나 취소되는 과정](@/assets/images/service-to-workmanager-alarmmanager-workmanager.gif)
+
+> 코루틴은 앱과 함께 멈추지만 WorkManager 작업은 저장되어 앱 재시작과 재부팅 뒤에도 제약 조건이 맞을 때 실행됩니다. expedited 쿼터가 바닥나면 정책에 따라 일반 작업이 되거나 취소됩니다.
+
+작업 유형은 세 가지입니다.
 
 | 유형      | 주기             | 사용법                                                                  |
 | --------- | ---------------- | ----------------------------------------------------------------------- |
@@ -155,7 +173,11 @@ WorkManager 는 내부적으로 `JobScheduler` 를 사용하고(Doze 문서의 �
 
 정확 알람 API 는 `setExact()`, `setExactAndAllowWhileIdle()`, `setAlarmClock()` 순으로 시간에 더 민감하고 자원도 더 씁니다. `setAlarmClock()` 은 시스템이 배달 시간을 조정하지 않고 저전력 모드에서도 깨워서 알람을 울립니다. 정확 알람은 Doze 에서 기기를 깨우므로 전력 효율이 나빠서, WorkManager 문서는 캘린더 일정 같은 정확한 알림에만 쓰고 반복적인 백그라운드 작업에는 쓰지 말라고 권합니다.
 
-`SCHEDULE_EXACT_ALARM` 을 쓰는 앱은 알람을 걸기 전에 `canScheduleExactAlarms()` 로 권한을 확인하고, 없으면 `ACTION_REQUEST_SCHEDULE_EXACT_ALARM` 으로 설정 화면에 보냅니다. 사용자가 권한을 철회하면 앱이 종료되고 이후 정확 알람이 모두 취소되므로, 권한이 다시 허용될 때 오는 `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` 에서 알람을 다시 예약합니다.
+`SCHEDULE_EXACT_ALARM` 을 쓰는 앱은 알람을 걸기 전에 `canScheduleExactAlarms()` 로 권한을 확인합니다. 사용자가 권한을 철회하면 앱이 종료되고 이후 정확 알람이 모두 취소되므로, 권한이 다시 허용될 때 오는 `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` 에서 알람을 다시 예약합니다.
+
+![권한 없이 정확 알람을 걸면 예외, 확인하면 false, 허용하면 예약되고 철회하면 취소되어 재허용 때 재예약하며, 새 설치·업그레이드·백업 복원의 권한 상태가 갈리는 과정](@/assets/images/service-to-workmanager-alarmmanager-exact-alarm.gif)
+
+> 정확 알람은 권한이 허용된 동안에만 유지되고, 철회되면 사라져 앱이 다시 걸어야 합니다.
 
 ```kotlin
 fun Activity.scheduleExact(triggerAtMillis: Long, operation: PendingIntent) {

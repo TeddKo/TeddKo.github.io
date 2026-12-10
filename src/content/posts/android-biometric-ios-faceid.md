@@ -15,11 +15,14 @@ Android 개발자가 iOS 쪽 생체 인증을 읽다 보면 이상하리만치 �
 
 ## 콜백의 boolean 은 보안이 아닙니다
 
-생체 인증 결과를 불리언으로만 받는 구조를 그려 보면 약점이 바로 보입니다. 센서 판정은 TEE(Android)나 Secure Enclave(iOS) 안에서 일어나지만, 앱에는 "성공했다" 는 사실만 돌아옵니다. 앱이 그 뒤에 하는 일, 즉 저장해 둔 토큰을 꺼내거나 화면을 여는 일은 판정과 아무 암호학적 연결이 없습니다. 루팅·탈옥된 기기에서 Frida 같은 도구로 성공 콜백을 직접 호출하면 지문 없이도 같은 코드 경로가 실행됩니다.
+생체 인증 결과를 불리언으로만 받는 구조에는 약점이 있습니다. 센서 판정은 TEE(Android)나 Secure Enclave(iOS) 안에서 일어나지만, 앱에는 "성공했다" 는 사실만 돌아옵니다. 앱이 그 뒤에 하는 일, 즉 저장해 둔 토큰을 꺼내거나 화면을 여는 일은 판정과 아무 암호학적 연결이 없습니다. 루팅·탈옥된 기기에서 Frida 같은 도구로 성공 콜백을 직접 호출하면 지문 없이도 같은 코드 경로가 실행됩니다.
 
-![왼쪽은 시스템 프롬프트가 앱으로 success = true 만 돌려주고 앱이 저장된 토큰을 서버로 보내는 흐름이고, 오른쪽은 서버가 준 challenge 를 보안 하드웨어의 키가 서명하고 서버가 공개키로 검증하는 흐름이다](@/assets/images/android-biometric-ios-faceid-flow.png)
+![시스템 프롬프트가 true 만 돌려주는 앱은 위조 콜백에도 토큰을 서버로 보내고, 보안 하드웨어 키가 challenge 에 서명하는 구조는 위조 콜백으로 서명이 나오지 않는다](@/assets/images/android-biometric-ios-faceid-boolean.gif)
 
-오른쪽 구조에서는 생체 인증이 키 사용 허가가 됩니다. 인증을 통과해야만 개인키로 서명을 만들 수 있고, 개인키는 보안 하드웨어 밖으로 나오지 않습니다. 성공 콜백을 위조해도 서명은 나오지 않으니, 서버는 서명이 있느냐만 보면 됩니다. 이 구조를 만드는 방법이 두 플랫폼에서 어떻게 다른지가 이 글의 본론입니다.
+> boolean 콜백만 믿는 앱은 위조 콜백에도 토큰을 보냅니다.
+> 키에 묶으면 위조 콜백으로는 서명이 나오지 않아 서버가 통과시키지 않습니다.
+
+키에 묶는 구조에서는 생체 인증이 키 사용 허가가 됩니다. 인증을 통과해야만 개인키로 서명을 만들 수 있고 개인키는 보안 하드웨어 밖으로 나오지 않으므로, 서버는 서명이 있느냐만 보면 됩니다. 이 구조를 만드는 방법이 두 플랫폼에서 어떻게 다른지가 이 글의 본론입니다.
 
 ## Android: BiometricPrompt 과 인증 강도
 
@@ -33,7 +36,11 @@ Android 개발자가 iOS 쪽 생체 인증을 읽다 보면 이상하리만치 �
 | `BIOMETRIC_WEAK`    | Class 2 이상의 생체 인증 (STRONG 의 상위집합) |
 | `DEVICE_CREDENTIAL` | 화면 잠금 PIN, 패턴, 비밀번호                 |
 
-CDD 의 분류 기준은 스푸핑 공격 수용률(SAR) 입니다. Class 3 은 최대 7%, Class 2 는 최대 20% 까지 허용합니다. 권한도 다릅니다. Class 3 은 앱에 API 를 노출할 수 있지만 Class 2 는 BiometricPrompt 에는 붙어도 **Keystore 의 앱 인증 키를 풀 수는 없습니다.** 얼굴 인식이 이 지점에서 자주 걸립니다. 제조사 구현에 따라 얼굴 인식은 Class 2 에 머무르는 기기가 흔하고, 그런 기기에서 `BIOMETRIC_STRONG` 으로 키를 묶은 앱은 얼굴 인증으로 로그인되지 않고 지문이나 PIN 으로 넘어갑니다. 기기 목록을 외울 수는 없으니 `canAuthenticate(BIOMETRIC_STRONG)` 로 기기에 직접 묻는 수밖에 없습니다.
+CDD 의 분류 기준은 스푸핑 공격 수용률(SAR) 입니다. Class 3 은 최대 7%, Class 2 는 최대 20% 까지 허용합니다. 권한도 다릅니다. Class 3 은 앱에 API 를 노출할 수 있지만 Class 2 는 BiometricPrompt 에는 붙어도 **Keystore 의 앱 인증 키를 풀 수는 없습니다.** 얼굴 인식이 이 지점에서 자주 걸립니다. 제조사 구현에 따라 얼굴 인식은 Class 2 에 머무르는 기기가 흔해서, 기기 목록을 외우는 대신 `canAuthenticate(BIOMETRIC_STRONG)` 로 기기에 직접 묻는 수밖에 없습니다.
+
+![스푸핑 수용률 상한 막대(Class 3 최대 7%, Class 2 최대 20%), Class 3 인증은 Keystore 앱 인증 키를 열고 Class 2 는 열지 못하며, STRONG 으로 묶은 키에서 얼굴 Class 2 점은 튕기고 지문 Class 3 점은 키를 연다](@/assets/images/android-biometric-ios-faceid-strength.gif)
+
+> Class 2 얼굴 인식 기기에서 `BIOMETRIC_STRONG` 으로 키를 묶은 앱은 얼굴 인증으로 로그인되지 않고 지문이나 PIN 으로 넘어갑니다.
 
 ```kotlin
 val result = BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG)
@@ -77,6 +84,10 @@ fun createKey(): ByteArray {
 
 `setInvalidatedByBiometricEnrollment` 는 API 24 이상에서 쓰고 기본값이 `true` 입니다. 생체 인증만 허용하고 유효 시간이 없는 키는 새 지문이 등록되거나 기존 생체 정보가 모두 삭제되면 영구 무효화됩니다. 누군가 폰을 잠깐 쥐고 자기 지문을 추가한 뒤 앱을 여는 시나리오를 막아 줍니다. 이 경우 서명 객체 초기화에서 `KeyPermanentlyInvalidatedException` 이 던져지므로 반드시 잡아서 재등록 흐름으로 넘겨야 합니다.
 
+![공개키 등록, 새 지문 등록이나 생체 정보 전체 삭제로 개인키가 영구 무효화되고 비밀번호 재로그인 뒤 공개키를 교체하는 과정](@/assets/images/android-biometric-ios-faceid-key-invalidation.gif)
+
+> 생체 인증만 허용한 키는 새 지문 등록이나 생체 정보 전체 삭제로 영구 무효화되므로, 비밀번호 재로그인 뒤 공개키를 교체합니다.
+
 ```kotlin
 fun signChallenge(
     activity: FragmentActivity,
@@ -114,7 +125,7 @@ fun signChallenge(
 }
 ```
 
-콜백을 위조해서 `onAuthenticationSucceeded` 를 직접 불러도 `Signature` 의 키는 인증되지 않은 상태라 `sign()` 에서 예외가 납니다. 앞에서 그린 오른쪽 흐름 중 앱 쪽 구현이 이게 전부입니다.
+콜백을 위조해서 `onAuthenticationSucceeded` 를 직접 불러도 `Signature` 의 키는 인증되지 않은 상태라 `sign()` 에서 예외가 납니다. 서버 검증과 짝을 이루는 앱 쪽 구현은 이게 전부입니다.
 
 `setIsStrongBoxBacked(true)` 는 API 28 부터 키를 StrongBox 보안 칩에 두라고 요청하는 옵션입니다. 칩이 없는 기기가 많아서 실패를 가정하고 일반 Keystore 로 되돌리는 처리를 함께 둬야 합니다. 모든 키에 필수라고 보기보다, 보안 요구가 높은 서비스에서 선택적으로 켜는 쪽입니다.
 
@@ -202,9 +213,14 @@ func sign(challenge: Data) throws -> Data {
 
 Secure Enclave 가 다루는 키는 P-256 타원곡선 키이고, 개인키는 칩 밖으로 나오지 않습니다. 그래서 Android 예제와 같은 ECDSA P-256 을 골랐고, 서버에서는 두 플랫폼의 서명을 같은 검증 코드로 처리할 수 있습니다. 공개키의 바이트 표현만 다릅니다. Android 의 `encoded` 는 X.509 SubjectPublicKeyInfo 이고 iOS 의 외부 표현은 비압축 점(X9.63) 형식이라, 서버에서 등록 시 플랫폼별로 파싱해야 합니다. 시뮬레이터에는 Secure Enclave 가 없어서 이 코드는 실기기에서만 돌아갑니다.
 
-플래그 선택에서 Android 의 `setInvalidatedByBiometricEnrollment` 와 같은 갈림길이 나옵니다. `.biometryCurrentSet` 은 지금 등록된 생체 정보 집합에 묶이므로 지문이 추가되거나 얼굴이 다시 등록되면 키를 쓸 수 없게 됩니다. `.biometryAny` 는 등록 내용이 바뀌어도 생체 인증이 가능하기만 하면 통과시킵니다. 로그인용 키라면 `.biometryCurrentSet` 이 안전한 쪽입니다. 패스코드까지 허용하려면 `.userPresence` 가 있고, 여러 조건을 `.and` 나 `.or` 로 묶을 수도 있습니다.
+플래그 선택은 Android 의 `setInvalidatedByBiometricEnrollment` 와 같은 갈림길입니다. `.biometryCurrentSet` 은 지금 등록된 생체 정보 집합에 묶이므로 지문이 추가되거나 얼굴이 다시 등록되면 키를 쓸 수 없게 됩니다. `.biometryAny` 는 등록 내용이 바뀌어도 생체 인증이 가능하기만 하면 통과시킵니다. 로그인용 키라면 `.biometryCurrentSet` 이 안전한 쪽입니다. 패스코드까지 허용하려면 `.userPresence` 가 있고, 여러 조건을 `.and` 나 `.or` 로 묶을 수도 있습니다.
 
 `LAContext.evaluatedPolicyDomainState` 로 등록 변경을 감지하는 방식도 오래 쓰여 왔습니다. 성공한 생체 정책 평가 뒤에 값을 저장해 두고 다음에 비교하는 식입니다. 이 프로퍼티는 iOS 18.0 에서 deprecated 로 표시되었고 문서에 대체 API 안내가 없습니다. 값이 앱마다 다르게 나오는 점도 있어서, 새로 만든다면 키 접근 제어 플래그로 무효화를 맡기는 쪽이 낫습니다.
+
+![새 지문 등록 뒤 biometryCurrentSet 키는 쓸 수 없고 biometryAny 키는 통과하며, userPresence 키는 패스코드로도 열리고, deviceOwnerAuthentication 정책만 패스코드로 내려가는 과정](@/assets/images/android-biometric-ios-faceid-ios-flags.gif)
+
+> 새 지문이 등록돼도 `.biometryAny` 키는 통과하고 `.biometryCurrentSet` 키만 쓸 수 없게 됩니다.
+> 패스코드를 허용하는 쪽은 `.userPresence` 플래그와 `.deviceOwnerAuthentication` 정책입니다.
 
 ## 두 플랫폼을 한 표로
 
@@ -214,14 +230,13 @@ Secure Enclave 가 다루는 키는 P-256 타원곡선 키이고, 개인키는 �
 
 ## 서버가 검증해야 완성됩니다
 
-키를 묶어도 서버가 서명을 확인하지 않으면 의미가 반쪽입니다. 흐름은 단순합니다.
+키를 묶어도 서버가 서명을 확인하지 않으면 의미가 반쪽입니다. 생체 로그인을 켤 때 앱이 키를 만들어 공개키를 서버에 등록하는데, 이 시점에는 이미 비밀번호 같은 기존 수단으로 인증된 상태여야 합니다. 로그인할 때 서버가 주는 challenge 는 일회용이고, 짧은 만료 시간을 두며, 한 번 쓰면 폐기합니다. 서버는 등록된 공개키로 서명을 검증하고, 통과하면 세션이나 토큰을 발급합니다.
 
-1. 생체 로그인을 켤 때 앱이 키를 만들고 공개키를 서버에 등록합니다. 이 시점에는 이미 비밀번호 같은 기존 수단으로 인증된 상태여야 합니다.
-2. 로그인할 때 서버가 일회용 challenge 를 줍니다. 짧은 만료 시간을 두고 한 번 쓰면 폐기합니다.
-3. 앱이 생체 인증 후 challenge 에 서명해 보냅니다.
-4. 서버가 등록된 공개키로 서명을 검증하고, 통과하면 세션이나 토큰을 발급합니다.
+![Android 와 iOS 공개키를 플랫폼별로 파싱해 등록하고, 서버가 만료되는 challenge 를 보내 서명을 검증한 뒤 세션이나 토큰을 보내며, 쓴 challenge 는 폐기되는 과정](@/assets/images/android-biometric-ios-faceid-server-verify.gif)
 
-이 구조에서 `KeyPermanentlyInvalidatedException` 이나 Keychain 접근 실패는 버그가 아니라 정상 경로입니다. 지문이 추가되면 기존 키가 죽으니 비밀번호로 다시 로그인한 뒤 새 키 쌍을 만들어 공개키를 교체 등록하는 화면이 있어야 합니다. 앱 삭제나 기기 변경 때도 같은 경로를 탑니다. 4번에서 발급하는 토큰 설계는 [JWT 와 서버 세션](/posts/jwt-vs-session/)에서 다뤘습니다.
+> 검증을 통과한 서명에만 세션이나 토큰이 나가고, 쓴 challenge 는 폐기됩니다.
+
+이 구조에서 `KeyPermanentlyInvalidatedException` 이나 Keychain 접근 실패는 버그가 아니라 정상 경로입니다. 지문이 추가되면 기존 키가 죽으니 비밀번호 재로그인 뒤 새 키 쌍으로 공개키를 교체 등록하는 화면이 있어야 합니다. 앱 삭제나 기기 변경 때도 같은 경로를 탑니다. 서버가 발급하는 토큰 설계는 [JWT 와 서버 세션](/posts/jwt-vs-session/)에서 다뤘습니다.
 
 크로스플랫폼 프레임워크의 생체 인증 플러그인 중에는 불리언 하나만 돌려주는 래퍼가 흔합니다. [React Native, Flutter, Compose Multiplatform 비교](/posts/react-native-flutter-cmp/)에서 본 것처럼 결국 네이티브 API 위에 얹는 계층이라, 키 바인딩이 필요하면 네이티브 모듈을 직접 쓰거나 플러그인이 `Signature` 와 `SecKey` 수준을 열어 주는지 먼저 확인해야 합니다.
 
