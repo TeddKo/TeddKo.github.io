@@ -69,8 +69,49 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
     import("./dart/NullSafetyPromotion.svelte"),
   "effective-kotlin-4-sequence-vs-iterable": () =>
     import("./kotlin/SequenceVsIterable.svelte"),
-  "cqrs-event-stream-projection": () =>
-    import("./server/EventProjection.svelte"),
+  "cqrs-event-sourcing-split": () => import("./net/CqrsSplit.svelte"),
+  "cqrs-event-sourcing-version": () => import("./net/CqrsVersion.svelte"),
+  "cqrs-event-sourcing-replay": () => import("./net/CqrsReplay.svelte"),
+  "cqrs-event-sourcing-outbox": () => import("./net/CqrsOutbox.svelte"),
+  "cqrs-event-sourcing-account": () => import("./net/CqrsAccount.svelte"),
+  "cqrs-event-sourcing-saga": () => import("./net/CqrsSaga.svelte"),
+  "cqrs-event-stream-projection": () => import("./net/CqrsProjection.svelte"),
+  "ddd-basics-context-map": () => import("./net/DddContextMap.svelte"),
+  "ddd-basics-relations": () => import("./net/DddRelations.svelte"),
+  "ddd-basics-value-object": () => import("./net/DddValueObject.svelte"),
+  "ddd-basics-aggregate": () => import("./net/DddAggregate.svelte"),
+  "ddd-basics-rules": () => import("./net/DddRules.svelte"),
+  "ddd-basics-order-flow": () => import("./net/DddOrderFlow.svelte"),
+  "monolith-vs-microservices-shapes": () => import("./net/MvmShapes.svelte"),
+  "monolith-vs-microservices-db-per-service": () =>
+    import("./net/MvmDbPerService.svelte"),
+  "monolith-vs-microservices-saga": () => import("./net/MvmSaga.svelte"),
+  "monolith-vs-microservices-network": () => import("./net/MvmNetwork.svelte"),
+  "monolith-vs-microservices-conway": () => import("./net/MvmConway.svelte"),
+  "monolith-vs-microservices-strangler": () =>
+    import("./net/MvmStrangler.svelte"),
+  "server-layered-hexagonal-clean-layered-deps": () =>
+    import("./net/ArchLayeredDeps.svelte"),
+  "server-layered-hexagonal-clean-hex-ports": () =>
+    import("./net/ArchHexPorts.svelte"),
+  "server-layered-hexagonal-clean-dependency-rule": () =>
+    import("./net/ArchDependencyRule.svelte"),
+  "server-layered-hexagonal-clean-inversion": () =>
+    import("./net/ArchInversion.svelte"),
+  "server-layered-hexagonal-clean-layered-vs-hex": () =>
+    import("./net/ArchLayeredVsHex.svelte"),
+  "server-layered-hexagonal-clean-test-fake": () =>
+    import("./net/ArchTestFake.svelte"),
+  "server-layered-hexagonal-clean-onion": () =>
+    import("./net/ArchOnion.svelte"),
+  "server-layered-hexagonal-clean-map-chain": () =>
+    import("./net/ArchMapChain.svelte"),
+  "server-monorepo-layout": () => import("./net/SmonoLayout.svelte"),
+  "server-monorepo-conventions": () => import("./net/SmonoConventions.svelte"),
+  "server-monorepo-catalog": () => import("./net/SmonoCatalog.svelte"),
+  "server-monorepo-speed": () => import("./net/SmonoSpeed.svelte"),
+  "server-monorepo-affected": () => import("./net/SmonoAffected.svelte"),
+  "server-monorepo-codeowners": () => import("./net/SmonoCodeowners.svelte"),
   "gitflow-timeline": () => import("./git/GitFlow.svelte"),
   "apache-kafka-partition-log": () => import("./net/KafkaLog.svelte"),
   "apache-kafka-acks": () => import("./net/KafkaAcks.svelte"),

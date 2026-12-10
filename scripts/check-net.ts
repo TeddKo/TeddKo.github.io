@@ -244,3 +244,66 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.equal(mvcThreads(1), 8);
   assert.ok(mvcThreads(0.6) > mvcThreads(0.2));
 }
+{
+  const { readFileSync } = await import("node:fs");
+  const md = readFileSync(new URL("../src/content/posts/ddd-basics.md", import.meta.url), "utf8");
+  const kt = [...md.matchAll(/```kotlin\n([\s\S]*?)```/g)].map((m) => m[1]).join("\n");
+  const cm = await import("../src/viz/net/dddContextMap.ts");
+  const rel = await import("../src/viz/net/dddRelations.ts");
+  const vo = await import("../src/viz/net/dddValueObject.ts");
+  const flow = await import("../src/viz/net/dddOrderFlow.ts");
+  assert.deepEqual(
+    cm.MEANINGS.map((x) => x[1]),
+    ["주문한 사람", "결제 수단의 소유자", "수령인"]
+  );
+  assert.deepEqual(cm.LINKS, rel.EXAMPLE_LINKS);
+  for (const p of [
+    "Partnership",
+    "Shared Kernel",
+    "Customer/Supplier",
+    "Conformist",
+    "Anticorruption Layer",
+    "Open-host Service",
+    "Published Language",
+    "Separate Ways",
+    "Big Ball of Mud",
+  ])
+    assert.ok(
+      md.includes(p) && rel.viz.scenes().some((s) => s.svg.includes(p)),
+      p
+    );
+  assert.ok(vo.valid(0, "KRW"));
+  assert.ok(!vo.valid(-1, "KRW"));
+  assert.ok(!vo.valid(100, "KR"));
+  assert.deepEqual(
+    vo.GUARDS.map((g) => g.site),
+    ["init", "init", "plus", "plus"]
+  );
+  assert.ok(kt.includes("require(currency == other.currency)"));
+  const svc = kt.slice(kt.indexOf("class ConfirmOrderService"));
+  const at = ["findById(", "order.confirm()", "orders.save(", "pullEvents()"].map(
+    (k) => svc.indexOf(k)
+  );
+  assert.ok(at.every((v, i) => v > (at[i - 1] ?? -1)));
+  assert.deepEqual(
+    flow.STEPS.map((s) => s.split("(")[0].split(".").pop()),
+    ["findById", "confirm", "save", "pullEvents"]
+  );
+}
+{
+  const { RINGS } = await import("../src/viz/net/archDependencyRule.ts");
+  assert.deepEqual(
+    RINGS.map(([n]) => n),
+    ["Entities", "Use Cases", "Interface Adapters", "Frameworks and Drivers"]
+  );
+  const { QTY, UNIT } = await import("../src/viz/net/archTestFake.ts");
+  assert.equal(QTY * UNIT, 1000);
+}
+{
+  const { rebuilt } = await import("../src/viz/net/smonoAffected.ts");
+  const { owners } = await import("../src/viz/net/smonoCodeowners.ts");
+  assert.deepEqual(rebuilt("domain-core").sort(), ["batch-worker", "domain-core", "order-api"]);
+  assert.deepEqual(rebuilt("common-web").sort(), ["common-web", "order-api"]);
+  assert.equal(owners("libs/domain-core/Order.kt"), "@example-org/order-team @example-org/platform");
+  assert.equal(owners("apps/admin-api/Main.kt"), "@example-org/platform");
+}
