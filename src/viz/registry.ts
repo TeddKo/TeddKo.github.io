@@ -74,10 +74,42 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "process-race-condition": () => import("./process/RaceCondition.svelte"),
   "memory-stack-frames": () => import("./memory/StackFrames.svelte"),
   "vm-lru-replacement": () => import("./vm/LruReplacement.svelte"),
-  "java-virtual-threads-mount": () =>
-    import("./java/VirtualThreadsMount.svelte"),
-  "dart-null-safety-promotion": () =>
-    import("./dart/NullSafetyPromotion.svelte"),
+  "kotlin-no-multiple-inheritance-diamond": () =>
+    import("./net/KnmiDiamond.svelte"),
+  "kotlin-no-multiple-inheritance-super": () =>
+    import("./net/KnmiSuper.svelte"),
+  "kotlin-no-multiple-inheritance-interface-state": () =>
+    import("./net/KnmiState.svelte"),
+  "kotlin-no-multiple-inheritance-delegation": () =>
+    import("./net/KnmiDelegate.svelte"),
+  "kotlin-no-multiple-inheritance-delegate-self": () =>
+    import("./net/KnmiSelf.svelte"),
+  "kotlin-sealed-closed": () => import("./net/KsealedClosed.svelte"),
+  "kotlin-sealed-when": () => import("./net/KsealedWhen.svelte"),
+  "kotlin-sealed-statement-when": () => import("./net/KsealedStmt.svelte"),
+  "kotlin-sealed-vs-enum": () => import("./net/KsealedEnum.svelte"),
+  "kotlin-sealed-outcome": () => import("./net/KsealedOutcome.svelte"),
+  "design-patterns-in-kotlin-gof-map": () => import("./net/KdpGofMap.svelte"),
+  "design-patterns-in-kotlin-builder": () => import("./net/KdpBuilder.svelte"),
+  "design-patterns-in-kotlin-adapter": () => import("./net/KdpAdapter.svelte"),
+  "design-patterns-in-kotlin-factory": () => import("./net/KdpFactory.svelte"),
+  "design-patterns-in-kotlin-decorator": () =>
+    import("./net/KdpDecorator.svelte"),
+  "design-patterns-in-kotlin-delegation": () =>
+    import("./net/KdpDelegation.svelte"),
+  "java-virtual-threads-mount": () => import("./net/JvtMount.svelte"),
+  "java-virtual-threads-mapping": () => import("./net/JvtMapping.svelte"),
+  "java-virtual-threads-sleep": () => import("./net/JvtSleepTasks.svelte"),
+  "java-virtual-threads-pinning": () => import("./net/JvtPinning.svelte"),
+  "java-virtual-threads-threadlocal": () =>
+    import("./net/JvtThreadLocal.svelte"),
+  "dart-null-safety-type-hierarchy": () =>
+    import("./net/DnullHierarchy.svelte"),
+  "dart-null-safety-operators": () => import("./net/DnullOperators.svelte"),
+  "dart-null-safety-late-required": () => import("./net/DnullLate.svelte"),
+  "dart-null-safety-promotion": () => import("./net/DnullPromotion.svelte"),
+  "dart-null-safety-field-promotion": () => import("./net/DnullField.svelte"),
+  "dart-null-safety-migration": () => import("./net/DnullMigration.svelte"),
   "effective-kotlin-4-sequence-vs-iterable": () =>
     import("./net/Ek4SeqVsIter.svelte"),
   "effective-kotlin-4-boxing": () => import("./net/Ek4Boxing.svelte"),

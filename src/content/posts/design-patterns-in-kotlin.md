@@ -16,9 +16,11 @@ tags:
 
 소프트웨어 설계 패턴을 널리 알린 책은 Erich Gamma, Richard Helm, Ralph Johnson, John Vlissides 가 쓴 _Design Patterns: Elements of Reusable Object-Oriented Software_ 입니다. Addison-Wesley 에서 1994년에 나왔고 네 저자를 줄여 GoF(Gang of Four)라고 부릅니다. 출판사 소개 페이지는 책이 다루는 23개 패턴이 "더 유연하고 우아하며 결과적으로 재사용 가능한 설계"를 만들게 해 준다고 설명하고, 목차는 3장 Creational, 4장 Structural, 5장 Behavioral 로 나뉩니다.
 
-23개 패턴은 이 세 장에 다음처럼 배치됩니다.
+23개 패턴은 이 세 장에 나뉘어 담깁니다.
 
-![생성 5개, 구조 7개, 행위 11개로 나뉜 GoF 패턴 목록. 이 글에서 자세히 다루는 Builder, Factory Method, Adapter, Decorator 는 굵게 표시했다](@/assets/images/design-patterns-in-kotlin-overview.png)
+![GoF 패턴 23개가 생성 5개, 구조 7개, 행위 11개로 나뉘어 들어가고 Builder, Factory Method, Adapter, Decorator 가 강조되는 모습](@/assets/images/design-patterns-in-kotlin-gof-map.gif)
+
+> 자세히 보는 네 개는 생성·구조 갈래에만 있습니다.
 
 - 생성(Creational): 객체를 어떻게 만들지 다룹니다. Abstract Factory, Builder, Factory Method, Prototype, Singleton.
 - 구조(Structural): 클래스와 객체를 어떻게 엮어 더 큰 구조로 만들지 다룹니다. Adapter, Bridge, Composite, Decorator, Facade, Flyweight, Proxy.
@@ -28,7 +30,7 @@ tags:
 
 ## Builder
 
-의도는 복잡한 객체를 만드는 과정을 분리해서, 같은 과정으로 다른 구성의 결과를 만들 수 있게 하는 것입니다. 생성자 인자가 많고 대부분 선택 사항일 때 자주 등장합니다. 구조는 단계별 설정 메서드를 가진 `Builder` 와 마지막에 결과를 돌려주는 `build()` 입니다. 설정 메서드가 `Builder` 자신을 돌려주면 호출을 이어 붙일 수 있습니다.
+의도는 복잡한 객체를 만드는 과정을 분리해서, 같은 과정으로 다른 구성의 결과를 만들 수 있게 하는 것입니다. 생성자 인자가 많고 대부분 선택 사항일 때 자주 등장합니다. 설정 메서드가 `Builder` 자신을 돌려주면 호출을 이어 붙일 수 있고, 마지막에 `build()` 가 결과를 돌려줍니다.
 
 GoF 원래 구조에는 조립 순서를 정하는 `Director` 와, 같은 순서로 서로 다른 결과물을 만드는 여러 `ConcreteBuilder` 가 있습니다. 아래 예시처럼 선택 인자를 체이닝으로 채우는 형태는 Joshua Bloch 의 _Effective Java_ 가 널리 알린 변형으로, "선택 인자가 많은 생성자"라는 문제에 초점을 둡니다. 이 글에서 Kotlin 기본 인자로 대체된다고 말하는 대상도 이 변형입니다.
 
@@ -88,6 +90,10 @@ val request = HttpRequest(
 )
 ```
 
+![Builder 에 값이 채워져 build() 로 HttpRequest 가 만들어지고, 기본 인자 버전에 호출자가 MutableMap 을 넘기면 공유되지만 Builder 는 복사본을 쓰는 비교](@/assets/images/design-patterns-in-kotlin-builder.gif)
+
+> 호출자 맵을 그대로 받으면 항목이 늘 때 `request.headers` 도 2개가 되고, 복사본은 1개 그대로입니다.
+
 Builder 클래스가 사라지고 프로퍼티도 모두 `val` 입니다. 다만 원래 Builder 는 `headers.toMap()` 으로 복사본을 만들었기 때문에, 호출자가 `MutableMap` 을 넘기는 경우까지 막으려면 `init` 블록이나 생성 함수에서 복사해야 합니다. 제약도 있습니다. Java 함수를 호출할 때는 Java 바이트코드가 매개변수 이름을 항상 보존하지 않기 때문에 이름 있는 인자를 쓸 수 없습니다. 그래서 Java 로 만든 `AlertDialog.Builder` 같은 API 는 Kotlin 에서도 빌더 체인으로 씁니다.
 
 기본값만으로 부족한 경우도 있습니다. 중첩된 구조를 선언적으로 쌓아야 할 때가 그렇습니다. 문서는 "잘 지은 이름의 함수와 수신 객체 지정 람다를 조합하면 타입 안전한 정적 타입 빌더를 만들 수 있고, 이 빌더로 복잡한 계층 구조 데이터를 반선언적으로 만드는 Kotlin 기반 DSL 을 만들 수 있다"고 소개합니다. 표준 라이브러리의 `buildString` 이 작은 예입니다. 시그니처는 `buildString(builderAction: StringBuilder.() -> Unit): String` 이고 새로 만든 `StringBuilder` 를 람다로 채운 뒤 `String` 으로 바꿔 돌려줍니다.
@@ -115,7 +121,7 @@ val adam = Person("Adam").apply {
 
 ## Factory Method 와 Abstract Factory
 
-Factory Method 의 의도는 객체를 만드는 인터페이스는 상위 클래스에 두되, 어떤 구체 클래스를 만들지는 서브클래스가 정하게 하는 것입니다. 상위 클래스의 코드는 `createXxx()` 를 호출하기만 하고, 서브클래스가 이 메서드를 재정의해 실제 객체를 고릅니다. Abstract Factory 는 서로 어울리는 객체 묶음(제품군)을 만드는 인터페이스를 따로 둡니다. 구현할 때 Factory Method 를 여러 개 모아 쓰는 경우가 많지만 별개의 패턴입니다.
+Factory Method 의 의도는 객체를 만드는 인터페이스는 상위 클래스에 두되, 어떤 구체 클래스를 만들지는 서브클래스가 정하게 하는 것입니다. Abstract Factory 는 서로 어울리는 객체 묶음(제품군)을 만드는 인터페이스를 따로 둡니다. 구현할 때 Factory Method 를 여러 개 모아 쓰는 경우가 많지만 별개의 패턴입니다.
 
 ```kotlin
 interface Button { fun render(): String }
@@ -146,9 +152,14 @@ class MaterialScreen : Screen() {
 }
 ```
 
+![createButton() 으로 Button 을 만드는 호출, 한 팩토리가 만드는 제품군, ViewModelProvider.Factory 기본 구현이 create(Class) 에서 예외로 끝나는 과정](@/assets/images/design-patterns-in-kotlin-factory.gif)
+
+> 서브클래스의 `createButton()` 재정의가 만들 `Button` 을 고르고, 한 팩토리가 같은 제품군을 만듭니다.
+> `ViewModelProvider.Factory` 의 기본 구현은 `create(Class<T>)` 에서 `UnsupportedOperationException` 으로 끝납니다.
+
 ### 실제 API
 
-`ViewModelProvider.Factory` 는 `ViewModel` 을 만드는 책임을 별도 인터페이스로 뺀 형태입니다. 생성자에 `Repository` 같은 인자가 필요한 `ViewModel` 을 만들 때 이 인터페이스를 구현합니다. lifecycle 2.10 기준으로 이 인터페이스에는 `create(Class<T>)`, `create(Class<T>, CreationExtras)`, `create(KClass<T>, CreationExtras)` 가 있고 셋 다 기본 구현이 있습니다. `KClass` 버전은 `Class` + `CreationExtras` 버전으로, 그 버전은 다시 `create(Class<T>)` 로 넘기고, `create(Class<T>)` 의 기본 구현은 `UnsupportedOperationException` 을 던집니다. 따라서 둘 중 하나는 직접 구현해야 합니다. 알려진 하위 클래스로는 `ViewModelProvider.NewInstanceFactory` 등이 있고, `ViewModelInitializer` 목록으로 `InitializerViewModelFactory` 를 만드는 `from(...)` 도 제공됩니다.
+`ViewModelProvider.Factory` 는 `ViewModel` 을 만드는 책임을 별도 인터페이스로 뺀 형태입니다. 생성자에 `Repository` 같은 인자가 필요한 `ViewModel` 을 만들 때 이 인터페이스를 구현합니다. lifecycle 2.10 기준으로 이 인터페이스에는 `create(Class<T>)`, `create(Class<T>, CreationExtras)`, `create(KClass<T>, CreationExtras)` 가 있고 셋 다 기본 구현이 있습니다. 기본 구현끼리 이어지는 순서는 위 Factory 그림의 마지막 장면에 있고, 따라서 `create(Class<T>)` 와 `create(Class<T>, CreationExtras)` 둘 중 하나는 직접 구현해야 합니다. 알려진 하위 클래스로는 `ViewModelProvider.NewInstanceFactory` 등이 있고, `ViewModelInitializer` 목록으로 `InitializerViewModelFactory` 를 만드는 `from(...)` 도 제공됩니다.
 
 ```kotlin
 class DetailViewModelFactory(
@@ -192,6 +203,10 @@ class PrinterLogger(private val printer: LegacyPrinter) : Logger {    // Adapter
 }
 ```
 
+![Adapter 가 log() 호출을 printLine() 호출로 바꿔 LegacyPrinter 에 넘기고, LegacyPrinter 는 Logger 자리에 못 들어가지만 PrinterLogger 는 들어가는 모습](@/assets/images/design-patterns-in-kotlin-adapter.gif)
+
+> `PrinterLogger` 는 `log()` 를 `printLine()` 호출로 바꿔 넘기므로, `Logger` 자리에는 `LegacyPrinter` 대신 `PrinterLogger` 가 들어갑니다.
+
 ### 실제 API
 
 `RecyclerView.Adapter` 레퍼런스는 어댑터를 "앱 고유의 데이터 집합을 `RecyclerView` 안에 표시되는 뷰에 연결(binding)하는 것"으로 설명합니다. 서브클래스는 `onCreateViewHolder(ViewGroup parent, int viewType)`, `onBindViewHolder(VH holder, int position)`, `getItemCount()` 를 구현해서 데이터 목록을 뷰 단위로 바꿔 줍니다. 데이터를 뷰로 바꿔 준다는 점은 Adapter 와 비슷하지만, 문서가 이 클래스를 GoF 의 Adapter 구조와 같다고 설명하는 것은 아닙니다.
@@ -210,7 +225,9 @@ fun LegacyPrinter.log(message: String) = printLine("[LOG] $message")
 
 의도는 같은 인터페이스를 유지한 채 객체에 기능을 동적으로 덧붙이는 것입니다. 구조는 공통 `Component` 인터페이스, 실제 일을 하는 구현, 그리고 `Component` 를 구현하면서 또 다른 `Component` 를 감싸는 `Decorator` 입니다. 데코레이터는 감싼 객체로 호출을 넘기기 전후에 자기 일을 합니다. 겹쳐 감쌀 수 있는 이유는 데코레이터도 `Component` 이기 때문입니다.
 
-![호출자가 CountingInputStream, BufferedInputStream, FileInputStream 순으로 겹쳐 감싼 InputStream 에 read 를 호출하는 구조. 모두 같은 InputStream 타입이다](@/assets/images/design-patterns-in-kotlin-decorator.png)
+![첫 read() 때 BufferedInputStream 이 FileInputStream 에서 read(buf) 로 버퍼를 채우고, 두 번째 read() 는 버퍼에서 나와 CountingInputStream 의 bytesRead 가 늘어나는 모습](@/assets/images/design-patterns-in-kotlin-decorator.gif)
+
+> 세 스트림이 모두 `InputStream` 이어서 호출자는 겹쳐 감싸도 같은 `read()` 로 읽습니다.
 
 ### 실제 API
 
@@ -250,7 +267,11 @@ class PrefixedNotifier(private val inner: Notifier) : Notifier by inner {
 }
 ```
 
-`PrefixedNotifier` 는 `send` 만 바꾸고 `sendUrgent` 는 컴파일러가 만든 전달 코드가 처리합니다. 문서가 경고하는 점이 하나 있습니다. 이렇게 재정의한 멤버는 위임 대상 객체 내부에서 호출되지 않습니다. 위임 대상은 자기 자신의 구현만 봅니다. 만약 `ConsoleNotifier.sendUrgent` 가 내부적으로 `send` 를 부른다면 `PrefixedNotifier` 가 재정의한 `send` 는 거치지 않습니다. 상속이라면 부모 클래스 안에서 부르는 `send` 도 자식이 재정의한 `send` 로 갑니다. 위임은 그렇지 않다는 점이 다릅니다.
+`PrefixedNotifier` 는 `send` 만 바꾸고 `sendUrgent` 는 컴파일러가 만든 전달 코드가 처리합니다. 문서가 경고하는 점이 하나 있습니다. 이렇게 재정의한 멤버는 위임 대상 객체 내부에서 호출되지 않습니다. 위임 대상은 자기 자신의 구현만 봅니다.
+
+![send 와 sendUrgent 호출이 위임에서는 원래 구현으로, 상속(가정)에서는 재정의된 send 로 이어져 접두사 유무가 갈리는 모습](@/assets/images/design-patterns-in-kotlin-delegation.gif)
+
+> `ConsoleNotifier.sendUrgent` 가 `send` 를 부른다고 가정하면, 위임은 안쪽 `send` 로 가고 상속은 재정의된 `send` 로 갑니다.
 
 ## 짧게 보는 나머지 패턴
 
