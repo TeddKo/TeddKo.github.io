@@ -498,3 +498,139 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.deepEqual(ITEMS.filter((_, i) => PASS[i]), [1, 2]);
 }
 }
+
+{
+  const { greet } = await import("../src/viz/net/knmiSelf.ts");
+  assert.equal(greet("inherit"), "hi derived");
+  assert.equal(greet("delegate"), "hi base");
+}
+
+{
+  const { frogMove } = await import("../src/viz/net/knmiSuper.ts");
+  assert.deepEqual(frogMove(), ["walk", "swim"]);
+}
+
+{
+  const { SUBTYPES } = await import("../src/viz/net/ksealedClosed.ts");
+  assert.deepEqual(SUBTYPES, ["Loading", "Success", "Error"]);
+}
+
+{
+  const { GL, KINDS, EXPR_KINDS } = await import("../src/viz/net/ksealedStmt.ts");
+  assert.deepEqual(
+    GL.map((g, i) => [g, KINDS[i]]),
+    [
+      ["1.6 이전", "통과"],
+      ["1.6", "경고"],
+      ["1.7 이상", "오류"],
+    ]
+  );
+  assert.deepEqual(EXPR_KINDS, ["오류", "오류", "오류"]);
+}
+
+{
+  const { GROUPS, FEATURED } = await import("../src/viz/net/kdpGofMap.ts");
+  assert.deepEqual(GROUPS.map(g => g.items.length), [5, 7, 11]);
+  const all = GROUPS.flatMap(g => g.items);
+  assert.equal(new Set(all).size, 23);
+  assert.ok(FEATURED.every(n => all.includes(n)));
+}
+
+{
+  const { sim, viz } = await import("../src/viz/net/kdpBuilder.ts");
+  assert.deepEqual(sim(), { copied: 1, shared: 2 });
+  const blue = (s: string) => (s.match(/class="bluebox"/g) ?? []).length;
+  const scenes = viz.scenes();
+  assert.equal(blue(scenes[3].svg), 2);
+  assert.equal(blue(scenes[4].svg), 3);
+}
+
+{
+  const { countReads, fileCalls, viz } = await import("../src/viz/net/kdpDecorator.ts");
+  assert.equal(countReads([65, 66, -1]), 2);
+  assert.deepEqual(fileCalls(2, 3, 2), [1, 0, 1]);
+  assert.deepEqual(fileCalls(4, 5, 2), [1, 0, 1, 0, 1]);
+  const fileLit = /height="100" rx="10" class="cmp"/;
+  const scenes = viz.scenes();
+  assert.ok(scenes[0].steps!.some(s => fileLit.test(s)));
+  assert.ok(scenes[2].steps!.every(s => !fileLit.test(s)));
+  assert.ok(scenes[3].steps!.some(s => fileLit.test(s)));
+  assert.ok(scenes[1].svg.includes("bytesRead 1"));
+  assert.ok(scenes[3].svg.includes("bytesRead 2"));
+}
+
+{
+  const { innerSendLandsOn, viz } = await import("../src/viz/net/kdpDelegation.ts");
+  assert.equal(innerSendLandsOn("del"), "inner");
+  assert.equal(innerSendLandsOn("inh"), "override");
+  const scenes = viz.scenes();
+  assert.ok(scenes[2].svg.includes("!! msg"));
+  assert.ok(!scenes[2].svg.includes("[app]"));
+  assert.ok(scenes[3].svg.includes("[app] !! msg"));
+}
+
+{
+  const { adapt, fitsLogger, viz } = await import("../src/viz/net/kdpAdapter.ts");
+  assert.equal(adapt("hi"), "[LOG] hi");
+  assert.equal(fitsLogger("LegacyPrinter"), false);
+  assert.equal(fitsLogger("PrinterLogger"), true);
+  const scenes = viz.scenes();
+  assert.ok(scenes[1].svg.includes("[LOG] hi"));
+  assert.ok(scenes[2].svg.includes("Logger 가 아님"));
+  assert.ok(!scenes[3].svg.includes("Logger 가 아님"));
+}
+
+{
+  const { POOL, TASKS, SLEEP_SEC, STATES } = await import("../src/viz/net/jvtSleepTasks.ts");
+  assert.equal(Math.ceil(TASKS / POOL) * SLEEP_SEC, 3);
+  assert.equal(Object.keys(STATES.virtual).length, TASKS);
+  assert.ok(Object.values(STATES.virtual).every(v => v.st === "end"));
+  assert.ok(Object.values(STATES.pool).every(v => v.st === "io" && v.endAt === 1));
+}
+{
+  const { CAR, STATES } = await import("../src/viz/net/jvtMount.ts");
+  assert.deepEqual(STATES[3].V1.at, CAR[1]);
+  assert.equal(STATES[3].V1.st, "run");
+}
+{
+  const { STATES, DONE } = await import("../src/viz/net/jvtPinning.ts");
+  const n = (l: Record<string, { st: string }>, st: string) => Object.values(l).filter(v => v.st === st).length;
+  assert.equal(n(STATES.left.s5, "end"), DONE.left[4]);
+  assert.equal(n(STATES.right.s3, "end") + n(STATES.right.s5, "end"), DONE.right[4]);
+}
+{
+  const { STATES } = await import("../src/viz/net/jvtMapping.ts");
+  assert.equal(Object.keys(STATES[0]).length, 6);
+  STATES.forEach(s => assert.equal(Object.values(s).filter(v => v.st === "run").length, 2));
+}
+
+{
+  const { tagAt, chipTag } = await import("../src/viz/net/dnullPromotion.ts");
+  assert.deepEqual(
+    [tagAt(200, 470), tagAt(300, 470), tagAt(500, 470), tagAt(600, null)],
+    ["String?", "String", "String?", "String"]
+  );
+  assert.equal(chipTag("null", 300, 470), "String?");
+  assert.equal(chipTag("dart", 300, 470), "String");
+}
+
+{
+  const { promotable } = await import("../src/viz/net/dnullField.ts");
+  assert.deepEqual(
+    [promotable(true, true), promotable(false, true), promotable(true, false)],
+    [true, false, false]
+  );
+}
+
+{
+  const { isNullSafe } = await import("../src/viz/net/dnullMigration.ts");
+  assert.deepEqual([11, 12].map(isNullSafe), [false, true]);
+}
+
+{
+  const { acceptsNull } = await import("../src/viz/net/dnullHierarchy.ts");
+  assert.deepEqual(
+    ["Object", "Object?", "String?", "Null"].map(acceptsNull),
+    [false, true, true, true]
+  );
+}

@@ -28,9 +28,11 @@ print(nickname.length);    // 컴파일 오류: null 일 수 있는 값
 
 `?` 의 위치에 따라 의미가 갈리는 경우도 있습니다. `List<String?>` 는 원소가 null 일 수 있는 리스트이고 `List<String>?` 는 리스트 자체가 null 일 수 있습니다. 둘을 함께 쓰면 `List<String?>?` 가 됩니다.
 
-타입 계층도 이 규칙에 맞춰 바뀌었습니다. 예전에는 `Null` 이 모든 타입의 하위 타입이어서 어떤 타입의 변수에든 null 을 넣을 수 있었습니다. 지금은 null 을 포함한 모든 값의 최상위 타입이 `Object?` 이고 `Object` 는 그 아래에 놓입니다. `String?` 은 `String` 과 `Null` 의 합집합으로 볼 수 있으며 최하위 타입은 `Never` 입니다. `Never` 는 정상적으로 값을 돌려주지 않는 표현식, 예를 들어 항상 예외를 던지는 함수의 반환 타입으로 쓰입니다.
+타입 계층도 이 규칙에 맞춰 바뀌었습니다. `Never` 는 정상적으로 값을 돌려주지 않는 표현식, 예를 들어 항상 예외를 던지는 함수의 반환 타입으로 쓰입니다.
 
-![Dart 타입 계층: 최상위 Object? 아래에 Object 와 Null 이 있고 String·int·List 는 Object 의 하위 타입이며 Never 가 최하위에 놓인다](@/assets/images/dart-null-safety-type-hierarchy.png)
+![Dart 타입 계층 변화: Null 이 모든 타입의 하위에서 빠지고 Object? 가 최상위, String? 은 String 과 Null 의 합집합, Never 는 최하위](@/assets/images/dart-null-safety-type-hierarchy.gif)
+
+> `Object?` 는 null 을 포함한 모든 값의 최상위 타입이고 nullable 타입은 모두 그 하위 타입입니다.
 
 ## null 을 다루는 연산자
 
@@ -45,9 +47,11 @@ final length = name!.length;  // null 이 아니라고 단언
 name ??= 'default';        // null 일 때만 대입
 ```
 
-`?.` 는 receiver 가 null 이면 멤버 접근을 건너뛰고 전체 결과를 null 로 만듭니다. 그래서 `name?.length` 의 타입은 `int?` 입니다. `??` 는 왼쪽이 null 일 때 오른쪽을 쓰고 `??=` 는 변수가 null 일 때만 대입합니다.
+![?. ?? ! ??= 연산자: null 이 들어오면 접근을 건너뛰거나 오른쪽 값을 쓰거나 예외를 던지거나 대입하는 흐름과 ! 가 검사를 런타임으로 옮기는 모습](@/assets/images/dart-null-safety-operators.gif)
 
-`!` 는 nullable 표현식을 non-nullable 타입으로 바꿉니다. 컴파일러는 이 단언을 믿고 통과시키지만 값이 실제로 null 이면 런타임에 예외가 발생합니다. 공식 문서는 `!` 를 다른 캐스트와 같은 것으로 설명합니다. 정적 안전성을 잃고 런타임에 검사되며 값이 null 이면 항상 예외를 던집니다. 그만큼 검사가 컴파일 시점에서 런타임으로 옮겨 가므로 flow analysis 로 승격시킬 수 있는 곳에서는 `!` 를 쓰지 않는 편이 낫습니다.
+> `name?.length` 의 타입은 `int?` 입니다. `!` 는 nullable 표현식을 non-nullable 타입으로 바꾸는 단언이고 컴파일러는 이를 믿고 통과시킵니다.
+
+공식 문서는 `!` 를 다른 캐스트와 같은 것으로 설명합니다. 정적 안전성을 잃고 런타임에 검사되며 값이 null 이면 항상 예외를 던집니다. 그래서 flow analysis 로 승격시킬 수 있는 곳에서는 `!` 를 쓰지 않는 편이 낫습니다.
 
 ## late 와 required
 
@@ -60,9 +64,7 @@ class Service {
 }
 ```
 
-초기화식이 붙은 `late` 필드는 지연 초기화되어 처음 접근하는 순간 식이 평가됩니다. `late final` 은 한 번만 대입할 수 있고 두 번째 대입은 예외를 던집니다.
-
-`required` 는 named 매개변수를 반드시 넘기게 합니다. non-nullable 타입의 named 매개변수는 기본값이 없으면 null 로 둘 수 없으므로 `required` 를 붙이거나 기본값을 줘야 합니다. 반대로 nullable 매개변수는 생략하면 null 이 들어갑니다.
+`required` 는 named 매개변수를 반드시 넘기게 합니다. non-nullable 타입의 named 매개변수는 기본값이 없으면 null 로 둘 수 없으므로 `required` 를 붙이거나 기본값을 줘야 합니다.
 
 ```dart
 class User {
@@ -78,11 +80,17 @@ User(nickname: 'ted');          // 컴파일 오류: id 누락
 
 `required` 와 nullability 는 서로 독립적이라 `required String? nickname` 처럼 반드시 넘기되 null 을 허용하는 선언도 가능합니다.
 
+![late 변수의 초기화 전 읽기 예외, late final 의 두 번째 대입 예외, 초기화식의 지연 평가, required 누락 컴파일 오류, nullable 매개변수 생략 시 null](@/assets/images/dart-null-safety-late-required.gif)
+
+> `late final` 은 한 번만 대입할 수 있고, 초기화식이 붙은 `late` 필드는 처음 접근하는 순간 식이 평가됩니다.
+
 ## flow analysis 와 타입 승격
 
 `!` 없이도 nullable 값을 쓸 수 있는 이유는 컴파일러가 제어 흐름을 따라가며 변수의 타입을 좁히기 때문입니다. null 검사를 통과한 구간에서는 같은 변수가 non-nullable 타입으로 취급되고 이를 타입 승격이라고 부릅니다.
 
-![flow analysis 예시: 변수 name 의 타입이 선언 직후에는 String? 이고 if (name != null) 안에서는 String 으로 승격되며 블록을 벗어나면 다시 String? 이 된다](@/assets/images/dart-null-safety-promotion.gif)
+![flow analysis 승격: null 검사를 통과한 구간에서 name 이 String 이 되고 블록을 벗어나면 String? 으로 돌아가며, 일찍 return 하면 아래 전부 String](@/assets/images/dart-null-safety-promotion.gif)
+
+> `return`, `break`, `throw` 같은 탈출 구문도 flow analysis 에 반영됩니다.
 
 ```dart
 void printLength(String? name) {
@@ -91,13 +99,17 @@ void printLength(String? name) {
 }
 ```
 
-`return`, `break`, `throw` 같은 탈출 구문도 분석에 반영됩니다. 위 코드처럼 null 이면 일찍 반환하는 패턴을 쓰면 그 아래 줄은 전부 승격된 타입으로 읽힙니다. 승격은 원래 지역 변수와 매개변수에만 적용되었고 Dart 3.2 부터는 아래에서 다룰 private final 필드도 대상입니다. 어느 경우든 검사와 사용 사이에 값이 바뀔 수 없다는 것이 증명되어야 합니다.
+승격은 원래 지역 변수와 매개변수에만 적용되었고 Dart 3.2 부터는 아래에서 다룰 private final 필드도 대상입니다. 어느 경우든 검사와 사용 사이에 값이 바뀔 수 없다는 것이 증명되어야 합니다.
 
 ## 필드는 승격이 제한됩니다
 
 필드는 사정이 다릅니다. 검사한 직후에도 다른 코드가 값을 바꾸거나 서브클래스가 getter 로 재정의했을 수 있어서 컴파일러가 같은 값임을 보장하지 못합니다. 그래서 오랫동안 필드는 승격 대상이 아니었고 지역 변수에 복사한 뒤 검사하는 우회가 필요했습니다.
 
 Dart 3.2(2023년 11월)부터 일부 필드가 승격됩니다. 언어 버전이 3.2 이상일 때 private 이면서 final 인 필드는 승격할 수 있습니다. private 이면 다른 라이브러리가 getter 로 덮어쓸 수 없고 final 이면 검사 뒤에 값이 바뀌지 않기 때문입니다. 단, 같은 라이브러리 안에 같은 이름의 getter 나 승격할 수 없는 필드가 있거나, 필드가 external 이거나, noSuchMethod 전달자가 생기는 경우에는 private final 이어도 승격되지 않습니다.
+
+![필드 승격: 검사 뒤 다른 코드가 필드를 바꾸는 문제, 지역 변수 복사, private 과 final 이 모두 있어야 승격되는 조건](@/assets/images/dart-null-safety-field-promotion.gif)
+
+> 지역 변수에 복사하면 검사한 값을 지킬 수 있고, 필드는 private 이면서 final 이어야 승격됩니다.
 
 ```dart
 class Profile {
@@ -128,7 +140,11 @@ int publicLength() {
 
 ## 마이그레이션의 구조
 
-null safety 는 패키지 단위의 언어 버전으로 켜졌습니다. `pubspec.yaml` 의 SDK 제약이 2.12 이상이면 그 패키지는 null safety 코드로 취급되고 그보다 낮으면 이전 문법으로 해석됩니다. 도입 초기에는 두 방식의 패키지가 한 앱에 섞여 있을 수 있었고 이때는 sound 보장이 전체에 걸리지 않았습니다. 의존하는 패키지가 먼저 이전되어야 그것을 쓰는 쪽이 이전될 수 있어서 순서는 의존 그래프의 아래쪽(다른 패키지에 의존하지 않는 쪽)부터였습니다.
+null safety 는 패키지 단위의 언어 버전으로 켜졌습니다. `pubspec.yaml` 의 SDK 제약이 2.12 이상이면 그 패키지는 null safety 코드로 취급되고 그보다 낮으면 이전 문법으로 해석됩니다.
+
+![null safety 이전: SDK 제약 2.12 를 기준으로 패키지가 바뀌고, 이전 문법 패키지가 섞이면 sound 보장이 깨지며, 의존 그래프 아래쪽부터 이전하는 순서](@/assets/images/dart-null-safety-migration.gif)
+
+> 도입 초기에는 두 방식의 패키지가 한 앱에 섞여 있을 수 있었고, 이전 순서는 의존 그래프의 아래쪽(다른 패키지에 의존하지 않는 쪽)부터였습니다.
 
 Dart 3 에서는 이전 문법 지원이 사라졌으므로 지금 새로 만드는 코드는 이 과정을 거칠 일이 없습니다. 오래된 패키지를 쓰려면 null safety 로 이전된 버전이 있어야 합니다.
 

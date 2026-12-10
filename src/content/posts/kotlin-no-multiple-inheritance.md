@@ -14,9 +14,11 @@ C++ 처럼 클래스를 여러 개 상속할 수 있는 언어에서는 부모�
 
 ## 다이아몬드 문제
 
-클래스 `A` 에 `foo()` 가 있고 `B` 와 `C` 가 각각 이 메서드를 재정의했다고 합시다. `D` 가 `B` 와 `C` 를 모두 상속하면 `D().foo()` 는 `B` 의 구현과 `C` 의 구현 중 어느 쪽을 가리켜야 할지 정해지지 않습니다. 상속 관계를 그리면 마름모 모양이 되어 다이아몬드 문제라고 부릅니다. 필드까지 들어오면 `A` 의 상태가 `D` 안에 한 벌인지 두 벌인지도 따져야 합니다.
+클래스 `A` 에 `foo()` 가 있고 `B` 와 `C` 가 각각 이 메서드를 재정의했는데 `D` 가 `B` 와 `C` 를 모두 상속하면 상속 관계가 마름모 모양이 되어 다이아몬드 문제라고 부릅니다.
 
-![A 를 B 와 C 가 상속하고 D 가 B 와 C 를 상속해 foo 의 호출 대상이 모호해지는 다이아몬드 구조와, Kotlin 의 클래스 1개 상속과 인터페이스 여러 개 구현 구조를 나란히 보여 주는 그림](@/assets/images/kotlin-no-multiple-inheritance-diamond.png)
+![A 를 B 와 C 가 상속하고 D 가 둘을 상속해 foo() 호출과 상태가 한 벌인지 두 벌인지 모호해지는 다이아몬드, Kotlin 의 클래스 1개 상속과 인터페이스 여러 개 구현](@/assets/images/kotlin-no-multiple-inheritance-diamond.gif)
+
+> `D().foo()` 는 `B` 와 `C` 의 구현 중 어느 쪽인지 정해지지 않고, 필드가 있으면 `A` 의 상태가 `D` 안에 한 벌인지 두 벌인지도 따져야 합니다.
 
 Kotlin 은 클래스 상속을 하나로 제한해서 이 문제를 아예 만들지 않습니다. 상위 클래스를 둘 쓰면 컴파일러가 거부합니다.
 
@@ -63,6 +65,10 @@ class Frog : Walker, Swimmer {
 Frog().move()  // walk, swim
 ```
 
+![Frog 가 Walker 와 Swimmer 의 move() 충돌을 override 와 super 지정으로 풀어 walk, swim 을 출력하는 과정](@/assets/images/kotlin-no-multiple-inheritance-super.gif)
+
+> `override` 안에서 `super<Walker>` 와 `super<Swimmer>` 로 부모를 지정해 부르면 출력은 walk, swim 입니다.
+
 한쪽만 쓰거나 둘을 이어서 부르거나 전혀 새로 구현하는 것도 모두 `override` 안에서 정할 수 있습니다. Java 에서 같은 상황은 `Walker.super.move()` 로 적습니다. 문법만 다르고 충돌을 호출하는 쪽이 명시하게 하는 방식은 같습니다.
 
 ## 인터페이스에는 상태가 없습니다
@@ -74,7 +80,11 @@ interface S { var state: Int = 0 }  // 컴파일 오류: 인터페이스 프로�
 interface HasCount { val count: Int get() = 1 }  // 접근자만 있으면 가능
 ```
 
-프로퍼티는 추상으로 두거나 다른 멤버로 계산하는 접근자로만 구현합니다. 값을 실제로 저장하는 필드는 구현 클래스에서 만들어야 하므로, 인터페이스를 여러 개 구현해도 저장 공간이 겹치지 않습니다. 충돌할 수 있는 것은 메서드 구현뿐이고 위에서 본 `super<타입>` 으로 해결됩니다.
+![인터페이스에서는 초기값이 들어갈 칸이 없어 튕기고 접근자는 값을 계산하며 필드는 구현 클래스에만 생기는 과정](@/assets/images/kotlin-no-multiple-inheritance-interface-state.gif)
+
+> 인터페이스에는 값이 들어갈 칸이 없고, 필드는 구현 클래스에서만 채워집니다.
+
+프로퍼티는 추상으로 두거나 다른 멤버로 계산하는 접근자로만 구현합니다. 값을 저장하는 필드는 구현 클래스에서만 만들어지므로 인터페이스를 여러 개 구현해도 저장 공간이 겹치지 않습니다. 충돌할 수 있는 것은 메서드 구현뿐이고 위에서 본 `super<타입>` 으로 해결됩니다.
 
 ## 위임으로 조합합니다
 
@@ -97,7 +107,11 @@ s.log("x")        // log: x
 println(s.get("a")) // 1
 ```
 
-`Service` 는 두 클래스를 상속하지 않았지만 두 인터페이스의 기능을 모두 갖습니다. 협력 객체를 바꾸려면 생성자에 다른 구현을 넘기면 되므로 테스트에서 가짜 구현을 끼우기도 쉽습니다.
+![Service 가 Logger 와 Cache 객체를 생성자로 받아 log 와 get 호출을 넘기고 새 Service 에 가짜 구현을 넘겨 교체하는 과정](@/assets/images/kotlin-no-multiple-inheritance-delegation.gif)
+
+> `Service` 는 두 클래스를 상속하지 않았지만 두 인터페이스의 기능을 모두 갖습니다.
+
+협력 객체를 바꾸려면 생성자에 다른 구현을 넘기면 되므로 테스트에서 가짜 구현을 끼우기도 쉽습니다.
 
 위임에는 상속과 다른 점이 하나 있습니다. 위임 대상은 자기를 감싼 클래스를 모릅니다. 감싼 쪽에서 메서드 하나를 재정의해도 위임 대상 내부의 호출은 자기 구현을 부릅니다.
 
@@ -113,7 +127,11 @@ println(Derived(Base()).name())   // derived
 println(Derived(Base()).greet())  // hi base
 ```
 
-`greet()` 는 위임 대상 `Base` 안에서 실행되므로 `Derived` 의 `name()` 을 거치지 않습니다. 상속이라면 `hi derived` 가 나옵니다. 템플릿 메서드처럼 하위 클래스의 재정의에 기대는 설계는 위임으로 옮기면 동작이 달라집니다.
+![상속에서는 greet() 안의 name() 이 Derived 로 내려가 hi derived, 위임에서는 Base 안에 머물러 hi base 가 나오는 호출 경로](@/assets/images/kotlin-no-multiple-inheritance-delegate-self.gif)
+
+> `greet()` 는 위임 대상 `Base` 안에서 실행되므로 `Derived` 의 `name()` 을 거치지 않고, 상속이라면 `hi derived` 가 나옵니다.
+
+템플릿 메서드처럼 하위 클래스의 재정의에 기대는 설계는 위임으로 옮기면 동작이 달라집니다.
 
 ## 상속보다 합성
 
