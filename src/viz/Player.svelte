@@ -9,15 +9,22 @@
     frames,
     caption,
     frame,
+    stepCount = () => 0,
+    stepMs = () => 140,
   }: {
     frames: F[];
     caption: (f: F) => string;
-    frame: Snippet<[F]>;
+    frame: Snippet<[F, number]>;
+    stepCount?: (f: F) => number;
+    stepMs?: (f: F) => number;
   } = $props();
 
   const SPEEDS = [0.5, 1, 2];
   const total = frames.length;
   let i = $state(0);
+  let k = $state(Infinity);
+  const n = $derived(stepCount(frames[i]));
+  const sub = $derived(Math.max(0, Math.min(k, n - 1)));
   let playing = $state(false);
   let speed = $state(0.5);
   let userPaused = false;
@@ -28,6 +35,7 @@
 
   function play() {
     if (i >= total - 1) i = 0;
+    k = reduced ? Infinity : 0;
     playing = true;
   }
   function pause() {
@@ -41,9 +49,11 @@
     pause();
     userPaused = true;
     i = Math.min(total - 1, Math.max(0, i + d));
+    k = Infinity;
   }
   function restart() {
     i = 0;
+    k = Infinity;
     userPaused = false;
     if (visible && !reduced) play();
     else pause();
@@ -52,9 +62,18 @@
   $effect(() => {
     if (!playing) return;
     const cur = i;
-    const t = setTimeout(() => {
-      i = (cur + 1) % total;
-    }, 550 / speed);
+    const cs = sub;
+    const inSteps = cs < n - 1;
+    const t = setTimeout(
+      () => {
+        if (inSteps) k = cs + 1;
+        else {
+          i = (cur + 1) % total;
+          k = reduced ? Infinity : 0;
+        }
+      },
+      (inSteps ? stepMs(frames[cur]) : 550) / speed
+    );
     return () => clearTimeout(t);
   });
 
@@ -90,7 +109,7 @@
   tabindex="0"
   {onkeydown}
 >
-  <div class="stage">{@render frame(frames[i])}</div>
+  <div class="stage">{@render frame(frames[i], sub)}</div>
   <p class="caption" aria-live="polite">{caption(frames[i])}</p>
   <div class="bar">
     <button
@@ -132,6 +151,7 @@
     max={total - 1}
     bind:value={i}
     oninput={() => {
+      k = Infinity;
       pause();
       userPaused = true;
     }}

@@ -135,3 +135,175 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.equal(validate(TYPO, "warn"), "warn");
   assert.equal(validate(V2, "error"), "ok");
 }
+
+{
+  const log = await import("../src/viz/net/kafkaLog.ts");
+  const grp = await import("../src/viz/net/kafkaGroup.ts");
+  const isr = await import("../src/viz/net/kafkaIsr.ts");
+  assert.equal(log.base.length, 3);
+  assert.equal(grp.idleConsumers(5, grp.PARTITIONS), 2);
+  assert.equal(grp.idleConsumers(2, grp.PARTITIONS), 0);
+  assert.equal(isr.RF, 3);
+  assert.ok(isr.writable(2));
+  assert.ok(!isr.writable(1));
+}
+
+{
+  const { GOOD, BAD, rebuilt } = await import("../src/viz/net/dockerBuild.ts");
+  assert.deepEqual(rebuilt(BAD, 1), [false, true, true, true]);
+  assert.deepEqual(rebuilt(GOOD, 3), [false, false, false, true, true]);
+  assert.deepEqual(rebuilt(GOOD, 1), [false, true, true, true, true]);
+}
+
+{
+  const { DESIRED, diff } = await import("../src/viz/net/k8sReconcile.ts");
+  const { STEPS, withinLimits, REPLICAS } = await import("../src/viz/net/k8sRollout.ts");
+  const { startupBudget } = await import("../src/viz/net/k8sProbes.ts");
+  const { desired, TARGET } = await import("../src/viz/net/k8sHpa.ts");
+  assert.equal(diff(DESIRED, 2), 1);
+  assert.equal(diff(DESIRED, 4), -1);
+  assert.ok(STEPS.every(withinLimits));
+  assert.deepEqual([STEPS[0].v1, STEPS.at(-1)!.v2], [REPLICAS, REPLICAS]);
+  assert.equal(startupBudget(), 150);
+  assert.equal(TARGET, 70);
+  assert.equal(desired(2, 105), 3);
+  assert.equal(desired(3, 70), 3);
+  assert.equal(desired(3, 35), 2);
+  assert.equal(desired(2, 10), 2);
+}
+
+{
+  const a = await import("../src/viz/net/jenkinsArchitecture.ts");
+  const p = await import("../src/viz/net/jenkinsPipeline.ts");
+  const r = await import("../src/viz/net/jenkinsRelease.ts");
+  const pl = await import("../src/viz/net/jenkinsPlugins.ts");
+  const k = await import("../src/viz/net/jenkinsK8sAgent.ts");
+  const l = await import("../src/viz/net/jenkinsLibrary.ts");
+  assert.equal(a.BUILT_IN_EXECUTORS, 0);
+  assert.deepEqual(a.AGENTS.map((x) => x.executors), [2, 1, 1]);
+  assert.equal(p.POST.length, 6);
+  assert.equal(p.POST[p.POST.length - 1], "cleanup");
+  assert.equal(r.LTS_WEEKS, 12);
+  assert.deepEqual(r.PATCHES.map((x) => x.v), ["2.580.1", "2.580.2"]);
+  const end = r.JAVA.map((j) => r.X(j.end[0], j.end[1]));
+  assert.ok(end[0] < end[1] && end[1] < end[2]);
+  assert.deepEqual(r.JAVA.map((j) => j.end.join("-")), ["2026-3", "2027-9", "2029-9"]);
+  assert.equal(pl.CHAIN.length, 5);
+  assert.deepEqual([...k.POD], ["jnlp", "builder"]);
+  assert.equal(k.FIXED_AGENTS, 3);
+  assert.deepEqual(l.LIB_DIRS.map((d) => d.dir), ["vars/", "src/", "resources/"]);
+  assert.deepEqual(l.BRANCHES.filter((b) => b.jenkinsfile).length, 2);
+}
+
+{
+  const { LEVELS, MG_DEPTH } = await import("../src/viz/net/cloudHierarchy.ts");
+  const { SUD_SERIES, sudApplies } = await import("../src/viz/net/cloudPricing.ts");
+  const { CREDITS, FREE_E2_REGIONS, e2Free } = await import("../src/viz/net/cloudFreeTier.ts");
+  assert.deepEqual([LEVELS.aws.length, LEVELS.azure.length, LEVELS.gcp.length], [3, 5, 3]);
+  assert.equal(MG_DEPTH, 6);
+  assert.deepEqual(SUD_SERIES, ["N1", "N2", "N2D", "C2", "M1", "M2"]);
+  assert.ok(sudApplies("N2"));
+  assert.ok(!sudApplies("E2"));
+  assert.deepEqual({ ...CREDITS }, { aws: 200, azure: 200, gcp: 300 });
+  assert.equal(FREE_E2_REGIONS.length, 3);
+  assert.ok(e2Free("us-central1"));
+  assert.ok(!e2Free("asia-northeast3"));
+}
+// 수치·상태를 주장하는 viz 없음: assert 추가 불필요
+// 수치 주장 viz 없음: assert 블록 불필요
+{
+  const { BYTES, ratio } = await import("../src/viz/net/xjStructure.ts");
+  assert.equal(ratio(BYTES.minified.xmlEl, BYTES.minified.json), 1.77);
+  assert.equal(ratio(BYTES.minified.xmlAttr, BYTES.minified.json), 1.23);
+  assert.ok(BYTES.indented.xmlAttr < BYTES.indented.json);
+  assert.ok(BYTES.gzip.json < BYTES.gzip.xmlAttr && BYTES.gzip.xmlAttr < BYTES.gzip.xmlEl);
+}
+{
+  const apis = await Promise.all(
+    ["apisStyleCalls", "apisWebhookVerify", "apisStickySession", "apisTlsHa", "apisGraphqlOps"].map(
+      (n) => import(`../src/viz/net/${n}.ts`)
+    )
+  );
+  assert.deepEqual(apis.map((m) => m.viz.scenes().length), [6, 7, 5, 6, 5]);
+  assert.ok(apis.every((m) => m.viz.scenes().every((s: { caption: string }) => s.caption.length > 0)));
+}
+{
+  const b = await import("../src/viz/net/honoBenchmark.ts");
+  assert.ok(b.FASTIFY.get > b.EXPRESS.get && b.FASTIFY.post > b.EXPRESS.post);
+  assert.ok(b.ELYSIA_BUN > b.HONO_BUN);
+  assert.equal(b.barW(b.FASTIFY.get, b.FASTIFY.get), 360);
+  assert.ok(b.barW(b.EXPRESS.get, b.FASTIFY.get) < 360);
+  const v = await import("../src/viz/net/honoVersions.ts");
+  assert.deepEqual({ ...v.LATEST }, { Hono: "4.13.17", Express: "5.3.0", Fastify: "5.12.8", Elysia: "2.0.0-rc.4", NestJS: "12.4.0" });
+}
+{
+  const { SOURCE, times10 } = await import("../src/viz/net/wfMonoFlux.ts");
+  const { mvcThreads } = await import("../src/viz/net/wfChoice.ts");
+  assert.deepEqual(times10(SOURCE), [10, 20, 30]);
+  assert.equal(mvcThreads(0), 1);
+  assert.equal(mvcThreads(1), 8);
+  assert.ok(mvcThreads(0.6) > mvcThreads(0.2));
+}
+{
+  const { readFileSync } = await import("node:fs");
+  const md = readFileSync(new URL("../src/content/posts/ddd-basics.md", import.meta.url), "utf8");
+  const kt = [...md.matchAll(/```kotlin\n([\s\S]*?)```/g)].map((m) => m[1]).join("\n");
+  const cm = await import("../src/viz/net/dddContextMap.ts");
+  const rel = await import("../src/viz/net/dddRelations.ts");
+  const vo = await import("../src/viz/net/dddValueObject.ts");
+  const flow = await import("../src/viz/net/dddOrderFlow.ts");
+  assert.deepEqual(
+    cm.MEANINGS.map((x) => x[1]),
+    ["주문한 사람", "결제 수단의 소유자", "수령인"]
+  );
+  assert.deepEqual(cm.LINKS, rel.EXAMPLE_LINKS);
+  for (const p of [
+    "Partnership",
+    "Shared Kernel",
+    "Customer/Supplier",
+    "Conformist",
+    "Anticorruption Layer",
+    "Open-host Service",
+    "Published Language",
+    "Separate Ways",
+    "Big Ball of Mud",
+  ])
+    assert.ok(
+      md.includes(p) && rel.viz.scenes().some((s) => s.svg.includes(p)),
+      p
+    );
+  assert.ok(vo.valid(0, "KRW"));
+  assert.ok(!vo.valid(-1, "KRW"));
+  assert.ok(!vo.valid(100, "KR"));
+  assert.deepEqual(
+    vo.GUARDS.map((g) => g.site),
+    ["init", "init", "plus", "plus"]
+  );
+  assert.ok(kt.includes("require(currency == other.currency)"));
+  const svc = kt.slice(kt.indexOf("class ConfirmOrderService"));
+  const at = ["findById(", "order.confirm()", "orders.save(", "pullEvents()"].map(
+    (k) => svc.indexOf(k)
+  );
+  assert.ok(at.every((v, i) => v > (at[i - 1] ?? -1)));
+  assert.deepEqual(
+    flow.STEPS.map((s) => s.split("(")[0].split(".").pop()),
+    ["findById", "confirm", "save", "pullEvents"]
+  );
+}
+{
+  const { RINGS } = await import("../src/viz/net/archDependencyRule.ts");
+  assert.deepEqual(
+    RINGS.map(([n]) => n),
+    ["Entities", "Use Cases", "Interface Adapters", "Frameworks and Drivers"]
+  );
+  const { QTY, UNIT } = await import("../src/viz/net/archTestFake.ts");
+  assert.equal(QTY * UNIT, 1000);
+}
+{
+  const { rebuilt } = await import("../src/viz/net/smonoAffected.ts");
+  const { owners } = await import("../src/viz/net/smonoCodeowners.ts");
+  assert.deepEqual(rebuilt("domain-core").sort(), ["batch-worker", "domain-core", "order-api"]);
+  assert.deepEqual(rebuilt("common-web").sort(), ["common-web", "order-api"]);
+  assert.equal(owners("libs/domain-core/Order.kt"), "@example-org/order-team @example-org/platform");
+  assert.equal(owners("apps/admin-api/Main.kt"), "@example-org/platform");
+}

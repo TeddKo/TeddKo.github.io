@@ -1,4 +1,12 @@
-import { arrow, line, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  arrow,
+  circle,
+  moveAlong,
+  rect,
+  text,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
 
 /** d: c 는 클라이언트 → 서버, s 는 서버 → 클라이언트. x0 는 출발, x1 은 도착 위치. */
 export type Msg = {
@@ -79,55 +87,145 @@ export const clientCount = (r: Row) => r.msgs.filter(m => m.d === "c").length;
 export const serverCount = (r: Row) =>
   r.msgs.filter(m => m.d === "s" && !m.trailer).length;
 
-const H = 336;
-const RH = 76;
+const A = 130;
+const B = 550;
+const YC = 104;
+const YS = 152;
+const M = 4;
+const GAP = 2;
+const SP = 16;
+const SM = 80;
 
-function row(i: number, r: Row, upTo: number, active: boolean): string {
-  const y = 4 + i * RH;
-  const lc = y + 34;
-  const ls = y + 58;
-  let g = rect(4, y, 672, 70, active ? "cmp" : "panel", 8);
-  g +=
-    text(14, y + 16, r.sig, "mono sm", "start") +
-    text(666, y + 16, r.name, "b hot", "end");
-  g +=
-    text(14, lc + 4, "클라이언트", "sm mut", "start") +
-    text(14, ls + 4, "서버", "sm mut", "start");
-  g +=
-    line(80, lc, 660, lc, "wire faint") + line(80, ls, 660, ls, "wire faint");
-  for (const m of r.msgs) {
-    if (m.step > upTo) continue;
-    if (m.d === "c") g += arrow(m.x0, lc, m.x1, ls, "wire hot");
-    else {
-      g += arrow(
-        m.x0,
-        ls,
-        m.x1,
-        lc,
-        m.trailer ? "wire blue dash" : "wire blue"
-      );
-      if (m.trailer)
-        g += text(m.x1 + 6, y + 28, "grpc-status: 0", "mono sm blue", "start");
+type Slot = { m: Msg; start: number };
+
+/** 이전 단계 메시지가 다 도착한 뒤 다음 단계가 출발하고, 트레일러는 마지막에 간다. */
+function schedule(r: Row): Slot[] {
+  const out: Slot[] = [];
+  let step = -1;
+  let base = 0;
+  let idx = 0;
+  for (const m of r.msgs.filter(x => !x.trailer)) {
+    if (m.step !== step) {
+      step = m.step;
+      base = out.length ? Math.max(...out.map(s => s.start)) + M : 0;
+      idx = 0;
+    }
+    out.push({ m, start: base + idx++ * GAP });
+  }
+  const t = r.msgs.find(x => x.trailer)!;
+  out.push({ m: t, start: Math.max(...out.map(s => s.start)) + M });
+  return out;
+}
+
+const total = (r: Row) => Math.max(...schedule(r).map(s => s.start)) + M;
+
+const stage = (head: string, name: string, over: string, on = false) =>
+  text(20, 24, head, "mono sm", "start") +
+  text(660, 24, name, "b hot", "end") +
+  rect(20, 72, 90, 110, "box", 8) +
+  text(65, 132, "클라이언트", "b") +
+  rect(570, 72, 90, 110, "box", 8) +
+  text(615, 132, "서버", "b") +
+  rect(A - 10, 78, B - A + 20, 98, on ? "cmp" : "panel", 8) +
+  text(340, 196, "HTTP/2 스트림 1개", "sm mut") +
+  arrow(A, YC, B, YC, "wire faint") +
+  arrow(B, YS, A, YS, "wire faint") +
+  over;
+
+/** 프레임 f 에서 메시지 점이 날아가는 중이거나 도착해 쌓인 모습. */
+function frameAt(r: Row, name: string, f: number): string {
+  const sl = schedule(r);
+  let g = "";
+  let kc = 0;
+  let ks = 0;
+  for (const { m, start } of sl) {
+    const t = Math.min(1, Math.max(0, (f - start + 1) / M));
+    if (f < start) {
+      if (!m.trailer) m.d === "c" ? kc++ : ks++;
+      continue;
+    }
+    if (m.trailer) {
+      const x1 = A + SP * ks + 64;
+      const x = B + (x1 - B) * t;
+      g +=
+        rect(x - 52, YS - 13, 104, 26, "off", 6) +
+        text(x, YS + 4, "grpc-status: 0", "mono sm");
+    } else if (m.d === "c") {
+      const x = A + (B - SP * kc - A) * t;
+      g += circle(x, YC, 6, "act");
+      kc++;
+    } else {
+      const x = B + (A + SP * ks - B) * t;
+      g += circle(x, YS, 6, "bluebox");
+      ks++;
     }
   }
-  return g;
+  return stage(r.sig, name, g);
 }
 
 const legend = () =>
-  arrow(40, 322, 70, 322, "wire hot") +
-  text(76, 326, "요청 메시지 (클라이언트 → 서버)", "sm mut", "start") +
-  arrow(290, 322, 320, 322, "wire blue") +
-  text(326, 326, "응답 메시지 (서버 → 클라이언트)", "sm mut", "start") +
-  arrow(540, 322, 570, 322, "wire blue dash") +
-  text(576, 326, "트레일러", "sm mut", "start");
+  circle(40, 232, 6, "act") +
+  text(52, 236, "요청 메시지", "sm mut", "start") +
+  circle(160, 232, 6, "bluebox") +
+  text(172, 236, "응답 메시지", "sm mut", "start") +
+  rect(280, 221, 44, 22, "off", 6) +
+  text(332, 236, "트레일러", "sm mut", "start");
 
-/** active 행 번호와 그 행에서 보일 step 까지. 앞 행은 전부, 뒤 행은 비움. */
-function frame(active: number, step: number, foot: string): string {
-  return (
-    ROWS.map((r, i) =>
-      row(i, r, i < active ? 99 : i === active ? step : -1, i === active)
-    ).join("") + foot
+const CAPS = [
+  "요청 하나에 응답 하나가 오고 트레일러로 끝납니다.",
+  "요청 하나에 응답이 여러 개 이어지고 트레일러로 끝납니다.",
+  "청크를 여러 개 보내면 보통 다 받은 뒤 응답 하나가 옵니다.",
+  "양쪽이 서로 독립적으로 보내다 트레일러로 끝납니다.",
+];
+
+function call(i: number): Scene {
+  const r = ROWS[i];
+  const steps = Array.from(
+    { length: total(r) },
+    (_, k) => frameAt(r, r.name, k) + legend()
   );
+  return {
+    svg: steps[steps.length - 1],
+    steps,
+    stepMs: SM,
+    caption: CAPS[i],
+  };
+}
+
+function wrap(): Scene {
+  const tags: [string, number][] = [
+    ["헤더", 200],
+    ["메시지들", 340],
+    ["트레일러", 480],
+  ];
+  const draw = (x: number) => {
+    let g = "";
+    for (const [s, cx] of tags)
+      g +=
+        rect(cx - 45, 114, 90, 24, x >= cx - 6 ? "cmp" : "box", 6) +
+        text(cx, 131, s, "b");
+    return stage(
+      "HTTP/2 연결",
+      "호출 하나",
+      g + rect(A + 10, 148, x - A - 10, 6, "cmp", 3),
+      true
+    );
+  };
+  const steps = moveAlong(
+    [
+      [A + 10, YC],
+      [B - 10, YC],
+    ],
+    9,
+    x => draw(x)
+  );
+  return {
+    svg: steps[steps.length - 1],
+    steps,
+    stepMs: SM,
+    caption:
+      "네 가지 모두 스트림 하나 위의 헤더, 메시지, 트레일러가 차례로 흐릅니다.",
+  };
 }
 
 export const viz: NetViz = {
@@ -135,54 +233,8 @@ export const viz: NetViz = {
   label:
     "gRPC 의 Unary, Server streaming, Client streaming, Bidirectional streaming 호출에서 메시지가 오가는 순서",
   W: 680,
-  H,
+  H: 256,
   scenes(): Scene[] {
-    const out: Scene[] = [
-      {
-        svg: frame(-1, -1, legend()),
-        caption:
-          "gRPC 호출은 네 가지입니다. 요청과 응답 메시지를 몇 개씩 주고받느냐가 다릅니다.",
-      },
-    ];
-    const caps = [
-      [
-        "Unary 는 요청 하나를 보냅니다.",
-        "서버가 응답 하나와 트레일러 grpc-status: 0 으로 끝냅니다. 일반 함수 호출과 같습니다.",
-      ],
-      [
-        "Server streaming 은 요청 하나를 보냅니다.",
-        "서버가 응답을 하나 보냅니다. 아직 호출은 끝나지 않았습니다.",
-        "응답이 계속 흘러오다 서버가 트레일러를 보내면 끝납니다.",
-      ],
-      [
-        "Client streaming 은 클라이언트가 청크를 보내기 시작합니다.",
-        "청크를 계속 보냅니다. 서버는 다 받을 때까지 기다립니다.",
-        "서버가 요약 응답 하나와 트레일러를 보내고 끝납니다.",
-      ],
-      [
-        "Bidirectional 은 양쪽이 한 스트림에 동시에 보냅니다. 클라이언트가 먼저 보냅니다.",
-        "서버 응답이 다음 요청과 엇갈립니다. 양방향의 순서는 서로 독립입니다.",
-        "서버가 마지막 메시지와 트레일러로 스트림을 끝냅니다.",
-      ],
-    ];
-    caps.forEach((cs, i) =>
-      cs.forEach((cap, step) =>
-        out.push({ svg: frame(i, step, legend()), caption: cap })
-      )
-    );
-    out.push({
-      svg: frame(
-        99,
-        99,
-        text(
-          340,
-          326,
-          "네 가지 모두 HTTP/2 연결 위 스트림 하나: 헤더 → 메시지들 → 트레일러",
-          "sm b hot"
-        )
-      ),
-      caption: "네 가지 모두 HTTP/2 연결의 스트림 하나 위에서 동작합니다.",
-    });
-    return out;
+    return [...ROWS.map((_, i) => call(i)), wrap()];
   },
 };

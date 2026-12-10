@@ -17,9 +17,13 @@ Spring Boot 3.4 는 2024년 11월 21일에 나와 Spring Framework 6.2 를 사�
 
 ## 구성하는 방식
 
-Spring Boot 의 중심에는 auto-configuration 이 있습니다. 문서의 설명대로 클래스패스에 있는 jar 의존성을 보고 애플리케이션을 자동으로 구성합니다. HSQLDB 가 클래스패스에 있고 DB 연결 빈을 직접 정의하지 않았다면 인메모리 데이터베이스를 구성해 주는 식입니다. 이 구성은 침습적이지 않습니다. 직접 `DataSource` 빈을 추가하면 기본 임베디드 DB 지원이 물러납니다. 필요 없는 자동 구성 클래스는 `exclude` 로 끌 수 있고 `--debug` 로 실행하면 어떤 자동 구성이 왜 적용되었는지 조건 리포트로 확인할 수 있습니다.
+Spring Boot 의 중심에는 auto-configuration 이 있습니다. 문서의 설명대로 클래스패스에 있는 jar 의존성을 보고 애플리케이션을 자동으로 구성하며, 이 구성은 침습적이지 않습니다. 필요 없는 자동 구성 클래스는 `exclude` 로 끌 수 있고, `--debug` 로 실행하면 어떤 자동 구성이 왜 적용되었는지 조건 리포트로 확인할 수 있습니다. Kotlin 클래스는 기본이 `final` 이어서 프록시가 필요한 Spring 어노테이션 클래스를 열어 줄 `kotlin-spring` 플러그인이 필요한데, start.spring.io 가 만든 프로젝트에는 이 플러그인이 기본으로 켜져 있습니다. JSON 처리에는 Jackson 의 Kotlin 모듈이 필요하며 클래스패스에 있으면 자동으로 등록됩니다. Spring Boot 3.4 는 Kotlin 1.7 이상을 요구하고 적절한 버전을 의존성 관리로 맞춰 줍니다.
 
-Ktor 는 반대 방향에서 시작합니다. Ktor 는 기본으로 활성화하는 플러그인이 하나도 없고 직렬화, 압축, 헤더, 쿠키 같은 기능을 필요한 만큼 `install()` 로 설치합니다. 서버를 띄우는 코드와 설치한 기능이 코드에 그대로 드러나는 구조입니다.
+![HSQLDB 가 클래스패스에 있고 DataSource 빈이 없으면 인메모리 DB 를 구성하고, DataSource 빈을 직접 정의하면 기본 임베디드 DB 지원이 물러나며, Ktor 는 install() 로 필요한 플러그인만 설치한다](@/assets/images/spring-vs-ktor-config.gif)
+
+> DataSource 빈을 직접 정의하면 기본 임베디드 DB 지원이 물러나고, Ktor 는 설치한 플러그인만 서버에 들어갑니다.
+
+Ktor 는 반대 방향에서 시작합니다. 기본으로 활성화하는 플러그인이 하나도 없고 직렬화, 압축, 헤더, 쿠키 같은 기능을 필요한 만큼 `install()` 로 설치하므로 서버를 띄우는 코드와 설치한 기능이 코드에 그대로 드러납니다.
 
 ```kotlin
 fun main() {
@@ -66,23 +70,21 @@ data class UserResponse(val id: Long, val name: String)
 
 두 예제는 Kotlin 2.0.21, Ktor 3.0.3, Spring Boot 3.4.1(`spring-boot-starter-web` 과 `kotlinx-coroutines-reactor`) 기준입니다. Spring 쪽 코드가 짧아 보이는 것은 웹 서버, JSON 변환, 라우팅이 모두 자동 구성에 들어 있기 때문입니다. Ktor 쪽에서는 `ContentNegotiation` 설치와 포트 지정이 코드에 보입니다. Ktor 는 `embeddedServer` 를 직접 호출하는 방식 외에 설정 파일(YAML 또는 HOCON)에 모듈 함수를 나열하는 방식으로도 서버를 띄울 수 있습니다. 프로젝트 생성기(start.ktor.io)에서는 엔진과 함께 설정 스타일을 고를 수 있습니다.
 
-Kotlin 과 맞물리는 부분에는 Spring 쪽에 준비 작업이 하나 더 있습니다. Kotlin 클래스는 기본이 `final` 이어서 프록시가 필요한 Spring 어노테이션 클래스를 열어 줄 `kotlin-spring` 플러그인이 필요합니다. start.spring.io 가 만든 프로젝트에는 이 플러그인이 기본으로 켜져 있습니다. JSON 처리에는 Jackson 의 Kotlin 모듈이 필요하며 클래스패스에 있으면 자동으로 등록됩니다. Spring Boot 3.4 는 Kotlin 1.7 이상을 요구하고 적절한 버전을 의존성 관리로 맞춰 줍니다.
-
 ## 요청이 핸들러에 닿기까지
 
-두 프레임워크의 요청 처리 구조는 그림으로 나란히 놓으면 차이가 드러납니다.
+Spring MVC 는 front controller 패턴으로 설계되어 있습니다. 중앙의 서블릿인 `DispatcherServlet` 이 요청 처리의 공통 알고리즘을 제공하고 실제 작업은 설정 가능한 위임 컴포넌트가 맡으며, 이 모든 앞단에는 서블릿 컨테이너의 `Filter` 가 있습니다. Ktor 의 플러그인은 요청·응답과 애플리케이션 로직 사이에 놓이고 라우팅조차 하나의 플러그인입니다. 직접 만드는 플러그인은 `createApplicationPlugin` 으로 정의합니다.
 
-![Spring MVC 는 Servlet 컨테이너, Filter 체인, DispatcherServlet, HandlerMapping 과 Interceptor 를 거쳐 컨트롤러 메서드에 닿고, Ktor 는 엔진, ApplicationCall, 설치한 플러그인, Routing 을 거쳐 핸들러에 닿는다](@/assets/images/spring-vs-ktor-pipeline.png)
+![Spring MVC 요청이 Filter, DispatcherServlet, HandlerMapping 이 돌려준 인터셉터를 거쳐 컨트롤러에 닿고, Ktor 요청은 플러그인을 하나 이상 지나 핸들러에 닿고 응답이 플러그인을 다시 거친다. 플러그인 범위와 훅도 보여 준다](@/assets/images/spring-vs-ktor-pipeline.gif)
 
-Spring MVC 는 front controller 패턴으로 설계되어 있습니다. 중앙의 서블릿인 `DispatcherServlet` 이 요청 처리의 공통 알고리즘을 제공하고 실제 작업은 설정 가능한 위임 컴포넌트가 맡습니다. 요청에 맞는 핸들러를 찾는 `HandlerMapping` 은 핸들러와 함께 앞뒤 처리를 위한 인터셉터 목록도 돌려줍니다. 이 모든 앞단에는 서블릿 컨테이너의 `Filter` 가 있습니다.
-
-Ktor 의 플러그인은 요청·응답과 애플리케이션 로직 사이에 놓입니다. 요청은 핸들러로 가기 전에 설치된 플러그인을 하나 이상 거치고 핸들러가 처리한 뒤 응답이 나가기 전에 다시 플러그인을 거칩니다. 라우팅조차 하나의 플러그인입니다. 플러그인은 애플리케이션 전체에 설치할 수도 있고 특정 라우트에만 설치할 수도 있으며 라우트에 설치한 설정이 전역 설정보다 우선합니다. 직접 만드는 플러그인은 `createApplicationPlugin` 으로 정의하고 `onCall`, `onCallReceive`, `onCallRespond` 같은 훅에 로직을 걸면 됩니다.
+> Ktor 플러그인은 전역이나 특정 라우트에 설치하며 라우트 설정이 우선합니다.
 
 ## 의존성 주입
 
-Spring 에서 DI 는 프레임워크 자체입니다. 컨테이너가 빈을 만들고 연결하며 문서는 Kotlin 에서도 `val` 읽기 전용 프로퍼티를 이용한 생성자 주입을 권합니다. 생성자가 하나뿐인 클래스는 `@Autowired` 없이도 자동으로 주입됩니다.
+Spring 에서 DI 는 프레임워크 자체입니다. 컨테이너가 빈을 만들고 연결하며, 문서는 Kotlin 에서도 `val` 읽기 전용 프로퍼티를 이용한 생성자 주입을 권합니다. 생성자가 하나뿐인 클래스는 `@Autowired` 없이도 자동으로 주입됩니다. Ktor 3.0 에는 내장 DI 가 없어서 Koin 같은 외부 라이브러리를 플러그인으로 설치해 씁니다. Koin 은 `install(Koin) { modules(appModule) }` 로 설치하고 핸들러 안에서는 `call.get<UserService>()` 처럼 꺼냅니다. 다만 Koin 안정판(4.0.x)의 `koin-ktor` 는 Ktor 2.3 을 대상으로 빌드되어 있어 Ktor 3.0 과 함께 쓰면 라우트에서 `inject()` 할 때 `NoClassDefFoundError` 가 납니다. Ktor 3 대응은 4.1.0 베타의 `koin-ktor3` 아티팩트로 제공되고 있으므로 베타를 쓰거나 의존성을 직접 연결해야 합니다. 직접 연결한다면 서비스를 만들어 라우팅 함수에 인자로 넘기면 되고, 연결 코드는 `Application.module()` 안에 명시적으로 남습니다.
 
-Ktor 3.0 에는 내장 DI 가 없어서 Koin 같은 외부 라이브러리를 플러그인으로 설치해 씁니다. Koin 은 `install(Koin) { modules(appModule) }` 로 설치하고 핸들러 안에서는 `call.get<UserService>()` 처럼 꺼냅니다. 다만 Koin 안정판(4.0.x)의 `koin-ktor` 는 Ktor 2.3 을 대상으로 빌드되어 있어 Ktor 3.0 과 함께 쓰면 라우트에서 `inject()` 할 때 `NoClassDefFoundError` 가 납니다. Ktor 3 대응은 4.1.0 베타의 `koin-ktor3` 아티팩트로 제공되고 있으므로 베타를 쓰거나 의존성을 직접 연결해야 합니다. 직접 연결한다면 서비스를 만들어 라우팅 함수에 인자로 넘기면 되고, 연결 코드는 `Application.module()` 안에 명시적으로 남습니다.
+![Spring 컨테이너가 생성자에 서비스를 주입하고, Ktor 3.0 에서는 Koin 같은 외부 라이브러리를 설치해 꺼내며, koin-ktor 4.0.x 는 NoClassDefFoundError 가 나고 koin-ktor3 4.1.0 베타는 대응한다](@/assets/images/spring-vs-ktor-di.gif)
+
+> Spring 은 컨테이너가 생성자로 주입하고, Ktor 3.0 은 Koin 같은 외부 라이브러리를 설치해 꺼내거나 직접 연결합니다.
 
 ## 라우팅
 
@@ -90,17 +92,27 @@ Spring 은 어노테이션이 매핑 정보를 선언합니다. 컨트롤러 메
 
 Ktor 의 라우팅은 DSL 입니다. `routing { }` 안에서 `get`, `post` 같은 동사 함수로 경로와 핸들러를 정의하고 `route("/users") { }` 로 경로를 묶으며 블록을 중첩해 세그먼트를 쌓습니다. 경로 파라미터는 `{login}`, 선택 파라미터는 `{login?}`, 나머지 경로는 `{...}` 로 표현하고 `call.parameters` 로 읽습니다. 라우트를 `Route` 의 확장 함수로 빼면 최상위 블록을 짧게 유지할 수 있습니다. 어노테이션 리플렉션 없이 코드가 곧 라우팅 테이블이므로 경로가 어디서 어디로 이어지는지 코드를 따라가며 읽을 수 있습니다.
 
+![Ktor 요청 경로가 중첩한 route 블록을 따라 내려가 id 를 채우고, {login?} 과 {...} 패턴에 맞으며, Spring 은 @PathVariable 로 바인딩하고, 라우트를 Route 확장 함수로 뺀다](@/assets/images/spring-vs-ktor-routing.gif)
+
+> Ktor 는 중첩한 블록이 경로를 이어 붙이고, Spring 은 어노테이션이 매핑하고 @PathVariable 이 값을 바인딩합니다.
+
 ## 비동기 모델과 코루틴
 
-Ktor 는 처음부터 코루틴 위에 만들어졌고 핸들러 블록과 `call.respond` 가 모두 일시 중단 함수라서 별도 설정 없이 코루틴 안에서 코드를 쓸 수 있습니다. Kotlin 문서가 Ktor 를 소개하면서 코루틴을 먼저 내세우는 것도 그 때문입니다. 코루틴 자체는 [코루틴의 CPS 변환과 상태 기계](/posts/kotlin-coroutines-cps/)에서 다뤘습니다.
+Ktor 는 처음부터 코루틴 위에 만들어졌고 핸들러 블록과 `call.respond` 가 모두 일시 중단 함수라서 별도 설정 없이 코루틴 안에서 코드를 쓸 수 있습니다. Kotlin 문서가 Ktor 를 소개하면서 코루틴을 먼저 내세우는 것도 그 때문입니다. 코루틴 자체는 [코루틴의 CPS 변환과 상태 기계](/posts/kotlin-coroutines-cps/)에서 다뤘습니다. Spring 의 코루틴 지원은 기존 모델에 얹는 방식입니다. Spring Framework 문서에 따르면 `kotlinx-coroutines-core` 와 `kotlinx-coroutines-reactor` 가 클래스패스에 있을 때 Spring MVC 와 WebFlux 의 어노테이션 컨트롤러에서 `suspend` 함수와 `Flow` 반환을 쓸 수 있고, 위 예제의 `suspend fun get` 이 그 경우입니다. 다만 Spring MVC 에서 `suspend` 를 써도 서버 스택은 서블릿 기반 그대로여서 JPA 같은 블로킹 호출이 사라지지는 않습니다. 서버 전체를 논블로킹으로 만들고 싶다면 [Spring WebFlux](/posts/spring-webflux/)로 스택을 바꿔야 합니다. JDK 21 의 [가상 스레드](/posts/java-virtual-threads/)는 이 선택지와는 다른 방향으로 스레드 수의 한계를 완화합니다.
 
-Spring 의 코루틴 지원은 기존 모델에 얹는 방식입니다. Spring Framework 문서에 따르면 `kotlinx-coroutines-core` 와 `kotlinx-coroutines-reactor` 가 클래스패스에 있을 때 Spring MVC 와 WebFlux 의 어노테이션 컨트롤러에서 `suspend` 함수와 `Flow` 반환을 쓸 수 있습니다. 위 예제의 `suspend fun get` 이 그 경우입니다. 다만 Spring MVC 에서 `suspend` 를 써도 서버 스택은 서블릿 기반 그대로여서 JPA 같은 블로킹 호출이 사라지지는 않습니다. 서버 전체를 논블로킹으로 만들고 싶다면 [Spring WebFlux](/posts/spring-webflux/)로 스택을 바꿔야 합니다. JDK 21 의 [가상 스레드](/posts/java-virtual-threads/)는 이 선택지와는 다른 방향으로 스레드 수의 한계를 완화합니다.
+![Ktor 의 suspend 핸들러가 멈춘 사이 스레드가 다른 요청을 처리하고, Spring MVC 는 서블릿 스택의 JPA 블로킹 호출에 스레드가 묶이며, WebFlux 는 논블로킹 호출까지, JDK 21 가상 스레드는 스레드 수 한계 완화로 대응한다](@/assets/images/spring-vs-ktor-coroutine.gif)
+
+> suspend 가 멈춘 사이 Ktor 스레드는 다른 요청을 이어 갈 수 있고, 서블릿 스택은 블로킹 호출에 스레드가 묶입니다.
 
 ## 서버 엔진
 
-Ktor 는 엔진을 선택하는 구조입니다. 지원 엔진은 Netty, Jetty, Tomcat, CIO 이며 앞의 셋은 JVM 전용에 HTTP/2 를 지원합니다. CIO(Coroutine-based I/O)는 JVM 외에 Kotlin/Native 와 GraalVM 에서도 쓸 수 있지만 HTTP/2 는 지원하지 않습니다. WAR 로 서블릿 컨테이너에 배포하는 `ServletApplicationEngine` 도 있습니다.
+Ktor 는 엔진을 선택하는 구조입니다. 지원 엔진은 Netty, Jetty, Tomcat, CIO 입니다. CIO(Coroutine-based I/O)는 JVM 외에 Kotlin/Native 와 GraalVM 에서도 쓸 수 있는 엔진이고, WAR 로 서블릿 컨테이너에 배포하는 `ServletApplicationEngine` 도 있습니다.
 
 Spring Boot 는 서블릿 애플리케이션에 임베디드 Tomcat, Jetty, Undertow 를 지원하고 WebFlux 에서는 Reactor Netty, Tomcat, Jetty, Undertow 를 지원합니다.
+
+![Ktor 엔진 Netty, Jetty, Tomcat, CIO 가 HTTP/2, JVM, Kotlin/Native, GraalVM 요청을 받거나 튕겨 내고, WAR 가 ServletApplicationEngine 에서 서블릿 컨테이너로 배포된다](@/assets/images/spring-vs-ktor-engine.gif)
+
+> Netty, Jetty, Tomcat 은 JVM 전용에 HTTP/2 를 지원하고, CIO 는 HTTP/2 를 지원하지 않습니다.
 
 ## 생태계와 테스트
 

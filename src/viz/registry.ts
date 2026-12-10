@@ -69,8 +69,153 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
     import("./dart/NullSafetyPromotion.svelte"),
   "effective-kotlin-4-sequence-vs-iterable": () =>
     import("./kotlin/SequenceVsIterable.svelte"),
-  "cqrs-event-stream-projection": () =>
-    import("./server/EventProjection.svelte"),
-  "spring-webflux-event-loop": () => import("./server/EventLoop.svelte"),
+  "cqrs-event-sourcing-split": () => import("./net/CqrsSplit.svelte"),
+  "cqrs-event-sourcing-version": () => import("./net/CqrsVersion.svelte"),
+  "cqrs-event-sourcing-replay": () => import("./net/CqrsReplay.svelte"),
+  "cqrs-event-sourcing-outbox": () => import("./net/CqrsOutbox.svelte"),
+  "cqrs-event-sourcing-account": () => import("./net/CqrsAccount.svelte"),
+  "cqrs-event-sourcing-saga": () => import("./net/CqrsSaga.svelte"),
+  "cqrs-event-stream-projection": () => import("./net/CqrsProjection.svelte"),
+  "ddd-basics-context-map": () => import("./net/DddContextMap.svelte"),
+  "ddd-basics-relations": () => import("./net/DddRelations.svelte"),
+  "ddd-basics-value-object": () => import("./net/DddValueObject.svelte"),
+  "ddd-basics-aggregate": () => import("./net/DddAggregate.svelte"),
+  "ddd-basics-rules": () => import("./net/DddRules.svelte"),
+  "ddd-basics-order-flow": () => import("./net/DddOrderFlow.svelte"),
+  "monolith-vs-microservices-shapes": () => import("./net/MvmShapes.svelte"),
+  "monolith-vs-microservices-db-per-service": () =>
+    import("./net/MvmDbPerService.svelte"),
+  "monolith-vs-microservices-saga": () => import("./net/MvmSaga.svelte"),
+  "monolith-vs-microservices-network": () => import("./net/MvmNetwork.svelte"),
+  "monolith-vs-microservices-conway": () => import("./net/MvmConway.svelte"),
+  "monolith-vs-microservices-strangler": () =>
+    import("./net/MvmStrangler.svelte"),
+  "server-layered-hexagonal-clean-layered-deps": () =>
+    import("./net/ArchLayeredDeps.svelte"),
+  "server-layered-hexagonal-clean-hex-ports": () =>
+    import("./net/ArchHexPorts.svelte"),
+  "server-layered-hexagonal-clean-dependency-rule": () =>
+    import("./net/ArchDependencyRule.svelte"),
+  "server-layered-hexagonal-clean-inversion": () =>
+    import("./net/ArchInversion.svelte"),
+  "server-layered-hexagonal-clean-layered-vs-hex": () =>
+    import("./net/ArchLayeredVsHex.svelte"),
+  "server-layered-hexagonal-clean-test-fake": () =>
+    import("./net/ArchTestFake.svelte"),
+  "server-layered-hexagonal-clean-onion": () =>
+    import("./net/ArchOnion.svelte"),
+  "server-layered-hexagonal-clean-map-chain": () =>
+    import("./net/ArchMapChain.svelte"),
+  "server-monorepo-layout": () => import("./net/SmonoLayout.svelte"),
+  "server-monorepo-conventions": () => import("./net/SmonoConventions.svelte"),
+  "server-monorepo-catalog": () => import("./net/SmonoCatalog.svelte"),
+  "server-monorepo-speed": () => import("./net/SmonoSpeed.svelte"),
+  "server-monorepo-affected": () => import("./net/SmonoAffected.svelte"),
+  "server-monorepo-codeowners": () => import("./net/SmonoCodeowners.svelte"),
   "gitflow-timeline": () => import("./git/GitFlow.svelte"),
+  "apache-kafka-partition-log": () => import("./net/KafkaLog.svelte"),
+  "apache-kafka-acks": () => import("./net/KafkaAcks.svelte"),
+  "apache-kafka-consumer-group": () => import("./net/KafkaGroup.svelte"),
+  "apache-kafka-replication-isr": () => import("./net/KafkaIsr.svelte"),
+  "apache-kafka-delivery": () => import("./net/KafkaDelivery.svelte"),
+  "apache-kafka-share-group": () => import("./net/KafkaShareGroup.svelte"),
+  "docker-isolation": () => import("./net/DockerIsolation.svelte"),
+  "docker-layers": () => import("./net/DockerLayers.svelte"),
+  "docker-build": () => import("./net/DockerBuild.svelte"),
+  "docker-run-chain": () => import("./net/DockerRunChain.svelte"),
+  "docker-platform": () => import("./net/DockerPlatform.svelte"),
+  "docker-compose": () => import("./net/DockerCompose.svelte"),
+  "kubernetes-control-plane-flow": () => import("./net/K8sApplyFlow.svelte"),
+  "kubernetes-reconcile-loop": () => import("./net/K8sReconcile.svelte"),
+  "kubernetes-rolling-update": () => import("./net/K8sRollout.svelte"),
+  "kubernetes-service-types": () => import("./net/K8sService.svelte"),
+  "kubernetes-probes": () => import("./net/K8sProbes.svelte"),
+  "kubernetes-hpa": () => import("./net/K8sHpa.svelte"),
+  "jenkins-architecture": () => import("./net/JenkinsArchitecture.svelte"),
+  "jenkins-pipeline": () => import("./net/JenkinsPipeline.svelte"),
+  "jenkins-shared-library": () => import("./net/JenkinsLibrary.svelte"),
+  "jenkins-release": () => import("./net/JenkinsRelease.svelte"),
+  "jenkins-plugins": () => import("./net/JenkinsPlugins.svelte"),
+  "jenkins-k8s-agent": () => import("./net/JenkinsK8sAgent.svelte"),
+  "aws-azure-gcp-hierarchy": () => import("./net/CloudHierarchy.svelte"),
+  "aws-azure-gcp-iam": () => import("./net/CloudIam.svelte"),
+  "aws-azure-gcp-pricing": () => import("./net/CloudPricing.svelte"),
+  "aws-azure-gcp-free-tier": () => import("./net/CloudFreeTier.svelte"),
+  "aws-azure-gcp-firebase": () => import("./net/CloudFirebase.svelte"),
+  "aws-azure-gcp-containers": () => import("./net/CloudContainers.svelte"),
+  "client-server-protocols-stack": () => import("./net/CspStack.svelte"),
+  "client-server-protocols-http-hol": () => import("./net/CspHttpHol.svelte"),
+  "client-server-protocols-quic-migration": () =>
+    import("./net/CspQuic.svelte"),
+  "client-server-protocols-websocket": () => import("./net/CspWs.svelte"),
+  "client-server-protocols-sse": () => import("./net/CspSse.svelte"),
+  "client-server-protocols-push": () => import("./net/CspPush.svelte"),
+  "ws-was-api-server-roles": () => import("./net/WswasRoles.svelte"),
+  "ws-was-api-server-edge-roles": () => import("./net/WswasEdge.svelte"),
+  "ws-was-api-server-layout": () => import("./net/WswasLayout.svelte"),
+  "ws-was-api-server-ajp-ghostcat": () => import("./net/WswasAjp.svelte"),
+  "ws-was-api-server-nginx-proxy": () => import("./net/WswasNginx.svelte"),
+  "ws-was-api-server-embedded-server": () =>
+    import("./net/WswasEmbedded.svelte"),
+  "xml-to-json-timeline": () => import("./net/XjTimeline.svelte"),
+  "xml-to-json-structure": () => import("./net/XjStructure.svelte"),
+  "xml-to-json-model": () => import("./net/XjModel.svelte"),
+  "xml-to-json-xxe": () => import("./net/XjXxe.svelte"),
+  "xml-to-json-gaps": () => import("./net/XjGaps.svelte"),
+  "api-styles-and-load-balancing-soap-rest-rpc-flow": () =>
+    import("./net/ApisStyleCalls.svelte"),
+  "api-styles-and-load-balancing-webhook-verify": () =>
+    import("./net/ApisWebhookVerify.svelte"),
+  "api-styles-and-load-balancing-sticky-session": () =>
+    import("./net/ApisStickySession.svelte"),
+  "api-styles-and-load-balancing-tls-lb-failover": () =>
+    import("./net/ApisTlsHa.svelte"),
+  "api-styles-and-load-balancing-graphql-ops": () =>
+    import("./net/ApisGraphqlOps.svelte"),
+  "hono-express-fastify-elysia-nestjs-runtime-layers": () =>
+    import("./net/HonoRuntimeLayers.svelte"),
+  "hono-express-fastify-elysia-nestjs-middleware": () =>
+    import("./net/HonoMiddleware.svelte"),
+  "hono-express-fastify-elysia-nestjs-validation": () =>
+    import("./net/HonoValidation.svelte"),
+  "hono-express-fastify-elysia-nestjs-di": () => import("./net/HonoDi.svelte"),
+  "hono-express-fastify-elysia-nestjs-benchmark": () =>
+    import("./net/HonoBenchmark.svelte"),
+  "hono-express-fastify-elysia-nestjs-versions": () =>
+    import("./net/HonoVersions.svelte"),
+  "server-js-jvm-php-python-event-loop": () =>
+    import("./net/SjvmEventLoop.svelte"),
+  "server-js-jvm-php-python-threads": () => import("./net/SjvmThreads.svelte"),
+  "server-js-jvm-php-python-php-worker": () => import("./net/SjvmPhp.svelte"),
+  "server-js-jvm-php-python-python-gil": () =>
+    import("./net/SjvmPython.svelte"),
+  "server-js-jvm-php-python-ruby-puma": () => import("./net/SjvmRuby.svelte"),
+  "server-js-jvm-php-python-type-strip": () =>
+    import("./net/SjvmTypeStrip.svelte"),
+  "mysql-oracle-postgresql-mvcc": () => import("./net/DbmsMvcc.svelte"),
+  "mysql-oracle-postgresql-isolation": () =>
+    import("./net/DbmsIsolation.svelte"),
+  "mysql-oracle-postgresql-upsert": () => import("./net/DbmsUpsert.svelte"),
+  "mysql-oracle-postgresql-license": () => import("./net/DbmsLicense.svelte"),
+  "mysql-oracle-postgresql-rank": () => import("./net/DbmsRank.svelte"),
+  "supabase-vs-firebase-access-control": () =>
+    import("./net/SupaAccessControl.svelte"),
+  "supabase-vs-firebase-rls-vs-rules": () =>
+    import("./net/SupaRlsVsRules.svelte"),
+  "supabase-vs-firebase-billing": () => import("./net/SupaBilling.svelte"),
+  "supabase-vs-firebase-realtime": () => import("./net/SupaRealtime.svelte"),
+  "supabase-vs-firebase-lockin": () => import("./net/SupaLockin.svelte"),
+  "spring-vs-ktor-pipeline": () => import("./net/SkPipeline.svelte"),
+  "spring-vs-ktor-config": () => import("./net/SkConfig.svelte"),
+  "spring-vs-ktor-coroutine": () => import("./net/SkCoroutine.svelte"),
+  "spring-vs-ktor-engine": () => import("./net/SkEngine.svelte"),
+  "spring-vs-ktor-di": () => import("./net/SkDi.svelte"),
+  "spring-vs-ktor-routing": () => import("./net/SkRouting.svelte"),
+  "spring-webflux-thread-vs-eventloop": () =>
+    import("./net/WfThreadModel.svelte"),
+  "spring-webflux-backpressure": () => import("./net/WfBackpressure.svelte"),
+  "spring-webflux-mono-flux": () => import("./net/WfMonoFlux.svelte"),
+  "spring-webflux-profile-flow": () => import("./net/WfProfileFlow.svelte"),
+  "spring-webflux-blocking": () => import("./net/WfBlocking.svelte"),
+  "spring-webflux-choice": () => import("./net/WfChoice.svelte"),
 };

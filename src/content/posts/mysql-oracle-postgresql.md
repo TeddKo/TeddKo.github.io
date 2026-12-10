@@ -17,51 +17,55 @@ tags:
 
 ## 라이선스와 거버넌스
 
-PostgreSQL 은 BSD, MIT 와 비슷한 permissive 라이선스인 PostgreSQL License 로 배포됩니다. 저작권 고지만 남기면 무료로 쓰고 고치고 배포할 수 있습니다. 프로젝트는 영구히 자유 소프트웨어로 두고 라이선스를 바꿀 계획이 없다고 밝힙니다. 특정 기업이 아니라 PostgreSQL Global Development Group 이라는 커뮤니티가 개발합니다.
+PostgreSQL 은 BSD, MIT 와 비슷한 permissive 라이선스인 PostgreSQL License 로 배포되어 저작권 고지만 남기면 무료로 쓰고 고치고 배포할 수 있고, 특정 기업이 아니라 PostgreSQL Global Development Group 이라는 커뮤니티가 개발합니다. 프로젝트는 영구히 자유 소프트웨어로 두고 라이선스를 바꿀 계획이 없다고 밝힙니다. MySQL 은 오픈소스 쪽은 GPLv2 이고 자사 상용 소프트웨어에 MySQL 을 내장해 파는 OEM, ISV 에게는 상용 라이선스를 따로 파는 이중 라이선스이고 소유권이 Oracle 에 있습니다. 서버를 사내에서 쓰는 보통의 경우에는 GPL 로 충분하지만 소유권이 Oracle 에 있다는 건 알고 있어야 합니다. MariaDB 는 그 구조에 대한 대응으로 나온 포크로, 서버는 GPL 계열이고 MariaDB Foundation 이 개발을 지원합니다. Oracle Database 는 상용 제품이라 코어 수, 메모리, 데이터 크기 제한 없이 쓰려면 Enterprise Edition 라이선스가 필요하고, 학습용으로는 무료 에디션 Oracle AI Database Free 가 있습니다.
 
-MySQL 은 이중 라이선스입니다. 오픈소스 쪽은 GPLv2 이고, 자사 상용 소프트웨어에 MySQL 을 내장해 파는 OEM 이나 ISV 에게는 상용 라이선스를 따로 팝니다. 서버를 사내에서 쓰는 보통의 경우에는 GPL 로 충분합니다. 그래도 소유권이 Oracle 에 있다는 건 알고 있어야 합니다.
+![PGDG 커뮤니티 코드가 사용자에게 퍼지고, MySQL 이 GPLv2 와 상용으로 갈라지며, MariaDB 가 포크되고, Oracle Free 는 12GB 에서 막히고 Enterprise 는 코어, 메모리, 데이터 제한이 없는 모습](@/assets/images/mysql-oracle-postgresql-license.gif)
 
-MariaDB 는 그 구조에 대한 대응으로 나온 포크입니다. 서버는 GPL 계열이고 MariaDB Foundation 이 개발을 지원합니다.
-
-Oracle Database 는 상용 제품입니다. 코어 수, 메모리, 데이터 크기 제한 없이 쓰려면 Enterprise Edition 라이선스가 필요합니다. 학습용으로는 무료 에디션 Oracle AI Database Free 가 있고 제약은 CPU 2코어, RAM 2GB, 사용자 데이터 12GB, 호스트당 인스턴스 1개입니다. 12GB 를 넘으면 `ORA-12954` 가 납니다.
+> Oracle AI Database Free 는 CPU 2코어, RAM 2GB, 사용자 데이터 12GB, 호스트당 인스턴스 1개로 제한되고 12GB 를 넘으면 `ORA-12954` 가 납니다.
 
 ## 저장 구조와 MVCC
 
-셋 다 MVCC 로 읽기가 쓰기를 막지 않게 하지만 이전 버전을 두는 곳이 다릅니다.
+셋 다 MVCC 로 읽기가 쓰기를 막지 않게 하지만 이전 버전을 두는 곳이 다릅니다. MySQL 의 InnoDB 는 테이블 자체가 클러스터드 인덱스이고 행을 제자리에서 갱신하며 이전 버전은 undo log 에 둡니다. 행마다 숨은 컬럼 `DB_TRX_ID` 는 마지막 수정 트랜잭션을, `DB_ROLL_PTR` 는 이전 버전 포인터를 담고, 오래 열린 트랜잭션은 undo 를 붙잡으므로 매뉴얼도 주기적인 커밋을 권합니다. Oracle 도 undo segment 에 변경 전 값을 기록하니 구조가 가깝습니다. PostgreSQL 은 이전 행 버전을 undo 가 아니라 힙 안에 그대로 남기고, 어떤 트랜잭션도 더는 볼 수 없는 죽은 버전을 VACUUM 이 회수합니다.
 
-MySQL 의 InnoDB 는 테이블 자체가 클러스터드 인덱스이고 행을 제자리에서 갱신합니다. 이전 버전은 undo log 에 있고, 행마다 숨은 컬럼 `DB_TRX_ID` 와 `DB_ROLL_PTR` 가 마지막 수정 트랜잭션과 이전 버전 포인터를 담습니다. 읽는 쪽은 필요하면 undo 를 따라가 과거 행을 복원합니다. 삭제는 delete-mark 만 해 두고 purge 스레드가 나중에 치웁니다. 오래 열린 트랜잭션은 undo 를 붙잡으므로 매뉴얼도 주기적인 커밋을 권합니다.
+![InnoDB 의 undo log 와 purge, Oracle 의 consistent read clone 과 undo 순환·snapshot too old, PostgreSQL 힙의 죽은 행 버전과 VACUUM·freeze](@/assets/images/mysql-oracle-postgresql-mvcc.gif)
 
-Oracle 도 undo segment 에 변경 전 값을 기록하니 구조가 가깝습니다. 쿼리가 시작된 SCN 이후에 바뀐 블록을 만나면 버퍼에 복사해 undo 를 적용한 consistent read clone 으로 읽습니다. undo 영역은 순환 재사용되기 때문에 오래 도는 쿼리는 필요한 undo 가 덮어써져 `snapshot too old` 를 만날 수 있고, 이걸 줄이는 설정이 undo retention 입니다.
+> 이전 버전을 치우는 주체가 제품마다 다릅니다. InnoDB 는 purge 스레드, Oracle 은 undo 의 순환 덮어쓰기, PostgreSQL 은 VACUUM 입니다.
+
+Oracle 에서 `snapshot too old` 를 줄이는 설정이 undo retention 입니다.
 
 ```sql
 ALTER SYSTEM SET UNDO_RETENTION = 900;
 ```
 
-PostgreSQL 은 완전히 다릅니다. `UPDATE` 나 `DELETE` 는 이전 행 버전을 지우지 않고 힙 안에 남기고, 어떤 트랜잭션도 더는 볼 수 없는 죽은 버전을 `VACUUM` 이 회수합니다. 공식 문서는 autovacuum 을 기본으로 켜 두고 강하게 권장하며, 트랜잭션 ID 가 32비트라 약 20억 트랜잭션마다 오래된 행을 freeze 해야 한다고 설명합니다. 쓰기가 많은 테이블이라면 autovacuum 을 테이블 단위로 조정하는 일이 운영의 한 부분입니다.
+PostgreSQL 은 공식 문서가 autovacuum 을 기본으로 켜 두고 강하게 권장하며, 트랜잭션 ID 가 32비트라 약 20억 트랜잭션마다 오래된 행을 freeze 해야 한다고 설명합니다. 쓰기가 많은 테이블이라면 autovacuum 을 테이블 단위로 조정하는 일이 운영의 한 부분입니다.
 
 ```sql
 ALTER TABLE busy_table SET (autovacuum_vacuum_scale_factor = 0.02);
 ```
 
-![MySQL InnoDB 는 클러스터드 인덱스의 행에서 DB_ROLL_PTR 로 undo log 의 이전 버전을 따라가고 purge 스레드가 나중에 정리하며, Oracle 은 undo segment 를 SCN 이후 바뀐 블록에 적용해 consistent read clone 으로 읽고, PostgreSQL 은 힙에 행 버전을 남겨 두었다가 VACUUM 이 죽은 버전을 회수한다](@/assets/images/mysql-oracle-postgresql-mvcc.png)
-
 PostgreSQL 18 은 2025년 9월 25일에 나왔고 비동기 I/O(AIO) 하위 시스템이 들어왔습니다. 순차 스캔, 비트맵 힙 스캔, vacuum 이 여러 I/O 요청을 동시에 던지고, `io_method` 로 `worker`, `io_uring`, `sync`(18 이전 동작) 중에서 고릅니다. 릴리즈 노트에는 특정 상황에서 최대 3배 향상이라고 나옵니다. 타임스탬프 정렬 UUID 를 만드는 `uuidv7()`, 기본이 virtual 인 generated column, 멀티컬럼 B-tree 의 skip scan 도 같은 릴리즈에 들어 있습니다.
 
 ## 트랜잭션 격리 수준 기본값
 
-애플리케이션 동작에 가장 직접 닿는 차이입니다.
-
-InnoDB 의 기본은 `REPEATABLE READ` 로, 트랜잭션에서 첫 읽기가 만든 스냅샷을 이후 일반 `SELECT` 가 계속 씁니다. PostgreSQL 과 Oracle 은 `READ COMMITTED` 가 기본이라 PostgreSQL 은 문장마다, Oracle 은 쿼리마다 새 스냅샷을 봅니다. PostgreSQL 에서 `REPEATABLE READ` 를 요청하면 스냅샷 격리가 되는데, 다른 트랜잭션이 이미 커밋한 행을 갱신하려 하면 `could not serialize access due to concurrent update` 가 나서 애플리케이션이 트랜잭션을 재시도해야 합니다.
-
-InnoDB 는 같은 `REPEATABLE READ` 안에서도 잠금을 거는 문장(`UPDATE`, `SELECT ... FOR UPDATE`)이 최신 커밋 상태를 읽습니다. 그래서 일반 `SELECT` 와 잠금 문장을 한 트랜잭션에 섞으면 결과가 어긋날 수 있다고 매뉴얼이 경고합니다. 격리 수준은 세션 단위로 바꿀 수 있습니다.
+애플리케이션 동작에 가장 직접 닿는 차이입니다. InnoDB 는 `REPEATABLE READ`, PostgreSQL 과 Oracle 은 `READ COMMITTED` 가 기본이고, 격리 수준은 세션 단위로 바꿀 수 있습니다. InnoDB 는 같은 `REPEATABLE READ` 안에서도 잠금을 거는 문장(`UPDATE`, `SELECT ... FOR UPDATE`)이 최신 커밋 상태를 읽어서, 일반 `SELECT` 와 한 트랜잭션에 섞으면 결과가 어긋날 수 있다고 매뉴얼이 경고합니다.
 
 ```sql
 SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED;
 ```
 
+![InnoDB REPEATABLE READ 는 첫 스냅샷, READ COMMITTED 는 최신 값, PostgreSQL REPEATABLE READ 는 오류 후 재시도, 잠금 문장 FOR UPDATE 는 최신 값](@/assets/images/mysql-oracle-postgresql-isolation.gif)
+
+> 기본값에서는 같은 읽기가 InnoDB 에서는 첫 스냅샷 값, PostgreSQL 과 Oracle 에서는 커밋된 최신 값을 돌려줍니다.
+> PostgreSQL 에서 `REPEATABLE READ` 를 요청하면 스냅샷 격리가 되고, 다른 트랜잭션이 이미 커밋한 행을 갱신하려 하면 `could not serialize access due to concurrent update` 가 나서 애플리케이션이 트랜잭션을 재시도해야 합니다.
+
 ## SQL 기능과 문법 차이
 
 윈도우 함수와 CTE 는 이제 세 제품 모두 평범하게 씁니다. 차이는 방언에서 나옵니다. upsert 하나만 봐도 문법이 셋 다 다릅니다.
+
+![MySQL 유니크 키 중복과 한 행만 갱신, PostgreSQL ON CONFLICT 와 EXCLUDED, Oracle MERGE 의 MATCHED·NOT MATCHED 와 같은 행 두 번 갱신 불가](@/assets/images/mysql-oracle-postgresql-upsert.gif)
+
+> MySQL 은 유니크 키가 여럿인 테이블에서 쓰지 말라는 것이 매뉴얼의 권고입니다.
+> `MERGE` 는 같은 대상 행을 한 문장에서 두 번 갱신할 수 없습니다.
 
 MySQL 은 `ON DUPLICATE KEY UPDATE` 입니다. 새 값을 참조하던 `VALUES(col)` 은 deprecated 라서 행 별칭을 쓰라고 매뉴얼이 안내합니다.
 
@@ -80,7 +84,7 @@ ON CONFLICT (id) DO UPDATE
 SET login_count = users.login_count + EXCLUDED.login_count;
 ```
 
-Oracle 은 표준 SQL 의 `MERGE` 입니다. 소스와 대상을 조인해 맞으면 갱신하고 아니면 삽입합니다.
+Oracle 은 표준 SQL 의 `MERGE` 입니다.
 
 ```sql
 MERGE INTO users t
@@ -90,8 +94,6 @@ WHEN MATCHED THEN UPDATE SET t.login_count = t.login_count + 1
 WHEN NOT MATCHED THEN INSERT (id, name, login_count)
   VALUES (s.id, s.name, 1);
 ```
-
-MySQL 방식은 유니크 키가 여럿인 테이블에서 한 행만 갱신하기 때문에 쓰지 말라는 것이 매뉴얼의 권고입니다. `MERGE` 는 같은 대상 행을 한 문장에서 두 번 갱신할 수 없습니다.
 
 JSON 을 꺼내는 문법도 제각각입니다. PostgreSQL 은 이진 형식 `jsonb` 에 인덱스를 걸 수 있고, MySQL 은 `JSON` 타입과 경로 연산자, Oracle 은 `JSON_VALUE` 같은 함수를 씁니다.
 
@@ -137,7 +139,11 @@ MariaDB 의 LTS 는 12.3(2026년 5월 28일 GA, 커뮤니티 지원 종료 2029�
 
 Oracle 은 이름이 바뀌었습니다. 23ai 의 후속이 Oracle AI Database 26ai 이고, 문서 세트 이름도 같으며 무료 에디션은 Oracle AI Database Free 입니다.
 
-인기 지표로는 DB-Engines 와 Stack Overflow 설문이 자주 인용됩니다. DB-Engines 2026년 11월 랭킹은 Oracle 1096.15점, MySQL 823.23점, Microsoft SQL Server 693.53점, PostgreSQL 689.69점 순이고 MariaDB 는 13위(75.07점)입니다. 1년 전과 비교하면 PostgreSQL 은 38.32점 올랐고 Oracle 은 143.63점, MySQL 은 42.59점 내렸습니다. Stack Overflow Developer Survey 2025 에서는 전체 응답자 기준 PostgreSQL 55.6%, MySQL 40.5%, SQLite 37.5%, MariaDB 22.5%, Oracle 10.6% 로 PostgreSQL 이 가장 많이 쓰는 데이터베이스였습니다. 두 지표의 순위가 다른 건 DB-Engines 점수가 검색, 구인, 언급량으로 계산한 인기도이고 설문은 개발자가 실제로 쓴다고 답한 결과이기 때문입니다.
+인기 지표로는 DB-Engines 와 Stack Overflow 설문이 자주 인용됩니다. 두 지표의 순위가 다른 건 DB-Engines 점수가 검색, 구인, 언급량으로 계산한 인기도이고 설문은 개발자가 실제로 쓴다고 답한 결과이기 때문입니다.
+
+![DB-Engines 2026년 11월 점수와 1년 전 대비 변화, Stack Overflow 2025 설문 응답률을 막대로 그리고 두 지표의 계산 방식이 달라 1위가 갈리는 모습](@/assets/images/mysql-oracle-postgresql-rank.gif)
+
+> DB-Engines 는 2026년 11월 랭킹이고, 설문은 Stack Overflow Developer Survey 2025 의 전체 응답자 기준입니다.
 
 ## 그래서 무엇을 고를까
 
@@ -145,13 +151,15 @@ Oracle 은 이름이 바뀌었습니다. 23ai 의 후속이 Oracle AI Database 2
 
 ![MySQL, Oracle, PostgreSQL 을 라이선스, 이전 버전 위치, 기본 격리 수준, upsert 문법, JSON 접근 방식, 벡터 검색, 복제와 고가용성 항목으로 비교한 표](@/assets/images/mysql-oracle-postgresql-matrix.png)
 
-새 프로젝트에 특별한 제약이 없다면 **PostgreSQL 이 무난합니다.** 라이선스가 자유롭고, PostGIS, pgvector, TimescaleDB 같은 확장이 풍부하고, `jsonb` 와 SQL 기능이 넉넉해서 데이터베이스 하나로 여러 용도를 감당하기 쉽습니다. 대신 쓰기가 많은 테이블은 vacuum 과 트랜잭션 ID 관리를 운영 항목으로 가져가야 합니다.
+새 프로젝트에 특별한 제약이 없다면 **PostgreSQL 이 무난하고**, 데이터베이스를 갈아탄다면 **SQL 문법보다 동작 차이부터** 점검하는 게 먼저입니다.
 
-MySQL(또는 MariaDB)은 읽기 위주의 웹 서비스, 기존 LAMP 계열 자산, MySQL 에 익숙한 운영 팀이 있는 곳에 어울립니다. 기본 격리 수준이 `REPEATABLE READ` 라는 점과 갭 락 동작은 알고 쓰셔야 합니다. 라이선스를 중립적으로 가져가고 싶어서 MariaDB 를 후보에 넣는다면 MySQL 과 호환된다고 가정하지 말고 검증하세요.
+PostgreSQL 은 자유로운 라이선스, PostGIS, pgvector, TimescaleDB 같은 풍부한 확장, `jsonb` 와 SQL 기능 덕에 데이터베이스 하나로 여러 용도를 감당하기 쉽습니다. 대신 쓰기가 많은 테이블은 vacuum 과 트랜잭션 ID 관리를 운영 항목으로 가져가야 합니다.
 
-Oracle 은 이미 Oracle 로 돌아가는 대규모 기간계, RAC 와 Data Guard 같은 상용 고가용성이 필요한 곳, PL/SQL 자산이 큰 조직에서 합리적입니다. 라이선스 비용과 벤더 종속이 크지만 단일 벤더의 기술 지원을 받습니다. 개발과 학습에 쓴다면 Free 에디션의 제한(2코어, 2GB, 12GB)만 염두에 두면 됩니다.
+MySQL 은 읽기 위주 웹 서비스, 기존 LAMP 계열 자산, MySQL 에 익숙한 운영 팀에 맞고, 기본 `REPEATABLE READ` 와 갭 락 동작은 알고 써야 합니다. 라이선스를 중립적으로 가져가고 싶을 때는 MariaDB 가 후보지만 MySQL 과 호환된다고 가정하지 말고 검증해야 합니다.
 
-데이터베이스를 갈아타는 작업이라면 SQL 문법보다 **격리 수준, 시퀀스와 자동 증가 키, 날짜와 NULL 처리 같은 동작 차이부터** 점검하는 게 먼저입니다.
+Oracle 은 이미 Oracle 로 돌아가는 대규모 기간계, RAC 와 Data Guard 같은 상용 고가용성, PL/SQL 자산이 큰 조직이라면 합리적입니다. 라이선스 비용과 벤더 종속이 크지만 단일 벤더의 기술 지원을 받고, 개발과 학습에는 Free 에디션(2코어, 2GB, 12GB 제한)을 쓸 수 있습니다.
+
+갈아탈 때 먼저 볼 동작 차이는 격리 수준, 시퀀스와 자동 증가 키, 날짜와 NULL 처리입니다.
 
 ## 참고 자료
 

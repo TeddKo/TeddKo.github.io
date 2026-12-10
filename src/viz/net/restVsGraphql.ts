@@ -2,8 +2,11 @@ import {
   arrow,
   circle,
   line,
+  lerp,
+  moveAlong,
   rect,
   text,
+  tween,
   type NetViz,
   type Scene,
 } from "./svg.ts";
@@ -68,26 +71,26 @@ export const GQL = {
 };
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
+const unusedOf = (fs: Field[]) => fs.filter(x => !x.used).length;
 
 export function summary() {
   return {
     restTrips: REST.length,
     restKb: round1(REST.reduce((a, c) => a + c.kb, 0)),
-    restUnused: REST.reduce(
-      (a, c) => a + c.fields.filter(x => !x.used).length,
-      0
-    ),
+    restUnused: REST.reduce((a, c) => a + unusedOf(c.fields), 0),
     gqlTrips: 1,
     gqlKb: GQL.kb,
-    gqlUnused: GQL.fields.filter(x => !x.used).length,
+    gqlUnused: unusedOf(GQL.fields),
   };
 }
 
-const H = 350;
+const H = 382;
 const CX = 200;
 const SX = 580;
-const SLOT = 96;
-const Y0 = 34;
+const SLOT = 112;
+const Y0 = 26;
+const M = 4;
+const STEP = 95;
 
 function phone(level: number): string {
   let g =
@@ -142,17 +145,34 @@ function chips(
   return g;
 }
 
-function slot(i: number, c: Call, withRes: boolean): string {
+/** 이동 중인 응답: 폭은 크기(KB), 보라색 비율은 화면이 쓰는 필드 비율. */
+const pw = (c: { kb: number }) => Math.max(8, c.kb * 20);
+function packet(cx: number, y: number, c: { kb: number; fields: Field[] }) {
+  const w = pw(c);
+  const u = (w * c.fields.filter(x => x.used).length) / c.fields.length;
+  return (
+    rect(cx - w / 2, y - 7, w, 14, "off", 3) +
+    rect(cx - w / 2, y - 7, u, 14, "act", 3)
+  );
+}
+
+type Stage = { req?: number; res?: number; chips?: boolean };
+
+function slot(i: number, c: Call, st: Stage): string {
   const y = Y0 + i * SLOT;
   let g =
-    text(390, y + 8, c.req, "mono sm hot") +
-    arrow(CX + 4, y + 14, SX - 4, y + 14, "wire hot");
-  if (withRes) {
+    text(390, y + 4, c.req, "mono sm hot") +
+    arrow(CX + 4, y + 16, SX - 4, y + 16, "wire hot");
+  if (st.res !== undefined || st.chips)
     g +=
-      text(390, y + 30, "200 OK · 응답 약 " + c.kb + " KB (예시)", "sm blue") +
-      arrow(SX - 4, y + 36, CX + 4, y + 36, "wire blue");
-    g += chips(c.fields, 218, y + 46, 80, 8);
+      text(390, y + 34, "200 OK · 응답 약 " + c.kb + " KB (예시)", "sm blue") +
+      arrow(SX - 4, y + 46, CX + 4, y + 46, "wire blue");
+  if (st.chips) {
+    g += chips(c.fields, 218, y + 58, 80, 8);
+    g += text(572, y + 72, "오버페칭 " + unusedOf(c.fields), "sm hot", "start");
   }
+  if (st.req !== undefined) g += circle(st.req, y + 16, 6, "act");
+  if (st.res !== undefined) g += packet(st.res, y + 46, c);
   return g;
 }
 
@@ -164,76 +184,140 @@ const counter = (trips: number, kb: number) =>
     "sm b"
   );
 
-function restScene(level: number, req: boolean): string {
-  const done = req ? level - 1 : level;
-  const kb = REST.slice(0, done).reduce((a, c) => a + c.kb, 0);
-  let g = phone(done) + lanes();
-  for (let i = 0; i < level; i++) g += slot(i, REST[i], i < level - 1 || !req);
-  return g + counter(done, kb);
+/** i 번째 REST 호출: 요청 점이 가고, 응답이 돌아오고, 필드가 정리되며 화면이 찬다. */
+function restFrames(i: number): string[] {
+  const c = REST[i];
+  const y = Y0 + i * SLOT;
+  const kb0 = REST.slice(0, i).reduce((a, x) => a + x.kb, 0);
+  const base = (st: Stage, lvl: number, trips: number, kb: number) => {
+    let g = phone(lvl) + lanes();
+    for (let k = 0; k < i; k++) g += slot(k, REST[k], { chips: true });
+    return g + slot(i, c, st) + counter(trips, kb);
+  };
+  const half = pw(c) / 2 + 6;
+  return [
+    ...moveAlong(
+      [
+        [CX + 10, y + 16],
+        [SX - 10, y + 16],
+      ],
+      M,
+      x => base({ req: x }, i, i, kb0)
+    ),
+    ...moveAlong(
+      [
+        [SX - half, y + 46],
+        [CX + half, y + 46],
+      ],
+      M,
+      x => base({ res: x }, i, i, kb0)
+    ),
+    ...tween(2, t =>
+      t < 1
+        ? base({ chips: true }, i, i, kb0)
+        : base({ chips: true }, i + 1, i + 1, kb0 + c.kb)
+    ),
+  ];
 }
 
-function gqlScene(res: boolean): string {
+function gqlFrames(): string[] {
   const y = 50;
-  let g = phone(res ? 3 : 0) + lanes();
-  g +=
-    text(390, y + 8, "POST /graphql", "mono sm hot") +
-    arrow(CX + 4, y + 14, SX - 4, y + 14, "wire hot");
-  g += rect(218, y + 24, 344, 40, "box", 6);
-  GQL.query.forEach(
-    (q, i) => (g += text(228, y + 41 + i * 15, q, "mono sm", "start"))
-  );
-  if (res) {
+  const base = (st: Stage, lvl: number, trips: number, kb: number) => {
+    let g = phone(lvl) + lanes();
     g +=
-      text(
-        390,
-        y + 84,
-        "200 OK · 응답 약 " + GQL.kb + " KB (예시)",
-        "sm blue"
-      ) + arrow(SX - 4, y + 90, CX + 4, y + 90, "wire blue");
-    g += chips(GQL.fields, 218, y + 100, 84, 5);
-    g += text(
-      390,
-      y + 156,
-      "같은 화면: REST 왕복 " + REST.length + "번 → GraphQL 왕복 1번",
-      "sm mut"
+      text(390, y + 4, "POST /graphql", "mono sm hot") +
+      arrow(CX + 4, y + 16, SX - 4, y + 16, "wire hot");
+    g += rect(218, y + 30, 344, 40, "box", 6);
+    GQL.query.forEach(
+      (q, k) => (g += text(228, y + 47 + k * 15, q, "mono sm", "start"))
     );
-  }
-  return g + counter(res ? 1 : 0, res ? GQL.kb : 0);
+    if (st.res !== undefined || st.chips)
+      g +=
+        text(
+          390,
+          y + 92,
+          "200 OK · 응답 약 " + GQL.kb + " KB (예시)",
+          "sm blue"
+        ) + arrow(SX - 4, y + 104, CX + 4, y + 104, "wire blue");
+    if (st.chips) g += chips(GQL.fields, 218, y + 116, 84, 5);
+    if (st.req !== undefined) g += circle(st.req, y + 16, 6, "act");
+    if (st.res !== undefined) g += packet(st.res, y + 104, GQL);
+    return g + counter(trips, kb);
+  };
+  const half = pw(GQL) / 2 + 6;
+  return [
+    ...moveAlong(
+      [
+        [CX + 10, y + 16],
+        [SX - 10, y + 16],
+      ],
+      5,
+      x => base({ req: x }, 0, 0, 0)
+    ),
+    ...moveAlong(
+      [
+        [SX - half, y + 104],
+        [CX + half, y + 104],
+      ],
+      5,
+      x => base({ res: x }, 0, 0, 0)
+    ),
+    ...tween(3, t =>
+      base({ chips: true }, Math.ceil(t * 3), t < 1 ? 0 : 1, t < 1 ? 0 : GQL.kb)
+    ),
+  ];
 }
 
-function summaryScene(): string {
+/** 막대·점·네모가 0 에서 최종값까지 차오른다. */
+function summaryFrame(k: number): string {
   const s = summary();
-  const col = (
-    x: number,
+  const block = (
+    y0: number,
     title: string,
     hot: boolean,
-    rows: [string, string][]
+    trips: number,
+    kb: number,
+    unused: number
   ) => {
     let g =
-      rect(x, 24, 235, 290, hot ? "cmp" : "panel", 8) +
-      text(x + 117, 52, title, "h");
+      rect(185, y0 - 24, 485, 140, hot ? "cmp" : "panel", 8) +
+      text(200, y0, title, "h", "start");
+    const rows = ["왕복", "응답 크기 (예시)", "안 쓰는 필드"];
     rows.forEach(
-      ([k, v], i) =>
-        (g +=
-          text(x + 117, 96 + i * 74, k, "sm mut") +
-          text(x + 117, 120 + i * 74, v, hot ? "h hot" : "h"))
+      (r, i) => (g += text(200, y0 + 38 + i * 34, r, "sm mut", "start"))
     );
+    const cls = hot ? "act" : "box";
+    for (let d = 0; d < Math.ceil(k * trips); d++)
+      g += circle(344 + d * 20, y0 + 34, 6, cls);
+    g += rect(
+      330,
+      y0 + 56,
+      Math.max(2, k * kb * 19),
+      14,
+      hot ? "act" : "off",
+      3
+    );
+    for (let d = 0; d < Math.round(k * unused); d++)
+      g += rect(330 + d * 15, y0 + 94, 12, 12, "off", 2);
+    g +=
+      text(650, y0 + 38, Math.ceil(k * trips) + "번", "b", "end") +
+      text(650, y0 + 72, round1(k * kb) + " KB", "b", "end") +
+      text(650, y0 + 106, Math.round(k * unused) + "개", "b", "end");
     return g;
   };
   return (
     phone(3) +
-    col(185, "REST", false, [
-      ["왕복", s.restTrips + "번"],
-      ["응답 크기 (예시)", "약 " + s.restKb + " KB"],
-      ["안 쓰는 필드", s.restUnused + "개"],
-    ]) +
-    col(435, "GraphQL", true, [
-      ["왕복", s.gqlTrips + "번"],
-      ["응답 크기 (예시)", "약 " + s.gqlKb + " KB"],
-      ["안 쓰는 필드", s.gqlUnused + "개"],
-    ])
+    block(44, "REST", false, s.restTrips, s.restKb, s.restUnused) +
+    block(204, "GraphQL", true, s.gqlTrips, s.gqlKb, s.gqlUnused)
   );
 }
+
+const scene = (steps: string[], caption: string): Scene => ({
+  svg: steps[steps.length - 1],
+  steps,
+  stepMs: STEP,
+  caption,
+});
 
 export const viz: NetViz = {
   title: "같은 화면을 REST 는 세 번, GraphQL 은 한 번에",
@@ -242,51 +326,24 @@ export const viz: NetViz = {
   W: 680,
   H,
   scenes(): Scene[] {
-    const out: Scene[] = [
-      {
-        svg: phone(0) + lanes() + counter(0, 0),
-        caption:
-          "프로필 화면에는 이름, 최근 글 2개, 팔로워 수가 필요합니다. 먼저 REST 로 채웁니다.",
-      },
+    const s = summary();
+    return [
+      scene(restFrames(0), "GET /users/7 필드 8개 중 name 만 씁니다."),
+      scene(restFrames(1), "글 목록 응답에서 제목만 쓰고 나머지는 남습니다."),
+      scene(restFrames(2), "팔로워 목록 전체를 받아 숫자 128 만 씁니다."),
+      scene(gqlFrames(), "질의와 같은 모양의 응답이 한 번에 옵니다."),
+      scene(
+        Array.from({ length: 8 }, (_, k) => summaryFrame((k + 1) / 8)),
+        "왕복은 " +
+          s.restTrips +
+          "번 대 " +
+          s.gqlTrips +
+          "번, 안 쓰는 필드는 " +
+          s.restUnused +
+          "개 대 " +
+          s.gqlUnused +
+          "개입니다."
+      ),
     ];
-    const caps = [
-      [
-        "사용자 정보부터 GET /users/7 로 요청합니다.",
-        "name 하나만 쓰는데 필드 8개가 전부 옵니다. 안 쓰는 필드는 오버페칭입니다.",
-      ],
-      [
-        "글 목록은 GET /users/7/posts 로 따로 요청합니다.",
-        "글 제목만 필요한데 본문과 날짜까지 함께 옵니다.",
-      ],
-      [
-        "팔로워는 GET /users/7/followers 로 또 요청합니다.",
-        "숫자 128 하나를 보려고 목록 전체를 받습니다. 왕복 3번으로 화면이 완성됩니다.",
-      ],
-    ];
-    for (let i = 1; i <= REST.length; i++) {
-      out.push({ svg: restScene(i, true), caption: caps[i - 1][0] });
-      out.push({ svg: restScene(i, false), caption: caps[i - 1][1] });
-    }
-    out.push({
-      svg: phone(0) + lanes() + counter(0, 0),
-      caption:
-        "이번엔 GraphQL 입니다. 화면에 필요한 모양을 질의 하나로 적습니다.",
-    });
-    out.push({
-      svg: gqlScene(false),
-      caption:
-        "POST /graphql 하나에 name, 글 제목 2개, followerCount 만 적어 보냅니다.",
-    });
-    out.push({
-      svg: gqlScene(true),
-      caption:
-        "응답이 질의와 같은 모양으로 옵니다. 안 쓰는 필드가 없고 왕복은 1번입니다.",
-    });
-    out.push({
-      svg: summaryScene(),
-      caption:
-        "REST 도 요청 셋을 병렬로 보낼 수 있지만 왕복 수와 안 쓰는 필드는 남습니다.",
-    });
-    return out;
   },
 };
