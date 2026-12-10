@@ -294,4 +294,37 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "spring-webflux-profile-flow": () => import("./net/WfProfileFlow.svelte"),
   "spring-webflux-blocking": () => import("./net/WfBlocking.svelte"),
   "spring-webflux-choice": () => import("./net/WfChoice.svelte"),
+  "aac-viewmodel-mvvm-retain-mvvm": () => import("./net/AacvmMvvm.svelte"),
+  "aac-viewmodel-mvvm-retain-store": () => import("./net/AacvmStore.svelte"),
+  "aac-viewmodel-mvvm-retain-owner": () => import("./net/AacvmOwner.svelte"),
+  "aac-viewmodel-mvvm-retain-retain": () => import("./net/AacvmRetain.svelte"),
+  "aac-viewmodel-mvvm-retain-lifespan": () =>
+    import("./net/AacvmLifespan.svelte"),
+  "android-arch-udf-flow": () => import("./net/AcaUdfFlow.svelte"),
+  "android-arch-clean-rings": () => import("./net/AcaCleanRings.svelte"),
+  "android-arch-mapping": () => import("./net/AcaMapping.svelte"),
+  "android-arch-dependency-inversion": () =>
+    import("./net/AcaDepInversion.svelte"),
+  "android-arch-model-mapping": () => import("./net/AcaModelMapping.svelte"),
+  "android-arch-module-wall": () => import("./net/AcaModuleWall.svelte"),
+  "compose-recomposition-donut-hole": () => import("./net/CrsDonut.svelte"),
+  "compose-recomposition-read-phase": () => import("./net/CrsPhases.svelte"),
+  "compose-recomposition-skip-compare": () =>
+    import("./net/CrsPassInstance.svelte"),
+  "compose-stability-module-boundary": () =>
+    import("./net/CrsModuleBoundary.svelte"),
+  "compose-stability-immutable-contract": () =>
+    import("./net/CrsContract.svelte"),
+  "recyclerview-to-lazycolumn-reuse": () => import("./net/RvlcReuse.svelte"),
+  "recyclerview-to-lazycolumn-mapping": () =>
+    import("./net/RvlcMapping.svelte"),
+  "recyclerview-to-lazycolumn-key": () => import("./net/RvlcKey.svelte"),
+  "recyclerview-to-lazycolumn-interop": () =>
+    import("./net/RvlcInterop.svelte"),
+  "recyclerview-to-lazycolumn-androidview": () =>
+    import("./net/RvlcAndroidView.svelte"),
+  "server-driven-ui-flow": () => import("./net/SduiFlow.svelte"),
+  "server-driven-ui-tree": () => import("./net/SduiTree.svelte"),
+  "server-driven-ui-key": () => import("./net/SduiKey.svelte"),
+  "server-driven-ui-cache": () => import("./net/SduiCache.svelte"),
 };
