@@ -15,11 +15,13 @@ tags:
 
 ## 층부터 정리하면
 
-![IP, TCP 와 UDP, TLS 1.3 과 QUIC, HTTP/1.1 과 HTTP/2 와 HTTP/3, REST 와 GraphQL 같은 API 스타일이 층별로 쌓이는 장면. HTTP/3 은 TLS 1.3 을 품은 QUIC(UDP 위)에 얹힘.](@/assets/images/client-server-protocols-stack.gif)
+![REST 요청이 HTTP, TLS 1.3 또는 QUIC, TCP 또는 UDP, IP 를 내려가며 헤더가 붙고, TCP 는 유실을 재전송하지만 UDP 는 그대로 두는 장면.](@/assets/images/client-server-protocols-stack.gif)
 
-> 아래에서 위로 IP, 전송(TCP 또는 UDP), 보안(TLS 1.3 또는 QUIC 에 내장), HTTP 버전, API 스타일 순으로 쌓입니다.
+> 그림에서 HTTP/1.1 과 HTTP/2 요청은 TLS 1.3 을 거쳐 TCP 로, HTTP/3 요청은 TLS 1.3 을 품은 QUIC 을 거쳐 UDP 로 내려갑니다.
 
-전송 계층에서 TCP 는 순서가 보장되는 바이트 스트림을 주고 유실된 패킷을 재전송하는 반면, UDP 는 데이터그램을 던질 뿐 아무것도 보장하지 않습니다. 보안은 TLS 1.3(RFC 8446, 2018년 8월)이 맡습니다.
+전송 계층에서 TCP 는 순서가 보장되는 바이트 스트림을 주고 유실된 패킷을 재전송하는 반면, UDP 는 데이터그램을 던질 뿐 아무것도 보장하지 않습니다. 그래서 UDP 위에서는 신뢰성이 필요하면 직접 만들어야 하는데, 뒤에서 볼 QUIC 이 바로 그걸 한 프로토콜입니다.
+
+보안은 TLS 1.3(RFC 8446, 2018년 8월)이 맡습니다. 1-RTT 핸드셰이크로 암호화된 연결을 세우고, 이전에 접속한 서버라면 첫 번째 비행에 데이터를 실어 보내는 0-RTT 도 가능합니다. 다만 RFC 에는 0-RTT 데이터가 재전송 공격(replay)에 대한 보장이 없다고 분명히 적혀 있어서, 아무 요청이나 0-RTT 로 보내면 안 됩니다. 이 얘기는 HTTP/3 쪽에서 다시 나옵니다.
 
 ## HTTP/1.1 은 텍스트이고 한 번에 하나입니다
 
@@ -44,23 +46,29 @@ Location: /v1/orders/7731
 {"orderId":7731,"status":"PENDING","productId":1001}
 ```
 
-`Host` 헤더는 HTTP/1.1 요청에 반드시 있어야 하고, 본문 길이는 `Content-Length` 나 chunked 전송으로 알려 줍니다. 페이로드가 JSON 이든 XML 이든 이 층은 상관하지 않는데, 형식 선택은 [XML 과 JSON](/posts/xml-to-json/)에서 따로 다뤘습니다.
+`Host` 헤더는 HTTP/1.1 요청에 반드시 있어야 하고, 본문 길이는 `Content-Length` 나 chunked 전송으로 알려 줍니다. 연결은 기본적으로 유지되지만, 한 연결에서 응답은 요청이 나간 순서대로 와야 합니다. 앞 응답이 느리면 뒤 응답이 줄을 서는 셈이라, 브라우저는 서버마다 연결을 여러 개 열어서 이 문제를 우회해 왔습니다. 페이로드가 JSON 이든 XML 이든 이 층은 상관하지 않는데, 형식 선택은 [XML 과 JSON](/posts/xml-to-json/)에서 따로 다뤘습니다.
 
 ## HTTP/2: 연결 하나에 스트림 여러 개
 
-HTTP/2(RFC 9113, 2022년 6월)는 의미는 그대로 두고 표현을 바꿨습니다. 텍스트 대신 바이너리 프레임을 쓰고 요청마다 스트림을 하나씩 부여해서 **한 연결 안에서 여러 요청이 동시에 오갑니다.** 헤더는 HPACK(RFC 7541)으로 압축합니다.
+HTTP/2(RFC 9113, 2022년 6월)는 의미는 그대로 두고 표현을 바꿨습니다. 텍스트 대신 바이너리 프레임을 쓰고 요청마다 스트림을 하나씩 부여해서 **한 연결 안에서 여러 요청이 동시에 오갑니다.** 헤더는 HPACK(RFC 7541)으로 압축합니다. HPACK 은 양쪽이 상태를 공유하는 테이블로 헤더를 줄이는데, 같은 서버로 가는 요청은 Authorization, User-Agent 같은 헤더가 거의 같아서 모바일 회선에서는 작지 않은 이득입니다.
 
-![HTTP/1.1 은 한 연결에서 응답이 요청 순서대로 와 앞이 느리면 뒤가 줄을 서고, HTTP/2 는 스트림 3개가 동시에 가지만 TCP 패킷 하나가 유실되면 모두 멈추며, HTTP/3 은 유실된 스트림만 늦어지는 장면.](@/assets/images/client-server-protocols-http-hol.gif)
+문제는 TCP 입니다. HTTP/2 스펙에도 TCP 레벨의 head-of-line blocking 은 이 프로토콜이 해결하지 않는다고 적혀 있습니다. 스트림은 여러 개여도 아래의 TCP 는 하나의 바이트 스트림이라, 패킷 하나가 유실되면 그게 재전송될 때까지 다른 스트림의 데이터도 같이 멈춥니다. 와이파이에서 LTE 로 넘어가거나 신호가 약한 곳에서 패킷 손실이 잦아지면 이 지연이 체감됩니다.
 
-> HTTP/2 는 순서 대기를 스트림으로 풀었지만 TCP 레벨의 head-of-line blocking 은 남아, 패킷 하나가 유실되면 다른 스트림도 같이 멈춥니다. HTTP/3 은 유실된 스트림만 늦어집니다.
+![HTTP/1.1 은 느린 응답 뒤에 줄을 서고, HTTP/2 는 스트림 3개가 TCP 패킷 하나 유실에 모두 멈추며, HTTP/3 은 유실된 스트림만 늦어지는 장면.](@/assets/images/client-server-protocols-http-hol.gif)
+
+> HTTP/2 는 느린 응답이 뒤를 막는 문제를 스트림으로 풀었지만, 패킷 하나가 유실되면 TCP 위의 스트림이 모두 멈춥니다. HTTP/3 은 유실된 스트림만 늦어집니다.
 
 ## HTTP/3: TCP 를 버리고 QUIC 을 씁니다
 
-HTTP/3(RFC 9114, 2022년 6월)은 HTTP 의미를 TCP 가 아니라 QUIC(RFC 9000, 2021년 5월) 위에 올립니다. QUIC 은 UDP 위에서 스트림 다중화, 스트림별 흐름 제어, 빠른 연결 설정을 제공하고 TLS 1.3 을 안에 품고 있습니다. 신뢰성도 스트림 단위라서 패킷 하나가 유실돼도 **그 스트림만** 늦어집니다.
+HTTP/3(RFC 9114, 2022년 6월)은 HTTP 의미를 TCP 가 아니라 QUIC(RFC 9000, 2021년 5월) 위에 올립니다. QUIC 은 UDP 위에서 스트림 다중화, 스트림별 흐름 제어, 빠른 연결 설정을 제공하고 TLS 1.3 을 안에 품고 있습니다. 요청-응답 쌍마다 QUIC 스트림이 따로 있고 신뢰성도 스트림 단위라서 RFC 9114 는 막히거나 손실이 난 스트림 하나가 다른 스트림의 진행을 막지 않는다고 합니다.
 
-![TCP 는 출발지 IP, 포트, 목적지 IP, 포트로 연결을 식별해 와이파이에서 셀룰러로 넘어가면 끊기고, QUIC 은 연결 ID 로 식별해 경로가 바뀌어도 이어지며, 0-RTT 에는 GET 처럼 반복돼도 되는 요청만 싣는 장면.](@/assets/images/client-server-protocols-quic-migration.gif)
+![와이파이에서 셀룰러로 옮기면 TCP 연결은 끊기고 QUIC 은 연결 ID 로 이어지며, 0-RTT 요청이 복제되면 GET 은 무해하고 POST 는 중복되는 장면.](@/assets/images/client-server-protocols-quic-migration.gif)
 
-> QUIC 은 연결 ID 로 경로가 바뀌어도 연결을 이어 가고, 0-RTT 는 재전송 공격(replay) 때문에 반복돼도 되는 요청에만 씁니다.
+> 0-RTT 패킷이 복제되면 GET 은 조회가 한 번 더 될 뿐이지만 POST 는 주문이 두 번 처리됩니다.
+
+연결 이전(connection migration)은 이렇습니다. TCP 연결은 출발지 IP, 포트, 목적지 IP, 포트로 식별되기 때문에 와이파이에서 셀룰러로 넘어가면 연결이 끊깁니다. QUIC 은 연결 ID 로 연결을 식별해서 경로가 바뀌어도 이어 갈 수 있습니다. RFC 9000 은 이 버전의 QUIC 에서는 클라이언트만 migrate 할 수 있다고 적어 두었습니다. 엘리베이터에서 내려 와이파이가 LTE 로 바뀌는 순간 업로드가 끊기던 경험이 있다면 이게 무슨 얘기인지 아실 겁니다.
+
+핸드셰이크도 짧아집니다. 전송 파라미터와 암호 파라미터를 같이 협상하므로 TCP 핸드셰이크 뒤에 TLS 를 하던 것보다 왕복이 적습니다. 이전에 접속한 서버에는 0-RTT 로 첫 요청을 같이 보낼 수 있지만, TLS 1.3 에서 본 재전송 문제 때문에 GET 처럼 반복돼도 괜찮은 요청에만 써야 합니다. 주문 POST 를 0-RTT 에 실었다가 두 번 처리되면 곤란하니까요.
 
 실무에서 걸리는 건 서버와 클라이언트 라이브러리의 지원 여부입니다. 서버 앞단(CDN, 로드 밸런서)이 HTTP/3 을 받아 주고 클라이언트 스택이 같이 지원해야 하므로, 내 앱의 HTTP 클라이언트가 어떤 버전까지 말하는지는 따로 확인해야 합니다. 안 되는 환경에서는 HTTP/2 나 1.1 로 내려가게 설계되어 있어서, 바꿔도 기능 쪽 위험은 크지 않습니다.
 
@@ -110,9 +118,13 @@ Connection: Upgrade
 Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
 ```
 
-![GET Upgrade 요청과 101 응답의 Sec-WebSocket-Accept, 이어지는 프레임과 ping/pong, HTTP/2 의 확장 CONNECT, 모바일에서 연결이 끊기는 장면과, 재연결은 직접 설계해야 한다는 점.](@/assets/images/client-server-protocols-websocket.gif)
+![GET Upgrade 와 101, HTTP/2 확장 CONNECT, 프레임과 ping/pong, 조용한 연결이 끊기는 모습과 간격을 늘려 재연결해 이어받는 장면.](@/assets/images/client-server-protocols-websocket.gif)
 
-> 서버가 클라이언트 키로 계산한 `Sec-WebSocket-Accept` 를 돌려줘 핸드셰이크를 증명합니다. HTTP/2 는 `Upgrade` 와 101 이 없어 RFC 8441 의 확장 CONNECT 를 씁니다.
+> 서버가 클라이언트 키로 계산한 `Sec-WebSocket-Accept` 를 돌려줘 핸드셰이크를 증명합니다. HTTP/2 는 `Upgrade` 와 101 이 없어 확장 CONNECT 를 씁니다.
+
+서버는 클라이언트의 키에 고정된 GUID 를 붙여 SHA-1 로 해시하고 base64 한 값을 `Sec-WebSocket-Accept` 로 돌려줘서 핸드셰이크를 읽었음을 증명합니다. 이후에는 프레임으로 통신하고, ping/pong 컨트롤 프레임으로 연결이 살아 있는지 확인할 수 있습니다. 클라이언트가 보내는 프레임은 마스킹해야 한다는 규칙도 있는데, 이건 라이브러리가 알아서 처리합니다.
+
+HTTP/2 에는 `Upgrade` 헤더와 101 응답이 없어서 같은 방식이 안 됩니다. 그래서 RFC 8441(2018년 9월)이 확장 CONNECT 를 정의했습니다. 서버가 `SETTINGS_ENABLE_CONNECT_PROTOCOL` 을 1 로 알리면 클라이언트가 `:protocol` 이 `websocket` 인 CONNECT 요청을 보내고, 하나의 HTTP/2 스트림이 WebSocket 연결 역할을 합니다. 덕분에 WebSocket 이 다른 HTTP/2 요청과 연결 하나를 같이 쓸 수 있습니다.
 
 안드로이드에서는 OkHttp 가 WebSocket 클라이언트를 제공합니다.
 
@@ -142,7 +154,7 @@ val socket = client.newWebSocket(request, object : WebSocketListener() {
 })
 ```
 
-`pingInterval` 은 연결 생존 확인용이고, 모바일에서는 NAT 나 통신사 장비가 오래 조용한 연결을 끊어 버리는 일이 흔해 사실상 필수에 가깝습니다. 그리고 `onFailure` 에서의 재연결(백오프, 마지막으로 받은 메시지부터 이어받기)은 라이브러리가 해 주지 않으니 직접 설계해야 합니다.
+`pingInterval` 은 연결 생존 확인용이고, 모바일에서는 NAT 나 통신사 장비가 오래 조용한 연결을 끊어 버리는 일이 흔해 사실상 필수에 가깝습니다. 그리고 `onFailure` 에서의 재연결(백오프, 마지막으로 받은 메시지부터 이어받기)은 라이브러리가 해 주지 않으니 직접 설계해야 합니다. WebSocket 을 쓰는 비용의 대부분이 여기에 있습니다.
 
 ### SSE: 서버에서 클라이언트로 한 방향이면 충분할 때
 
@@ -156,9 +168,11 @@ data: {"orderId":7731,"status":"SHIPPED"}
 : keep-alive
 ```
 
-![서버가 text/event-stream 으로 이벤트를 내려 주고, 콜론으로 시작하는 keep-alive 주석을 보내며, 연결이 끊기면 클라이언트가 Last-Event-ID 로 이어받는 장면.](@/assets/images/client-server-protocols-sse.gif)
+![text/event-stream 으로 이벤트가 내려오고, 콜론 keep-alive 주석은 쌓이지 않으며, 끊기면 Last-Event-ID 로 이어받고, 전송은 HTTP 요청으로 하는 장면.](@/assets/images/client-server-protocols-sse.gif)
 
-> SSE 는 그냥 HTTP 응답이라 인증 헤더, 프록시, 로깅도 기존 HTTP 인프라 그대로 씁니다.
+> 끊기면 클라이언트가 `Last-Event-ID` 로 마지막 id 를 알려 이어받습니다.
+
+콜론으로 시작하는 줄은 주석이라, 중간에서 유휴 연결을 끊는 프록시를 막으려고 15초 정도마다 하나씩 보내라고 표준이 권합니다. 연결이 끊기면 클라이언트가 자동으로 재연결하면서 마지막 이벤트 ID 를 `Last-Event-ID` 헤더로 보내고, `retry:` 로 재연결 간격도 정할 수 있습니다. WebSocket 에서 직접 만들어야 하던 재연결과 이어받기가 규격에 들어 있는 셈입니다. 그냥 HTTP 응답이라 인증 헤더, 프록시, 로깅도 기존 HTTP 인프라 그대로 쓸 수 있습니다.
 
 Ktor 클라이언트에는 SSE 플러그인이 있습니다.
 
@@ -194,15 +208,19 @@ WebTransport 는 HTTP/3 위에서 신뢰성 있는 스트림과 신뢰성 없는
 
 MQTT(OASIS 5.0, 2019년 3월)는 발행-구독 방식의 가벼운 메시징 프로토콜입니다. 클라이언트가 토픽을 구독하면 브로커가 메시지를 전달합니다. QoS 가 세 단계(최대 한 번, 최소 한 번, 정확히 한 번)로 나뉘어 있고 Keep Alive 로 죽은 연결을 감지하며, Will Message 로 비정상 종료를 다른 구독자에게 알릴 수 있습니다. 세션 만료 시간(Session Expiry Interval)을 정해 두면 재접속했을 때 구독 상태를 이어 갈 수 있습니다. 불안정한 회선과 작은 기기를 염두에 두고 만든 규약이라 IoT 쪽에서 많이 쓰이고, 앱에서 쓴다면 센서나 기기 제어 계열일 때입니다. 브라우저에서는 WebSocket 위로 접속합니다.
 
-### 푸시(FCM, APNs)와 배터리
+### 푸시(FCM, APNs)
 
-푸시는 프로토콜이라기보다 OS 벤더가 운영하는 서비스입니다. 안드로이드는 FCM, iOS 는 APNs 를 거칩니다.
+푸시는 프로토콜이라기보다 OS 벤더가 운영하는 서비스입니다. 안드로이드는 FCM, iOS 는 APNs 를 거칩니다. 앱이 서버와 소켓을 계속 열어 두지 않아도 OS 가 하나의 연결로 대신 받아서 깨워 주기 때문에, 배터리 면에서는 이 방식을 이길 수 없습니다. Android 문서도 변경을 폴링하는 대신 FCM 으로 알리고, 알림을 받으면 그때 WorkManager 로 동기화하라고 권합니다. FCM 의 `onMessageReceived` 는 실행 시간이 짧아서 몇 초 안에 끝나지 않는 작업은 WorkManager 에 넘겨야 하고, 앱이 백그라운드일 때는 notification 메시지와 data 메시지의 동작이 서로 다르다는 것도 알아 둘 필요가 있습니다.
 
-![앱이 보이는 동안만 WebSocket 이나 SSE 연결을 유지하고, 백그라운드에서는 FCM 이나 APNs 푸시로 깨운 뒤 onMessageReceived 에서 WorkManager 로 동기화하는 장면.](@/assets/images/client-server-protocols-push.gif)
+### 배터리와 백그라운드
+
+화면이 꺼지고 앱이 백그라운드로 가면 WebSocket 이나 SSE 연결은 유지되지 않을 수 있다고 생각하고 설계하는 편이 맞습니다.
+
+![앱이 보일 때 소켓을 유지하고, 백그라운드에서 소켓을 유지하면 배터리가 줄며, 푸시로 깨운 뒤 WorkManager 로 동기화하는 장면.](@/assets/images/client-server-protocols-push.gif)
 
 > 앱이 보일 때만 실시간 연결을 유지하고, 백그라운드에서는 푸시로 깨운 뒤 필요한 데이터를 가져오는 구성이 가장 흔합니다.
 
-앱이 백그라운드일 때는 notification 메시지와 data 메시지의 동작이 서로 다르다는 것도 알아 둘 필요가 있습니다. 오래 도는 연결이 정말 필요하면 포그라운드 서비스를 쓰게 되는데, 사용자에게 보이는 알림이 필요하고 OS 제약도 많습니다. 그래서 "알림 하나 받으려고 소켓을 상시 유지"는 거의 항상 잘못된 선택입니다.
+오래 도는 연결이 정말 필요하면 포그라운드 서비스를 쓰게 되는데, 사용자에게 보이는 알림이 필요하고 OS 제약도 많습니다. 그래서 "알림 하나 받으려고 소켓을 상시 유지"는 거의 항상 잘못된 선택입니다.
 
 ## 무엇을 고를까
 

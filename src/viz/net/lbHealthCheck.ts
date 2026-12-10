@@ -1,4 +1,14 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  arrow,
+  circle,
+  line,
+  moveAlong,
+  rect,
+  text,
+  tween,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
 
 export const INTERVAL = 5;
 export const UNHEALTHY = 3;
@@ -63,21 +73,43 @@ export function simulate(): Cycle[] {
   });
 }
 
+const YC = [78, 152, 226];
+const LBX = 300;
+const SX = 440;
+const NEW: St = { up: true, fail: 0, ok: 0 };
+const OUT = 2;
+const BACK = 2;
+const REQ = 3;
+
+type Dot = { x: number; y: number; cls: string; r: number };
 type Srv = {
   cls: string;
   note: string;
   hot: boolean;
-  probe: string | null;
+  pips: { n: number; fill: number; cls: string };
+  reply: string;
   bad: boolean;
-  n: number;
-  mode: "ok" | "fail" | "drain" | "none";
+  tag: string;
+  tagCls: string;
+  chips: number[];
 };
-const YC = [78, 152, 226];
+
+/** 실패 누적은 act 점, 복귀 성공 누적은 파란 점으로 채워진다. */
+function pipsOf(s: St, prev: St) {
+  if (s.up) {
+    if (s.fail) return { n: UNHEALTHY, fill: s.fail, cls: "act" };
+    if (!prev.up) return { n: HEALTHY, fill: s.ok, cls: "bluebox" };
+    return { n: UNHEALTHY, fill: 0, cls: "act" };
+  }
+  return s.ok
+    ? { n: HEALTHY, fill: s.ok, cls: "bluebox" }
+    : { n: UNHEALTHY, fill: UNHEALTHY, cls: "act" };
+}
 
 function frame(
   head: string,
-  cfgHot: boolean,
   srv: Srv[],
+  dots: Dot[],
   bottom: string,
   bottomHot: boolean
 ): string {
@@ -92,58 +124,235 @@ function frame(
       "회 · healthy " +
       HEALTHY +
       "회 (예시 값)",
-    cfgHot ? "sm hot b" : "sm mut",
+    "sm mut",
     "end"
   );
   g +=
     rect(16, 126, 80, 48, "box", 8) +
-    text(56, 148, "사용자", "b") +
-    text(56, 164, "요청 ×" + USERS, "sm mut");
-  g += arrow(96, 150, 200, 150, "wire blue");
-  g +=
-    rect(200, 44, 100, 212, "box", 8) +
-    text(250, 146, "LB", "b") +
-    text(250, 163, "로드 밸런서", "sm mut");
+    text(56, 146, "사용자", "b") +
+    text(56, 163, "요청 ×" + USERS, "sm mut");
+  g += arrow(96, 150, 199, 150, "wire blue");
+  g += rect(200, 44, 100, 212, "box", 8) + text(250, 64, "LB", "b");
   srv.forEach((s, i) => {
     const c = YC[i];
-    g += rect(440, c - 28, 160, 56, s.cls, 8);
+    g += line(LBX, c - 10, SX, c - 10, "wire faint");
+    g += line(LBX, c + 12, SX, c + 12, "wire faint");
+    g += rect(SX, c - 28, 160, 56, s.cls, 8);
     g +=
       text(452, c - 4, "S" + (i + 1), "b", "start") +
       text(452, c + 14, s.note, "sm " + (s.hot ? "hot b" : "mut"), "start");
-    if (s.probe !== null) {
-      g +=
-        arrow(300, c - 10, 440, c - 10, "wire hot") +
-        text(370, c - 16, "GET /healthz", "sm mono mut");
+    for (let j = 0; j < s.pips.n; j++)
+      g += circle(512 + j * 16, c - 8, 5, j < s.pips.fill ? s.pips.cls : "box");
+    if (s.reply)
       g += text(
         608,
         c - 6,
-        "← " + s.probe,
+        "← " + s.reply,
         "sm mono b " + (s.bad ? "hot" : "mut"),
         "start"
       );
-    }
-    if (s.mode === "none") {
-      g += text(370, c + 20, "트래픽 제외", "sm mut");
-    } else if (s.mode === "drain") {
-      g += text(370, c + 20, "진행 중 ×" + s.n, "sm blue");
-    } else {
-      g += arrow(
-        300,
-        c + 12,
-        440,
-        c + 12,
-        s.mode === "ok" ? "wire blue" : "wire blue dash"
-      );
-      g += text(
-        370,
-        c + 28,
-        s.mode === "fail" ? "요청 ×" + s.n + " 실패" : "요청 ×" + s.n,
-        "sm " + (s.mode === "fail" ? "hot b" : "blue")
-      );
-    }
+    if (s.tag) g += text(370, c + 28, s.tag, "sm " + s.tagCls);
+    s.chips.forEach(x => (g += circle(x, c - 8, 5, "bluebox")));
   });
   g += text(340, 288, bottom, "sm " + (bottomHot ? "hot b" : "mut"));
+  for (const d of dots) g += circle(d.x, d.y, d.r, d.cls);
   return g;
+}
+
+const view = (
+  s: St,
+  prev: St,
+  note: string,
+  extra: Partial<Srv> = {}
+): Srv => ({
+  cls: s.up ? "box" : "off",
+  note,
+  hot: s.up ? s.fail > 0 || !prev.up : s.ok > 0,
+  pips: pipsOf(s, prev),
+  reply: "",
+  bad: false,
+  tag: "",
+  tagCls: "mut",
+  chips: [],
+  ...extra,
+});
+
+/** 체크 한 주기: 프로브가 나가고(OUT) 돌아오며(BACK) 상태가 바뀐 뒤, 사용자 요청이 새 상태대로 흩어진다(REQ). */
+function round(cyc: Cycle[], i: number): string[] {
+  const c = cyc[i];
+  const prevSt = i ? cyc[i - 1].st : [NEW, NEW, NEW];
+  const prevNote = i
+    ? cyc[i - 1].note
+    : ["UP · 정상", "UP · 정상", "UP · 정상"];
+  const head = "체크 #" + c.n + " · t = " + c.n * INTERVAL + "초";
+  const old = prevSt.map((s, k) => view(s, s, prevNote[k]));
+  const out: string[] = [];
+  const probe = (x: (k: number) => number, k: number): Dot => ({
+    x: x(k),
+    y: YC[k] - 10,
+    cls: c.pass[k] ? "box" : "act",
+    r: 4,
+  });
+  const nowv = (reply: boolean) =>
+    c.st.map((s, k) =>
+      view(s, prevSt[k], c.note[k], {
+        reply: reply ? (c.pass[k] ? "200" : BAD[i]) : "",
+        bad: !c.pass[k],
+      })
+    );
+  const along = (from: number, to: number, n: number, k: number) =>
+    moveAlong(
+      [
+        [from, YC[k] - 10],
+        [to, YC[k] - 10],
+      ],
+      n,
+      (x, y) => ({ x, y, cls: c.pass[k] ? "box" : "act", r: 4 })
+    );
+  const outD = [0, 1, 2].map(k => along(LBX, SX, OUT, k));
+  const backD = [0, 1, 2].map(k => along(SX, LBX, BACK, k));
+  for (let f = 0; f < OUT; f++)
+    out.push(
+      frame(
+        head,
+        old.map(s => ({ ...s, tag: "GET /healthz", tagCls: "mono mut" })),
+        [0, 1, 2].map(k => ({ ...outD[k][f], cls: "box" })),
+        "",
+        false
+      )
+    );
+  for (let f = 0; f < BACK; f++) {
+    const last = f === BACK - 1;
+    const srv = last ? nowv(true) : old;
+    const dots = [0, 1, 2]
+      .filter(k => c.pass[k] || i !== 2)
+      .map(k => (last ? { ...probe(() => LBX, k) } : backD[k][f]));
+    out.push(frame(head, srv, last ? [] : dots, "", false));
+  }
+  const bottom = "실패한 사용자 요청 " + c.failed + "/" + USERS;
+  const paths = c.reqs.map((n, k) =>
+    n
+      ? moveAlong(
+          [
+            [96, 150],
+            [200, 150],
+            [LBX, YC[k] + 12],
+            [SX, YC[k] + 12],
+          ],
+          REQ,
+          (x, y) => ({ x, y, cls: c.pass[k] ? "bluebox" : "act", r: 5 })
+        )
+      : []
+  );
+  for (let f = 0; f < REQ; f++) {
+    const last = f === REQ - 1;
+    const srv = nowv(true).map((s, k) => ({
+      ...s,
+      tag: last
+        ? c.reqs[k] === 0
+          ? "트래픽 제외"
+          : (c.pass[k] ? "요청 ×" : "실패 ×") + c.reqs[k]
+        : "",
+      tagCls: c.reqs[k] === 0 ? "mut" : c.pass[k] ? "blue" : "hot b",
+    }));
+    out.push(
+      frame(
+        head,
+        srv,
+        paths.flatMap(p => (p.length ? [p[f]] : [])),
+        last ? bottom : "",
+        last && c.failed > 0
+      )
+    );
+  }
+  return out;
+}
+
+/** 배포: 새 요청은 S1·S2 로만 가고, S3 의 진행 중 요청 둘이 끝나면 S3 가 풀에서 빠진다. */
+function drain(): string[] {
+  const head = "배포 · connection draining";
+  const up = (): Srv => view(NEW, NEW, "UP · 정상");
+  const s3 = (chips: number[], off: boolean): Srv =>
+    off
+      ? view({ up: false, fail: 0, ok: 0 }, NEW, "제외됨 · 배포 가능", {
+          pips: { n: 0, fill: 0, cls: "act" },
+        })
+      : {
+          ...view(NEW, NEW, "DRAINING · 진행 " + chips.length + "건", {
+            chips,
+            pips: { n: 0, fill: 0, cls: "act" },
+          }),
+          cls: "cmp",
+          hot: true,
+        };
+  const out: string[] = [];
+  const paths = [0, 1].map(k =>
+    moveAlong(
+      [
+        [96, 150],
+        [200, 150],
+        [LBX, YC[k] + 12],
+        [SX, YC[k] + 12],
+      ],
+      REQ + 1,
+      (x, y) => ({ x, y, cls: "bluebox", r: 5 })
+    )
+  );
+  const inflight = [540, 560];
+  paths[0].forEach((_, f) => {
+    const last = f === REQ;
+    out.push(
+      frame(
+        head,
+        [
+          { ...up(), tag: last ? "요청 ×3" : "", tagCls: "blue" },
+          { ...up(), tag: last ? "요청 ×3" : "", tagCls: "blue" },
+          { ...s3(inflight, false), tag: "새 요청 차단", tagCls: "mut" },
+        ],
+        [paths[0][f], paths[1][f]],
+        "",
+        false
+      )
+    );
+  });
+  const leave = (x: number) =>
+    moveAlong(
+      [
+        [x, YC[2] - 8],
+        [SX + 160, YC[2] - 8],
+      ],
+      2,
+      (px, py) => ({ x: px, y: py, cls: "bluebox", r: 5 })
+    );
+  const a = leave(inflight[1]);
+  const keep = (s: Srv) => ({ ...s, tag: "요청 ×3", tagCls: "blue" });
+  a.forEach(d =>
+    out.push(
+      frame(
+        head,
+        [keep(up()), keep(up()), s3([inflight[0]], false)],
+        [d],
+        "",
+        false
+      )
+    )
+  );
+  const b = leave(inflight[0]);
+  b.forEach(d =>
+    out.push(
+      frame(head, [keep(up()), keep(up()), s3([], false)], [d], "", false)
+    )
+  );
+  out.push(
+    frame(
+      head,
+      [keep(up()), keep(up()), s3([], true)],
+      [],
+      "실패한 사용자 요청 0/" + USERS,
+      false
+    )
+  );
+  return out;
 }
 
 export const viz: NetViz = {
@@ -154,98 +363,35 @@ export const viz: NetViz = {
   H: 300,
   scenes(): Scene[] {
     const cyc = simulate();
-    const caps = [
-      "LB 가 5초마다 서버마다 GET /healthz 를 보냅니다. 모두 200 이라 세 서버 모두 UP 입니다.",
-      "S2 가 503 을 돌려줍니다. 실패 1/3 이라 아직 UP 이고, 요청 2개가 S2 로 가서 실패합니다.",
-      "이번에는 응답이 없습니다(timeout). 실패 2/3 에서도 UP 이라 요청 2개가 또 실패합니다.",
-      "세 번째 실패로 S2 가 DOWN 이 됩니다. 이후 요청은 S1 과 S3 로만 갑니다.",
-      "S2 가 살아났지만 성공 1/2 입니다. 아직 DOWN 이라 트래픽은 돌아오지 않습니다.",
-      "성공 2/2 가 되어 S2 가 UP 으로 복귀하고 트래픽도 다시 받습니다.",
+    const mk = (idx: number[], caption: string): Scene => {
+      const steps = idx.flatMap(i => round(cyc, i));
+      return { svg: steps[steps.length - 1], steps, stepMs: 100, caption };
+    };
+    const dr = drain();
+    return [
+      mk(
+        [0],
+        "LB 가 5초마다 서버마다 GET /healthz 를 보내고, 모두 200 이 돌아와 세 서버 모두 UP 입니다."
+      ),
+      mk(
+        [1, 2],
+        "S2 가 503 을 돌려주거나 시간 초과가 나도 실패 2/3 까지는 UP 이라 S2 로 간 요청 2개씩이 실패합니다."
+      ),
+      mk(
+        [3],
+        "세 번째 실패로 S2 가 DOWN 이 되고, 이후 요청은 S1 과 S3 로만 갑니다."
+      ),
+      mk(
+        [4, 5],
+        "S2 의 성공이 2/2 까지 쌓이면 UP 으로 복귀하고 요청도 다시 받습니다."
+      ),
+      {
+        svg: dr[dr.length - 1],
+        steps: dr,
+        stepMs: 100,
+        caption:
+          "배포할 때는 새 요청만 S1 과 S2 로 보내고, S3 의 진행 중 요청이 끝나면 S3 를 뺍니다.",
+      },
     ];
-    const scenes: Scene[] = cyc.map((c, i) => ({
-      svg: frame(
-        "체크 #" + c.n + " · t = " + c.n * INTERVAL + "초",
-        false,
-        c.st.map((s, k) => ({
-          cls: s.up ? "box" : "off",
-          note: c.note[k],
-          hot: s.up ? s.fail > 0 || c.note[k].includes("성공") : s.ok > 0,
-          probe: c.pass[k] ? "200" : BAD[i],
-          bad: !c.pass[k],
-          n: c.reqs[k],
-          mode: c.reqs[k] === 0 ? "none" : c.pass[k] ? "ok" : "fail",
-        })),
-        "실패한 사용자 요청 " + c.failed + "/" + USERS,
-        c.failed > 0
-      ),
-      caption: caps[i],
-    }));
-    const up = (note = "UP · 정상"): Srv => ({
-      cls: "box",
-      note,
-      hot: false,
-      probe: null,
-      bad: false,
-      n: 3,
-      mode: "ok",
-    });
-    scenes.push({
-      svg: frame(
-        "임계값 정하기",
-        true,
-        [0, 1, 2].map(() => ({ ...up(), n: 2 })),
-        "작은 값: 빠른 제외와 복귀 · 큰 값: 순간 흔들림에 둔감",
-        false
-      ),
-      caption:
-        "임계값이 작을수록 빨리 빼고 빨리 넣지만 순간 흔들림에도 빠집니다.",
-    });
-    scenes.push({
-      svg: frame(
-        "배포 · connection draining",
-        false,
-        [
-          up(),
-          up(),
-          {
-            cls: "cmp",
-            note: "DRAINING · 진행 2건",
-            hot: true,
-            probe: null,
-            bad: false,
-            n: 2,
-            mode: "drain",
-          },
-        ],
-        "새 요청은 S1·S2 로만 보내고 S3 의 기존 요청은 끝까지 처리합니다",
-        false
-      ),
-      caption:
-        "배포할 때는 connection draining 을 씁니다. 새 요청은 막고 진행 중 요청은 마저 처리합니다.",
-    });
-    scenes.push({
-      svg: frame(
-        "배포 · connection draining",
-        false,
-        [
-          up(),
-          up(),
-          {
-            cls: "off",
-            note: "제외됨 · 배포 가능",
-            hot: false,
-            probe: null,
-            bad: false,
-            n: 0,
-            mode: "none",
-          },
-        ],
-        "실패한 사용자 요청 0/" + USERS,
-        false
-      ),
-      caption:
-        "진행 중이던 요청이 끝나면 S3 를 뺍니다. 사용자는 실패를 겪지 않습니다.",
-    });
-    return scenes;
   },
 };

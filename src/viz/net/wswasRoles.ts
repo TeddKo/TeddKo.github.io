@@ -1,110 +1,132 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { line, rect, text, type NetViz } from "./svg.ts";
+import { at, chip, node, scene, seg, type Pt } from "./wswasKit.ts";
 
-function row(
-  y: number,
-  q: string,
-  a: string,
-  basis: string,
-  hot: boolean
-): string {
-  return (
-    rect(40, y, 330, 44, hot ? "cmp" : "box", 6) +
-    text(56, y + 27, q, "b", "start") +
-    arrow(372, y + 22, 418, y + 22, hot ? "wire hot" : "wire") +
-    rect(420, y, 120, 44, hot ? "act" : "box", 6) +
-    text(480, y + 27, a, hot ? "b inv" : "b") +
-    text(556, y + 27, basis, "sm mut", "start")
-  );
+const Y = 110;
+const CL: Pt = [65, Y];
+const NG: Pt = [270, Y];
+const SB: Pt = [550, Y];
+
+type St = {
+  dots?: string;
+  web?: boolean;
+  was?: boolean;
+  api?: boolean;
+  bar?: number;
+};
+
+function stage(s: St): string {
+  let g =
+    line(110, Y, 210, Y, "wire") +
+    line(330, Y, 440, Y, "wire") +
+    (s.dots ?? "");
+  g += node(20, Y - 25, 90, 50, "클라이언트");
+  g += node(210, Y - 25, 120, 50, "Nginx");
+  g +=
+    rect(440, Y - 55, 220, 110, "box", 6) +
+    text(550, Y - 36, "Spring Boot", "b");
+  g += rect(470, Y + 12, 160, 8, "panel", 3);
+  if (s.bar) g += rect(470, Y + 12, 160 * s.bar, 8, "act", 3);
+  g += chip([270, Y + 52], 80, "웹 서버", s.web ? "act" : "box");
+  g += chip([505, Y - 8], 66, "WAS", s.was ? "act" : "box");
+  g += chip([595, Y - 8], 76, "API 서버", s.api ? "act" : "box");
+  return g;
 }
 
-function three(hot: number, note: string): string {
-  const q = [
-    "정적 파일을 내주는가",
-    "애플리케이션 코드를 실행하는가",
-    "데이터를 돌려주는가",
+function bars(t: number): string {
+  const base = 190;
+  const h = 28;
+  const cols: [number, string[], string][] = [
+    [190, ["서블릿", "JSP"], "Tomcat"],
+    [490, ["서블릿", "JSP", "EJB", "JMS", "JTA"], "WildFly · WebLogic · JEUS"],
   ];
-  const a = ["웹 서버", "WAS", "API 서버"];
-  const b = ["하는 일 기준", "하는 일 기준", "응답 기준"];
-  let g = text(16, 24, "한 프로세스에 던지는 세 가지 질문", "h", "start");
-  q.forEach((s, i) => (g += row(50 + i * 58, s, a[i], b[i], i === hot)));
-  return g + text(340, 244, note, "b");
+  let g = "";
+  cols.forEach(([cx, items, name]) => {
+    items.forEach((s, i) => {
+      const p = seg(t, i * 0.17, i * 0.17 + 0.2);
+      const y = base - i * h - h * p;
+      g += rect(cx - 70, y, 140, h * p, i < 2 ? "box" : "cmp", 4);
+      if (p === 1) g += text(cx, y + 18, s, "b");
+    });
+    g += text(cx, base + 24, name, "b");
+  });
+  return g;
 }
 
-function pair(l: string[], r: string[], note: string, hot = true): string {
-  let g = "";
-  [l, r].forEach((c, i) => {
-    const x = 40 + i * 330;
-    g += rect(x, 50, 280, 150, i ? "cmp" : "box", 8);
-    g += text(x + 140, 76, c[0], "b");
-    c.slice(1).forEach(
-      (s, j) =>
-        (g += text(
-          x + 140,
-          108 + j * 28,
-          s,
-          j === c.length - 2 || /[가-힣]/.test(s) ? "sm mut" : "mono"
-        ))
-    );
-  });
-  return g + text(340, 244, note, hot ? "b hot" : "b");
+function versions(t: number): string {
+  const out = t > 0.5;
+  const x = out ? 470 - 170 * seg(t, 0.5, 1) : 165 + 305 * seg(t, 0, 0.5);
+  let g =
+    line(340, 70, 340, 190, "wire dash") + text(340, 52, "Jakarta EE 9", "b");
+  g +=
+    rect(30, 70, 270, 120, "box", 8) +
+    rect(380, 70, 270, 120, out ? "off" : "cmp", 8);
+  g +=
+    text(165, 94, "Tomcat 9 이하", "b") +
+    text(165, 112, "Spring Boot 2", "sm mut");
+  g +=
+    text(515, 94, "Tomcat 10 이상", "b") +
+    text(515, 112, "Spring Boot 3", "sm mut");
+  g += chip([165, 140], 70, "javax.*", "box", "sm mono");
+  g += chip([515, 140], 80, "jakarta.*", "box", "sm mono");
+  g += chip([x, 172], 70, "javax.*", "act", "sm mono");
+  if (out) g += text(515, 214, "클래스 못 찾음", "sm hot b");
+  return g;
 }
 
 export const viz: NetViz = {
-  title: "웹 서버, WAS, API 서버는 같은 층위의 분류가 아니다",
+  title:
+    "웹 서버, WAS, API 서버의 역할 구분과 Tomcat 의 범위, javax 와 jakarta",
   label:
-    "웹 서버, WAS, API 서버가 정적 파일, 애플리케이션 코드 실행, 데이터 응답이라는 서로 다른 질문에 따로 답하고 한 프로세스가 셋을 겸하는 과정",
+    "정적 파일 요청은 Nginx 가 내주고 주문 요청은 Spring Boot 가 코드를 실행해 JSON 으로 응답해 WAS 이자 API 서버가 되며, Tomcat 과 풀 스택 서버의 범위 차이, javax 에서 jakarta 로 바뀐 패키지 충돌을 보여 줍니다",
   W: 680,
-  H: 270,
-  scenes(): Scene[] {
+  H: 240,
+  scenes() {
+    const req = (p: Pt, w: number, l: string) =>
+      chip(p, w, l, "bluebox", "sm mono");
     return [
-      {
-        svg: three(-1, "셋 중 하나를 고르는 질문이 아닙니다"),
-        caption:
-          "어떤 프로세스든 이 세 질문에 따로 답할 수 있습니다. 웹 서버와 WAS 는 소프트웨어가 하는 일, API 서버는 돌려주는 응답을 기준으로 한 이름입니다.",
-      },
-      {
-        svg: three(
-          0,
-          "웹 서버: 이 경로는 디스크의 이 파일, 저 경로는 저쪽 서버로 전달"
-        ),
-        caption:
-          "웹 서버는 HTML, CSS, JS, 이미지 같은 정적 파일을 내주고 TLS 종료, 압축, 리다이렉트, 접근 로그를 맡으며 동적 요청은 뒤쪽 서버로 넘깁니다. Nginx, Apache httpd, Caddy 가 대표적입니다.",
-      },
-      {
-        svg: three(1, "WAS: 서블릿 컨테이너가 코드를 호출"),
-        caption:
-          "WAS 는 요청을 받아 서블릿이나 프레임워크 코드를 호출하고 스레드, 세션, 생명주기를 관리합니다. Tomcat 이 가장 널리 쓰입니다.",
-      },
-      {
-        svg: pair(
-          ["Tomcat", "서블릿, JSP", "서블릿 컨테이너"],
-          [
-            "WildFly, WebLogic, JEUS",
-            "EJB, JMS, JTA 까지",
-            "Jakarta EE 스펙의 더 넓은 범위",
-          ],
-          "Tomcat 은 풀 스택 서버가 아닌 서블릿 컨테이너"
-        ),
-        caption:
-          "EJB, JMS, JTA 까지 제공하는 쪽은 WildFly, WebLogic, JEUS 같은 애플리케이션 서버가 맡았습니다. 해외에서는 application server 나 servlet container 라고 부릅니다.",
-      },
-      {
-        svg: three(
-          2,
-          "GET /orders/1001 에 JSON 응답: 이 앱이 API 서버이자 WAS"
-        ),
-        caption:
-          "HTML 대신 JSON 을 돌려주는 Spring Boot, Express 로 만든 Node 앱, Go 의 net/http 서버가 모두 API 서버입니다. Spring Boot 앱은 동시에 WAS 입니다.",
-      },
-      {
-        svg: pair(
-          ["Tomcat 9 이하, Spring Boot 2", "javax.*"],
-          ["Tomcat 10 이상, Spring Boot 3", "jakarta.*"],
-          "Jakarta EE 9 부터 javax.* 가 jakarta.* 로 바뀜"
-        ),
-        caption:
-          "Java EE 는 Jakarta EE 가 되며 스펙과 TCK 가 Eclipse Foundation 으로 넘어갔습니다. 버전 조합이 안 맞으면 이름 차이 때문에 클래스를 못 찾는 오류가 납니다.",
-      },
+      scene("정적 파일은 웹 서버가 바로 내줍니다.", t => {
+        const out = at([CL, NG], seg(t, 0, 0.4));
+        const back = at([NG, CL], seg(t, 0.55, 1));
+        return stage({
+          web: t > 0.4,
+          dots:
+            t < 0.5
+              ? req(out, 84, "/logo.png")
+              : chip(back, 70, "logo.png", "box"),
+        });
+      }),
+      scene("동적 요청은 웹 서버를 거쳐 WAS 에서 코드로 실행됩니다.", t => {
+        const p = at([CL, SB], seg(t, 0, 0.6));
+        return stage({
+          web: t > 0.15 && t < 0.5,
+          was: t > 0.6,
+          bar: seg(t, 0.6, 1),
+          dots:
+            t < 0.62 ? chip(p, 104, "/orders/1001", "bluebox", "sm mono") : "",
+        });
+      }),
+      scene(
+        "같은 Spring Boot 가 JSON 을 돌려주면 WAS 이면서 API 서버입니다.",
+        t => {
+          const p = at([SB, CL], seg(t, 0.1, 1));
+          return stage({
+            web: t > 0.4 && t < 0.7,
+            was: true,
+            api: t > 0.1,
+            bar: 1,
+            dots: t > 0.1 ? chip(p, 64, "JSON", "act", "sm mono") : "",
+          });
+        }
+      ),
+      scene(
+        "Tomcat 은 서블릿과 JSP 까지, 애플리케이션 서버는 EJB, JMS, JTA 까지 얹습니다.",
+        bars,
+        12
+      ),
+      scene(
+        "Jakarta EE 9 를 경계로 패키지 이름이 갈려 짝이 안 맞으면 클래스를 못 찾습니다.",
+        versions
+      ),
     ];
   },
 };
