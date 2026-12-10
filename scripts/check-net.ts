@@ -236,3 +236,11 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   const v = await import("../src/viz/net/honoVersions.ts");
   assert.deepEqual({ ...v.LATEST }, { Hono: "4.13.17", Express: "5.3.0", Fastify: "5.12.8", Elysia: "2.0.0-rc.4", NestJS: "12.4.0" });
 }
+{
+  const { SOURCE, times10 } = await import("../src/viz/net/wfMonoFlux.ts");
+  const { mvcThreads } = await import("../src/viz/net/wfChoice.ts");
+  assert.deepEqual(times10(SOURCE), [10, 20, 30]);
+  assert.equal(mvcThreads(0), 1);
+  assert.equal(mvcThreads(1), 8);
+  assert.ok(mvcThreads(0.6) > mvcThreads(0.2));
+}

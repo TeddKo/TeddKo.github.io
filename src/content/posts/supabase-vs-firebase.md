@@ -46,7 +46,7 @@ db.collection("posts")
     .addOnSuccessListener { snapshot -> /* snapshot.documents */ }
 ```
 
-모양은 거의 같지만 뒤가 다릅니다. Firestore 쪽은 `userId` 동등 조건에 `createdAt` 정렬을 붙였으니 복합 인덱스가 필요합니다. 처음 실행하면 에러가 나고, 인덱스 생성 링크가 같이 옵니다. Supabase 쪽은 `user_id` 에 인덱스를 걸지 말지는 성능 문제일 뿐 동작 여부를 가르지는 않습니다. 반대로 나중에 "글쓴이 이름도 같이 보여 줘" 같은 요구가 붙으면 Postgres 에서는 조인 한 줄이고, Firestore 에서는 이름을 문서에 복사해 두거나 쿼리를 두 번 날리게 됩니다.
+모양은 거의 같지만 뒤가 다릅니다. Firestore 쪽은 `userId` 동등 조건에 `createdAt` 정렬을 붙였으니 복합 인덱스가 필요합니다. 처음 실행하면 에러가 나고, 인덱스 생성 링크가 같이 옵니다. Supabase 쪽은 `user_id` 에 인덱스를 걸지 말지는 성능 문제일 뿐 동작 여부를 가르지는 않습니다.
 
 ### 접근 제어: RLS 정책과 보안 규칙
 
@@ -77,9 +77,15 @@ service cloud.firestore {
 }
 ```
 
-규칙은 필터가 아니라 **허용 여부를 가르는 검사**입니다. 클라이언트가 `whereEqualTo("userId", ...)` 를 빼먹고 전체를 읽으려 하면 쿼리 자체가 거부됩니다. RLS 는 반대로 조건에 안 맞는 행을 조용히 걸러 내기 때문에, 쿼리는 성공하고 결과만 비어 보입니다. 디버깅할 때 느끼는 결이 다릅니다.
+규칙은 필터가 아니라 **허용 여부를 가르는 검사**이고, RLS 는 정책에 안 맞는 행을 걸러 내는 필터입니다.
 
-![Supabase 는 클라이언트 SDK 가 PostgREST 기반 Data API 를 거쳐 Postgres 에 닿고 RLS 정책이 행 단위로 판정하며, Firebase 는 클라이언트 SDK 가 Firestore 에 바로 닿고 보안 규칙이 요청마다 허용 여부를 판정한다. Auth, Storage, Realtime 은 Supabase 에서 RLS 와, Firebase 에서 보안 규칙과 맞물리고 Functions 는 별도 서버리스 실행 환경이다](@/assets/images/supabase-vs-firebase-access-control.png)
+![같은 최신 글 쿼리에서 Firestore 는 복합 인덱스가 없어 오류가 나고, 전체 요청에서 RLS 는 남의 행만 거르며 보안 규칙은 거부하고, 글쓴이 이름은 조인과 두 번 쿼리로 갈린다](@/assets/images/supabase-vs-firebase-rls-vs-rules.gif)
+
+> 복합 인덱스가 없으면 Firestore 는 실행되지 않고, 권한 밖 요청은 RLS 가 조용히 거르고 보안 규칙은 거부해 디버깅 결이 다릅니다.
+
+![Supabase 요청은 SDK, Data API, Postgres 안의 RLS 정책 순으로, Firebase 는 SDK 에서 Firestore 보안 규칙으로 판정되며 Auth, Storage, Realtime 은 각자 정책에 맞물리고 함수는 DB 이벤트에 걸린다](@/assets/images/supabase-vs-firebase-access-control.gif)
+
+> 판정 위치는 Supabase 는 Postgres 의 RLS 정책, Firebase 는 Firestore 의 보안 규칙입니다.
 
 Supabase 쪽에서 하나 주의할 게 있습니다. RLS 를 켜기 전에는 Data API 에 테이블이 열려 있다는 점입니다. 2026년 4월 28일 변경 내역에 새 `public` 스키마 테이블이 Data API 에 자동으로 노출되지 않게 하는 방침이 올라왔고, 모든 프로젝트에 대한 적용 시점이 2026년 10월 30일로 적혀 있습니다. 기존 프로젝트를 운영 중이라면 노출 상태와 권한(grant)을 한 번은 점검할 때입니다.
 
@@ -93,7 +99,11 @@ Firebase Authentication 은 Identity Platform 위에 있습니다. 무료로 월
 
 Supabase Realtime 은 세 가지입니다. Broadcast 는 클라이언트 사이의 저지연 메시지, Presence 는 접속 상태 같은 공유 상태, Postgres Changes 는 테이블 변경 구독입니다. 2026년에 `realtime` 스키마가 수정 불가로 잠겼고(2026-07-14), 그래도 `realtime.messages` 의 RLS 정책은 그대로 쓸 수 있습니다. Broadcast 가 바이너리 페이로드를 받게 된 것(2026-06-11)도 올해 변화입니다.
 
-Firestore 와 Realtime Database 는 실시간 리스너가 애초에 기본기입니다. `addSnapshotListener` 하나로 목록이 바뀔 때마다 콜백이 오고, 오프라인 캐시와 재연결이 SDK 안에 들어 있습니다. 모바일에서 이게 체감 차이로 이어집니다. 네트워크가 끊겼다 붙는 지하철에서 쓰는 앱이라면 Firebase 쪽이 손이 덜 갑니다. Supabase 는 연결이 끊겼을 때의 복구와 로컬 캐시 전략을 앱이 더 책임지는 쪽입니다. SQL Connect 에 오프라인 캐시가 들어온 건 Firebase 가 관계형 쪽에서도 같은 장점을 가져가려는 움직임으로 읽힙니다.
+Firestore 와 Realtime Database 는 실시간 리스너가 애초에 기본기이고, 오프라인 캐시와 재연결이 SDK 안에 들어 있습니다. 모바일에서 이게 체감 차이로 이어집니다. 네트워크가 끊겼다 붙는 지하철에서 쓰는 앱이라면 Firebase 쪽이 손이 덜 갑니다. Supabase 는 연결이 끊겼을 때의 복구와 로컬 캐시 전략을 앱이 더 책임지는 쪽입니다. SQL Connect 에 오프라인 캐시가 들어온 건 Firebase 가 관계형 쪽에서도 같은 장점을 가져가려는 움직임으로 읽힙니다.
+
+![Broadcast, Presence, Postgres Changes 세 채널, 잠긴 realtime 스키마, Firebase 리스너와 캐시, 연결이 끊겼을 때 목록이 유지되는 차이를 보여 주는 애니메이션](@/assets/images/supabase-vs-firebase-realtime.gif)
+
+> Supabase 는 채널을 골라 구독하고, Firebase 는 리스너 하나에 캐시와 재연결이 따라옵니다.
 
 ## 스토리지
 
@@ -120,15 +130,21 @@ Cloud Functions for Firebase 는 JavaScript, TypeScript, Python 을 지원하고
 | 함수        | 호출 50만          | 호출 200만   | 사용 불가(Blaze 필요) |
 | 비활동 정지 | 1주 비활동 시 정지 | 정지 없음    | 없음                  |
 
-Supabase Free 는 활성 프로젝트가 2개까지이고, Realtime 동시 접속 피크 200개와 월 메시지 200만 건이 포함됩니다. Team 은 $599부터입니다. Firebase Firestore 는 무료 할당량이 하루 단위입니다. 읽기 5만 건, 쓰기 2만 건, 삭제 2만 건이고 네트워크 송신은 월 10 GiB 입니다. Realtime Database 는 Spark 에서 동시 접속 100개입니다. Blaze 는 종량제이며, 함수는 월 호출 200만 건이 무료 할당량에 들어 있습니다.
+모델이 다르다는 점이 더 중요합니다. Supabase 는 **프로젝트 단위로 고정 요금 + 초과분**이고, Firebase 는 **연산 단위 종량제**입니다. Firestore 는 문서를 읽을 때마다 과금되므로 쿼리를 잘못 짜서 목록을 매번 통째로 다시 읽으면 청구서가 먼저 알려 줍니다. Supabase Free 는 1주 동안 아무도 안 쓰면 정지되니, 데모나 사이드 프로젝트를 방치했다가 다시 열면 깨워야 합니다.
 
-모델이 다르다는 점이 더 중요합니다. Supabase 는 **프로젝트 단위로 고정 요금 + 초과분**이고, Firebase 는 **연산 단위 종량제**입니다. Firestore 는 문서를 읽을 때마다 과금되므로 쿼리를 잘못 짜서 목록을 매번 통째로 다시 읽으면 청구서가 먼저 알려 줍니다. Supabase 에서는 데이터가 커지고 트래픽이 늘어나는 만큼 디스크와 컴퓨트 플랜을 올리는 식이라 월말 청구서가 비교적 예측됩니다. 반면 Supabase Free 는 1주 동안 아무도 안 쓰면 정지되니, 데모나 사이드 프로젝트를 방치했다가 다시 열면 깨워야 합니다.
+![Supabase 는 플랜 계단과 Free 한도, Firebase 는 Blaze 에서 무료 할당량을 넘기면 과금되는 Firestore 연산과 Realtime Database 동시 접속 상한, 청구 곡선, 무료 플랜 제약인 정지와 Blaze 필요를 비교한 애니메이션](@/assets/images/supabase-vs-firebase-billing.gif)
+
+> 디스크와 컴퓨트 단위로 플랜을 올리는 Supabase 는 월말 청구서가 비교적 예측됩니다.
 
 ## 락인과 셀프 호스팅
 
-여기가 철학이 가장 갈리는 곳입니다. Supabase 는 오픈소스라서 Docker Compose 로 직접 띄울 수 있고, 공식 문서도 그 방식을 권장 경로로 안내합니다. 쿠버네티스용 Helm 차트는 커뮤니티 프로젝트입니다. 대신 셀프 호스팅은 프로젝트 하나만 돌고, 브랜칭이나 관리형 백업과 PITR 같은 기능은 없으며, 서버 보안, 업데이트, 백업, 고가용성은 직접 책임집니다. 데이터는 표준 Postgres 라서 `pg_dump` 로 나올 수 있고, 최악에는 다른 Postgres 호스팅으로 옮기면 됩니다. 데이터 쪽 락인은 약합니다.
+여기가 철학이 가장 갈리는 곳입니다. Supabase 는 오픈소스라서 직접 띄울 수 있고, 공식 문서도 Docker Compose 를 권장 경로로 안내합니다. 쿠버네티스용 Helm 차트는 커뮤니티 프로젝트입니다. Firebase 에는 셀프 호스팅이 없고, Emulator Suite 는 공식 문서가 직접 못 박듯 성능과 보안이 아니라 정확성을 위해 만들어졌으며 프로덕션에는 적합하지 않습니다.
 
-Firebase 에는 셀프 호스팅이 없습니다. Emulator Suite 가 있지만 공식 문서가 직접 못 박습니다. 에뮬레이터는 성능과 보안이 아니라 정확성을 위해 만들어졌고 프로덕션에는 적합하지 않다고 합니다. Firestore 의 쿼리 모델과 보안 규칙은 Firebase 밖에서 그대로 재현되지 않으므로, 떠날 때는 데이터 모델부터 다시 짜야 합니다. 다만 SQL Connect 는 Cloud SQL Postgres 에 데이터가 들어 있으니 이쪽은 사정이 다릅니다.
+![Supabase 는 Docker Compose 셀프 호스팅과 pg_dump 이전이 가능하고, Firebase 는 셀프 호스팅이 없으며 쿼리 모델과 보안 규칙이 밖에서 재현되지 않는다](@/assets/images/supabase-vs-firebase-lockin.gif)
+
+> 데이터 쪽 락인은 Supabase 가 약합니다.
+
+Firestore 의 쿼리 모델과 보안 규칙은 Firebase 밖에서 그대로 재현되지 않으므로, 떠날 때는 데이터 모델부터 다시 짜야 합니다. 다만 SQL Connect 는 데이터가 Cloud SQL Postgres 에 있어서 사정이 다릅니다.
 
 ## 모바일 SDK
 
@@ -154,10 +170,10 @@ Supabase 는 pgvector 기반 벡터 저장소가 중심이고, 공식 문서는 
 
 눈에 띄는 변화를 따로 모았습니다.
 
-- **Firebase Data Connect 는 SQL Connect 가 되었습니다**(2026-04-22). API 는 그대로이고, 실시간 동기화, 오프라인 캐시, 네이티브 SQL 이 더해졌습니다. 무료 체험은 3개월입니다. 체험이 끝날 때까지 Blaze 로 올리지 않으면 Cloud SQL 인스턴스가 보관 처리되고 90일 뒤 삭제됩니다.
+- **Firebase Data Connect 는 SQL Connect 가 되었습니다**(2026-04-22). API 는 그대로입니다. 무료 체험은 3개월입니다. 체험이 끝날 때까지 Blaze 로 올리지 않으면 Cloud SQL 인스턴스가 보관 처리되고 90일 뒤 삭제됩니다.
 - Firestore Enterprise 에서는 파이프라인 연산이 GA 가 되었고(2026-04-20), 텍스트 검색과 지리 검색이 GA 가 되었습니다(2026-10-19). Firestore 도 질의 표현력 면에서 SQL 쪽으로 다가가는 중입니다.
 - **Firebase ML 은 deprecated** 이고 2027년 6월 15일에 종료됩니다. **Firebase Extensions 도 deprecated** 이고 2027년 3월 31일에 종료됩니다. 두 제품에 기대고 있다면 이전 계획이 필요합니다.
-- Supabase 는 Postgres 14 지원을 2026년 7월 1일에 종료했고, 새 `public` 테이블의 Data API 자동 노출을 막는 방침을 2026년 10월 30일에 전 프로젝트로 확대하기로 했습니다. 로그가 사용량 기반 요금으로 바뀌었고(2026-09-25) 유예 기간은 2027년 초까지입니다.
+- Supabase 는 Postgres 14 지원을 2026년 7월 1일에 종료했습니다. 로그가 사용량 기반 요금으로 바뀌었고(2026-09-25) 유예 기간은 2027년 초까지입니다.
 - Supabase 는 2026년 10월 1일에 OrioleDB 를 유료 플랜 기능과 함께 퍼블릭 베타로 냈고 Multigres 는 프라이빗 알파입니다. 이 둘은 아직 운영에 올릴 단계가 아닙니다.
 - Supabase 프로젝트 HTTP API 에서 오래된 TLS 1.2 암호 스위트를 끄는 작업이 2026년 11월 10일부터 시작됩니다. 구형 클라이언트나 오래된 Android 기기에서 접속이 끊길 수 있으니 최소 지원 OS 가 낮은 앱은 확인해 볼 만합니다.
 - 개인 액세스 토큰에 프로젝트와 조직 범위를 걸 수 있게 되었습니다(2026-10-06). MCP 서버, Management API, CLI 에 모두 적용됩니다.
