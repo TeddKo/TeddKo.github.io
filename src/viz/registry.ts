@@ -327,4 +327,53 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "server-driven-ui-tree": () => import("./net/SduiTree.svelte"),
   "server-driven-ui-key": () => import("./net/SduiKey.svelte"),
   "server-driven-ui-cache": () => import("./net/SduiCache.svelte"),
+  "service-to-workmanager-alarmmanager-limits": () =>
+    import("./net/S2wmLimits.svelte"),
+  "service-to-workmanager-alarmmanager-doze": () =>
+    import("./net/S2wmDoze.svelte"),
+  "service-to-workmanager-alarmmanager-bg-service": () =>
+    import("./net/S2wmBgService.svelte"),
+  "service-to-workmanager-alarmmanager-exact-alarm": () =>
+    import("./net/S2wmExactAlarm.svelte"),
+  "service-to-workmanager-alarmmanager-workmanager": () =>
+    import("./net/S2wmWork.svelte"),
+  "service-to-workmanager-alarmmanager-choice": () =>
+    import("./net/S2wmChoice.svelte"),
+  "android-biometric-ios-faceid-boolean": () =>
+    import("./net/BioidBoolean.svelte"),
+  "android-biometric-ios-faceid-strength": () =>
+    import("./net/BioidStrength.svelte"),
+  "android-biometric-ios-faceid-key-invalidation": () =>
+    import("./net/BioidKeyInvalidate.svelte"),
+  "android-biometric-ios-faceid-server-verify": () =>
+    import("./net/BioidServerVerify.svelte"),
+  "android-biometric-ios-faceid-ios-flags": () =>
+    import("./net/BioidIosFlags.svelte"),
+  "declarative-ui-imperative-vs-declarative": () =>
+    import("./net/DuiImperative.svelte"),
+  "declarative-ui-pipeline": () => import("./net/DuiPipeline.svelte"),
+  "declarative-ui-web-update": () => import("./net/DuiWeb.svelte"),
+  "declarative-ui-mobile-scope": () => import("./net/DuiMobile.svelte"),
+  "declarative-ui-render-path": () => import("./net/DuiRender.svelte"),
+  "declarative-ui-list-identity": () => import("./net/DuiIdentity.svelte"),
+  "react-native-flutter-cmp-rendering": () => import("./net/RnfcRender.svelte"),
+  "react-native-flutter-cmp-bridge": () => import("./net/RnfcBridge.svelte"),
+  "react-native-flutter-cmp-impeller": () =>
+    import("./net/RnfcImpeller.svelte"),
+  "react-native-flutter-cmp-native-call": () =>
+    import("./net/RnfcInterop.svelte"),
+  "react-native-flutter-cmp-share-scope": () =>
+    import("./net/RnfcShare.svelte"),
+  "flutter-search-favorites-build-order": () =>
+    import("./net/FsfmBuild.svelte"),
+  "flutter-search-favorites-packages": () =>
+    import("./net/FsfmPackages.svelte"),
+  "flutter-search-favorites-search-flow": () =>
+    import("./net/FsfmSearch.svelte"),
+  "flutter-search-favorites-favorite-stream": () =>
+    import("./net/FsfmFavStream.svelte"),
+  "flutter-search-favorites-drift-upsert": () =>
+    import("./net/FsfmUpsert.svelte"),
+  "flutter-search-favorites-home-widget": () =>
+    import("./net/FsfmWidget.svelte"),
 };

@@ -16,7 +16,7 @@ Flutter 로 혼자 진행한 개인 프로젝트입니다. [search_favorites](ht
 
 README 에 적힌 기능은 세 가지입니다. GitHub API 로 저장소를 실시간 검색하고, 검색한 저장소를 로컬 데이터베이스에 즐겨찾기로 저장하며, 가장 최근에 추가한 즐겨찾기를 홈 화면 위젯에 보여 줍니다. 앱 안에는 하단 탭이 두 개(Search, Favorites) 있고 검색 결과의 하트를 누르면 즐겨찾기가 토글됩니다.
 
-README 에는 스크린샷이 없어서 이 글의 그림은 저장소의 `pubspec.yaml` 과 소스를 읽고 직접 그렸습니다. 두 그림 모두 코드에 있는 것만 담았습니다.
+README 에는 스크린샷이 없어서 이 글의 GIF 는 저장소의 `pubspec.yaml` 과 소스를 읽고 직접 그렸고, 코드에 있는 것만 담았습니다.
 
 README 의 라이브러리 표를 옮기면 이렇습니다.
 
@@ -45,15 +45,21 @@ scripts:
     run: melos exec --order-dependents -- "flutter pub run build_runner build --delete-conflicting-outputs"
 ```
 
-`get`, `analyze`, `test`, `clean` 도 `melos exec` 를 감싼 한 줄입니다. 신경 쓸 스크립트는 `build` 입니다. freezed 와 riverpod_generator 가 만드는 `*.g.dart`, `*.freezed.dart` 는 `.gitignore` 에 들어 있어서 저장소에 없습니다. 클론한 뒤에는 `melos bootstrap` 으로 의존성을 받고 `melos run build` 로 생성 코드를 만들어야 합니다. `--order-dependents` 가 붙은 것은 아래쪽 패키지의 생성물이 먼저 있어야 위쪽 패키지가 빌드되기 때문입니다.
+`get`, `analyze`, `test`, `clean` 도 `melos exec` 를 감싼 한 줄입니다. 신경 쓸 스크립트는 `build` 입니다. freezed 와 riverpod_generator 가 만드는 `*.g.dart`, `*.freezed.dart` 는 `.gitignore` 에 들어 있어서 저장소에 없습니다. `--order-dependents` 가 붙은 것은 아래쪽 패키지의 생성물이 먼저 있어야 위쪽 패키지가 빌드되기 때문입니다.
+
+![git clone 직후 비어 있던 패키지가 melos bootstrap 뒤 melos run build 로 의존되는 패키지부터 차례로 생성 코드를 갖추는 과정](@/assets/images/flutter-search-favorites-build-order.gif)
+
+> 클론한 뒤에는 `melos bootstrap` 으로 의존성을 받고 `melos run build` 로 생성 코드를 만들어야 합니다.
 
 패키지는 루트 앱을 빼고 열두 개입니다. 이름은 폴더 구조와 pubspec 의 `name` 이 일치합니다.
 
-![app 에서 router, feature, core_data, core_domain, 데이터 소스, 공통 패키지로 이어지는 search_favorites 의 패키지 의존 방향 다이어그램](@/assets/images/posts/search-favorites/sf-packages.png)
+![app 에서 feature, core, shared 패키지로 의존선이 이어지고 core_domain 으로 들어오는 선이 가장 많으며 core_network 를 교체해도 변경이 core_data 에서 멈추는 search_favorites 패키지 의존 방향](@/assets/images/flutter-search-favorites-packages.gif)
 
-그림은 각 패키지 `pubspec.yaml` 의 `path:` 의존을 그대로 옮겼습니다. 맨 아래 `shared_common`, `shared_util` 은 앱 내부 패키지를 의존하지 않고 외부 패키지(`freezed_annotation`, `logger`)만 씁니다. `core_domain` 이 가리키는 것은 `shared_common` 하나뿐이고, `core_data` 가 `core_domain`, `core_network`, `core_database` 를 모두 알고 있습니다. Android 의 `core:data` 가 `core:domain` 과 소스 모듈을 묶는 자리와 같습니다. 도메인은 데이터 소스를 모릅니다.
+> `core_data` 가 도메인, 네트워크, 데이터베이스 패키지를 모두 압니다. 도메인은 데이터 소스를 모릅니다.
 
-feature 패키지는 셋입니다. `feature_search` 와 `feature_favorites` 는 도메인, 데이터, 공용 UI 를 쓰고 `feature_root` 는 하단 탭 껍데기만 맡아서 `core_data` 를 쓰지 않습니다. 루트 앱의 `pubspec.yaml` 이 직접 의존하는 것은 `router`, `core_designsystem`, `core_data`, `shared_common` 넷입니다. 화면 패키지는 앱에 직접 붙지 않고 `router` 를 거쳐 조립됩니다.
+GIF 의 의존선은 각 패키지 `pubspec.yaml` 의 `path:` 의존을 그대로 옮긴 것입니다. 맨 아래 `shared_common`, `shared_util` 은 앱 내부 패키지를 의존하지 않고 외부 패키지(`freezed_annotation`, `logger`)만 씁니다. `core_data` 가 `core_domain` 과 소스 모듈을 묶는 자리는 Android 의 `core:data` 와 같습니다.
+
+feature 패키지는 셋입니다. `feature_search` 와 `feature_favorites` 는 도메인, 데이터, 공용 UI 를 쓰고 `feature_root` 는 하단 탭 껍데기만 맡아서 `core_data` 를 쓰지 않습니다. 루트 앱의 `pubspec.yaml` 이 직접 의존하는 것은 넷뿐이고 화면 패키지는 앱에 직접 붙지 않고 `router` 를 거쳐 조립됩니다.
 
 ## 도메인이 가진 것
 
@@ -142,13 +148,15 @@ SearchDataSource searchDataSource(Ref ref) {
 
 ## 검색에서 즐겨찾기 저장까지
 
-검색 한 번과 하트 한 번이 코드에서 지나가는 길을 순서대로 그리면 다음 그림입니다.
+검색 한 번과 하트 한 번이 코드에서 지나가는 길을 GIF 두 개로 따라갑니다.
 
-![검색어 입력부터 GitHub API 호출, 결과 표시, 하트 탭으로 drift 에 저장되고 스트림이 다시 검색 목록을 갱신하는 시퀀스 다이어그램](@/assets/images/posts/search-favorites/sf-flow.png)
+![검색어가 SearchScreen 에서 GitHub API 까지 가고 응답이 Repository 목록으로 돌아와 favoriteIds 와 대조해 하트가 채워지며 스크롤 90% 에서 다음 페이지를 요청하는 흐름](@/assets/images/flutter-search-favorites-search-flow.gif)
 
-검색 쪽은 직선입니다. `core_network` 의 `SearchDataSourceImpl` 이 `dio` 로 `/search/repositories` 를 `per_page: 30` 으로 부르고, `SearchRepositoryImpl` 이 응답의 `items` 를 mapper 의 `toData()` 로 도메인 `Repository` 에 옮겨 `Result.success` 에 담습니다.
+> 검색은 화면에서 GitHub API 까지 직선으로 가고, 결과는 `Result.success` 로 돌아옵니다.
 
-재미있는 곳은 하트를 눌렀을 때입니다. `_toggleFavorite` 는 현재 `favoriteIds` 에 들어 있으면 삭제 UseCase 를, 없으면 추가 UseCase 를 부르고 거기서 끝납니다. 목록의 `isFavorite` 는 직접 바꾸지 않습니다.
+호출은 `core_network` 의 `SearchDataSourceImpl` 이 `dio` 로 `/search/repositories` 를 부르고, `SearchRepositoryImpl` 이 응답을 도메인 `Repository` 로 옮깁니다.
+
+재미있는 곳은 하트를 눌렀을 때입니다. `_toggleFavorite` 는 현재 `favoriteIds` 에 들어 있으면 삭제 UseCase 를, 없으면 추가 UseCase 를 부르고 거기서 끝납니다.
 
 ```dart
 // packages/feature/search/lib/src/search_view_model.dart
@@ -159,7 +167,11 @@ if (state.favoriteIds.contains(repository.id)) {
 }
 ```
 
-하트가 채워지는 것은 다른 경로를 타고 옵니다. drift 의 `watchFavoriteRepoIds()` 가 즐겨찾기 id 목록을 `Stream` 으로 내보내고, 그 스트림이 `favoritesIdsStreamProvider` 가 되어 `SearchViewModel.build()` 안의 `ref.listen` 에 닿습니다. 리스너는 id 집합을 다시 계산해 현재 목록의 `isFavorite` 를 덮어씁니다.
+![하트 탭이 drift 에 id 로 저장되고 id 스트림이 검색 목록의 하트와 즐겨찾기 탭을 갱신하며 다시 누르면 삭제되는 흐름](@/assets/images/flutter-search-favorites-favorite-stream.gif)
+
+> 목록의 `isFavorite` 는 탭에서 직접 바꾸지 않고, DB 의 id 스트림이 다시 채웁니다.
+
+하트를 채우는 쪽은 drift 의 `watchFavoriteRepoIds()` 스트림이 `favoritesIdsStreamProvider` 가 되어 `SearchViewModel.build()` 안의 `ref.listen` 에 닿고, 리스너가 id 집합으로 현재 목록의 `isFavorite` 를 덮어쓰는 경로입니다.
 
 ```dart
 // packages/feature/search/lib/src/search_view_model.dart
@@ -174,15 +186,25 @@ ref.listen(favoritesIdsStreamProvider, (previous, next) {
 }, fireImmediately: true);
 ```
 
-Google 가이드가 말하는 SSOT 를 그대로 따른 모양입니다. 즐겨찾기 여부는 로컬 DB 한 곳에만 있고 화면 상태는 그것을 구독해서 만들어집니다. 같은 스트림을 `FavoritesViewModel` 도 듣고 있어서(`previous != null` 일 때 `_refresh`) 검색 화면에서 토글하면 즐겨찾기 탭의 목록도 갱신됩니다. 낙관적 업데이트 코드는 따로 필요하지 않았습니다.
+Google 가이드가 말하는 SSOT 를 그대로 따른 모양입니다. 즐겨찾기 여부는 로컬 DB 한 곳에만 있고 화면 상태는 그것을 구독해서 만들어집니다. 같은 스트림을 `FavoritesViewModel` 도 듣고 있어서(`previous != null` 일 때 `_refresh`) 즐겨찾기 탭도 갱신되고, 낙관적 업데이트 코드는 따로 필요하지 않았습니다.
 
-저장 쪽 테이블은 `core_database` 의 `FavoriteRepositories` 입니다. `repoId` 에 unique 제약이 있고 `createdAt` 컬럼이 있습니다. 삽입은 `onConflict: DoUpdate` 를 쓰지만 `target` 을 지정하지 않았습니다. drift 는 이때 기본 키(autoIncrement `id`)를 충돌 대상으로 삼기 때문에, 같은 `repoId` 를 다시 넣으면 갱신이 아니라 UNIQUE 제약 오류가 납니다. 앱은 이미 즐겨찾기인 항목에 추가 UseCase 를 부르지 않아 이 경로가 드러나지 않습니다. `repoId` 기준 upsert 로 쓰려면 `DoUpdate(..., target: [favoriteRepositories.repoId])` 처럼 대상을 지정해야 합니다. 스키마 버전은 2이며 1에서 올라올 때 `createdAt` 을 추가하는 마이그레이션이 들어 있습니다. 이 컬럼은 가장 최근 즐겨찾기를 고를 때 정렬 기준이 됩니다.
+저장 쪽 테이블은 `core_database` 의 `FavoriteRepositories` 입니다. `repoId` 에 unique 제약이 있고 `createdAt` 컬럼이 있습니다. 삽입은 `onConflict: DoUpdate` 를 쓰지만 `target` 을 지정하지 않았습니다. drift 는 `target` 이 없으면 기본 키(autoIncrement `id`)를 충돌 대상으로 삼습니다.
+
+![target 없는 DoUpdate 에서 같은 repoId 가 UNIQUE 오류로 튕기고 target 을 repoId 로 주면 기존 행이 갱신되는 과정(예시 값)](@/assets/images/flutter-search-favorites-drift-upsert.gif)
+
+> `target` 이 없으면 같은 `repoId` 는 갱신이 아니라 UNIQUE 제약 오류가 납니다.
+
+앱은 이미 즐겨찾기인 항목에 추가 UseCase 를 부르지 않아 이 경로가 드러나지 않습니다. `repoId` 기준 upsert 로 쓰려면 `DoUpdate(..., target: [favoriteRepositories.repoId])` 처럼 대상을 지정해야 합니다. 스키마 버전은 2이며 1에서 올라올 때 `createdAt` 을 추가하는 마이그레이션이 들어 있습니다. 이 컬럼은 가장 최근 즐겨찾기를 고를 때 정렬 기준이 됩니다.
 
 ## 홈 위젯은 Flutter 밖에서 읽습니다
 
-위젯은 Android 의 Jetpack Glance 로 그립니다. `LatestFavoriteWidget` 이 `HomeWidgetGlanceStateDefinition` 위에서 SharedPreferences 의 `name`, `description`, `stargazersCount`, `forksCount` 를 읽고, 탭하면 `searchfavorites://app/favorites` 로 앱을 엽니다.
+위젯은 Android 의 Jetpack Glance 로 그립니다. `LatestFavoriteWidget` 이 `HomeWidgetGlanceStateDefinition` 위에서 SharedPreferences 의 값을 읽습니다.
 
-값을 채우는 쪽은 Dart 입니다. `FavoritesViewModel._updateWidget` 이 최신 즐겨찾기 한 건을 읽어 `HomeWidget.saveWidgetData` 로 저장한 다음 `HomeWidget.updateWidget` 을 부릅니다. 즐겨찾기를 불러오거나 삭제한 직후마다 실행됩니다. `main.dart` 에는 `com.tedd.search_favorites.widget` 이라는 `MethodChannel` 도 있습니다. `getLatestFavorite` 호출이 오면 컨테이너에서 UseCase provider 를 꺼내 읽고 이름과 설명을 돌려줍니다. 앞에서 `ProviderContainer` 를 직접 만들어 둔 덕분에 위젯 트리 바깥의 채널 핸들러에서도 `ref` 없이 provider 를 읽을 수 있습니다.
+![가장 최근 즐겨찾기 한 건이 SharedPreferences 를 거쳐 홈 위젯에 그려지고 위젯 탭이 /favorites 로 앱을 여는 흐름](@/assets/images/flutter-search-favorites-home-widget.gif)
+
+> 값을 쓰는 쪽은 Dart, 읽어서 그리는 쪽은 Kotlin 위젯입니다.
+
+쓰는 호출은 `HomeWidget.saveWidgetData` 와 `HomeWidget.updateWidget` 입니다. `main.dart` 에는 `com.tedd.search_favorites.widget` 이라는 `MethodChannel` 도 있습니다. 앞에서 `ProviderContainer` 를 직접 만들어 둔 덕분에 위젯 트리 바깥의 채널 핸들러에서도 `ref` 없이 provider 를 읽을 수 있습니다.
 
 위젯 클릭은 `HomeWidget.widgetClicked` 스트림과 `initiallyLaunchedFromHomeWidget` 로 받아 `go_router` 의 `router.go('/favorites')` 로 연결합니다.
 
@@ -201,7 +223,7 @@ GoRoute(
 
 ## 패키지 의존 선언
 
-`feature_search`, `feature_favorites`, `feature_root` 의 `pubspec.yaml` 에는 `router` 가 의존으로 적혀 있고 `router` 도 세 feature 에 의존합니다. 실제 Dart 코드에서 `package:router` 를 import 하는 곳은 `lib/main.dart` 하나입니다. 그림에 feature 에서 router 로 가는 화살표가 없는 까닭입니다.
+`feature_search`, `feature_favorites`, `feature_root` 의 `pubspec.yaml` 에는 `router` 가 의존으로 적혀 있고 `router` 도 세 feature 에 의존합니다. 실제 Dart 코드에서 `package:router` 를 import 하는 곳은 `lib/main.dart` 하나입니다. 패키지 의존 GIF 에 feature 에서 router 로 가는 화살표가 없는 까닭입니다.
 
 feature 패키지는 `core_data` 를 직접 import 해서 `searchRepositoryProvider` 같은 provider 를 씁니다. `feature_search` 와 `feature_favorites` 의 `src/di/` 에는 UseCase provider 가 하나씩 있습니다.
 
