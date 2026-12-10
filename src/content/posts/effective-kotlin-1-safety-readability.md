@@ -17,15 +17,16 @@ Marcin Moskała 의 『Effective Kotlin』 초판은 52개 항목을 안전성, 
 
 ### 가변 상태를 줄입니다 (Item 1, 2)
 
-상태 변화는 추적 비용이 들고, 상태가 늘면 서로의 관계까지 함께 이해해야 합니다. 멀티스레드에서는 충돌 후보이며 테스트 조합도 늘어납니다. 도구는 `val`, 읽기 전용 컬렉션, data class `copy` 입니다.
+상태 변화는 추적 비용이 들고, 상태가 늘면 서로의 관계까지 함께 이해해야 합니다. 멀티스레드에서는 값이 바뀌는 모든 지점이 충돌 후보이고 테스트해야 할 상태의 조합도 늘어납니다. 도구는 `val`, 읽기 전용 컬렉션, data class `copy` 입니다.
 
+- `val` 은 재할당만 막으므로 읽기 전용 프로퍼티가 가변 객체를 가리키면 내용은 바뀝니다.
 - 커스텀 getter 프로퍼티는 호출할 때마다 값이 달라질 수 있어 스마트 캐스트도 되지 않습니다.
 - `Iterable`, `Collection`, `List`, `Set` 은 읽기 전용이고 `Mutable*` 이 변경 메서드를 더합니다.
-- 읽기 전용 타입을 `as MutableList` 로 내려 캐스팅하면 구현체에 따라 동작이 달라지거나 예외가 납니다. 변경이 필요하면 `toMutableList()` 로 복사합니다.
+- 읽기 전용 타입을 `as MutableList` 로 내려 캐스팅하면 구현체에 따라 동작이 달라지거나 예외가 날 수도 있으므로 피해야 합니다. 변경이 필요하면 `toMutableList()` 로 복사합니다.
 
-![val 과 var, List 와 MutableList 네 조합에 재할당과 add 를 시도하는 애니메이션. val 은 재할당만 막고 변경 경로는 0, 1, 1, 2개이며, 변경 지점이 재할당 한 곳인 var + List 가 낫습니다.](@/assets/images/effective-kotlin-1-mutability-grid.gif)
+![val/var 와 List/MutableList 네 조합에 재할당 칩과 add 칩이 날아가 튕기거나 통과하며 변경 경로가 0, 1, 1, 2개로 갈리는 애니메이션](@/assets/images/effective-kotlin-1-mutability-grid.gif)
 
-> val 은 재할당만 막고, 내용 변경은 읽기 전용 `List` 타입이 막습니다. 변경 경로는 `val` + `List` 0개, `val` + `MutableList` 1개, `var` + `List` 1개, `var` + `MutableList` 2개입니다. 변경이 꼭 필요하면 `var` + `List` 가 낫습니다. 변경 지점이 재할당 한 곳으로 모이기 때문입니다.
+> `val` 은 재할당만, 읽기 전용 `List` 는 내용 변경만 막으므로 둘을 함께 써야 이 변수를 통한 변경 경로가 0개가 됩니다.
 
 불변 객체는 여러 곳에서 공유해도 충돌하지 않고, 참조가 바뀌지 않아 캐시하기 쉬우며 방어적 복사도 필요 없고 `Set`/`Map` 의 키로도 안전합니다. 가변 객체를 키로 쓰다 값을 바꾸면 해시 테이블에서 그 원소를 찾을 수 없습니다. 그래서 노출 타입은 읽기 전용으로 두고 변경 통로는 클래스 안에 가둡니다.
 
@@ -41,7 +42,7 @@ data class Player(val id: Int, val name: String)
 val renamed = player.copy(name = "Thor")
 ```
 
-`Delegates.observable` 을 붙이면 목록이 바뀔 때마다 로그를 남길 수 있습니다.
+가변이 꼭 필요하면 `val` + `MutableList` 보다 `var` + 읽기 전용 `List` 가 낫습니다. 변경 지점이 재할당 한 곳으로 모이기 때문이며, `Delegates.observable` 을 붙이면 목록이 바뀔 때마다 로그를 남길 수 있습니다.
 
 ```kotlin
 var items: List<Item> by Delegates.observable(emptyList()) { _, old, new ->
@@ -49,11 +50,11 @@ var items: List<Item> by Delegates.observable(emptyList()) { _, old, new ->
 }
 ```
 
-스코프(Item 2)는 프로퍼티보다 지역 변수, 넓은 블록보다 좁은 블록, `var` 보다 `val` 을 우선합니다. 스코프가 좁으면 변수가 바뀔 수 있는 구간이 짧아지고 읽는 사람이 확인할 범위도 줄어듭니다. 람다가 변수를 캡처할 때 특히 위험하며, 지연 평가되는 시퀀스가 그 예입니다.
+스코프(Item 2)는 프로퍼티보다 지역 변수, 넓은 블록보다 좁은 블록, `var` 보다 `val` 을 우선합니다. 스코프가 좁으면 변수가 바뀔 수 있는 구간이 짧아지고 읽는 사람이 확인할 범위도 줄어듭니다. 람다가 변수를 캡처할 때 특히 위험합니다. 지연 평가되는 시퀀스는 소비할 때마다 람다가 처음부터 다시 돌아 캡처한 `var` 가 바뀝니다.
 
-![지연 평가되는 시퀀스의 filter 람다가 var count 를 캡처해 toList 를 소비할 때마다 count 가 4, 8 로 바뀌는 과정을 보여 주는 애니메이션입니다.](@/assets/images/effective-kotlin-1-sequence-capture.gif)
+![지연 평가되는 시퀀스의 filter 람다가 var count 를 캡처한 채 toList 를 두 번 호출하면 원소가 하나씩 지날 때마다 count 가 4, 8 로 오르는 애니메이션](@/assets/images/effective-kotlin-1-sequence-capture.gif)
 
-> 시퀀스는 지연 평가라 선언만으로는 람다가 실행되지 않고, `toList()` 를 부를 때마다 람다가 처음부터 다시 돌아 캡처한 `var` 가 소비 횟수만큼 바뀝니다. 스코프를 좁히고 `var` 를 피하는 이유입니다.
+> 선언만으로는 람다가 돌지 않고, `toList()` 를 부를 때마다 `count++` 가 원소 수만큼 실행됩니다.
 
 ```kotlin
 var count = 0
@@ -64,15 +65,13 @@ evens.toList()   // count 는 이제 8
 
 ### 타입 정보를 정확히 남깁니다 (Item 3, 4)
 
-Java 에서 넘어온 값은 플랫폼 타입이 됩니다(Item 3).
+Java 에서 넘어온 값은 `@Nullable` 표시가 없으면 널 가능성을 알 수 없어 플랫폼 타입 `String!` 이 됩니다. 컴파일러가 널 검사를 요구하지 않으므로 `null` 이 들어 있어도 실행 중에 NPE 가 터집니다(Item 3).
 
-![Java 의 null 이 String! 로 받으면 컬렉션 저장 같은 검사 없는 경로로 퍼지다 사용 지점에서 NPE 가 나고, String? 로 명시하면 사용 지점에서 컴파일 오류가 나는 과정입니다.](@/assets/images/effective-kotlin-1-platform-type.gif)
+![Java 가 넘긴 null 을 String! 로 받으면 검사 없이 컬렉션까지 퍼져 사용 지점에서 NPE 가 나고, String? 로 명시하면 컴파일러가 같은 지점을 실행 전에 막는 애니메이션](@/assets/images/effective-kotlin-1-platform-type.gif)
 
-> - `@Nullable` 표시가 없으면 Kotlin 은 null 가능성을 알 수 없어, 타입을 적지 않으면 플랫폼 타입 `String!` 이 되고 널 검사가 요구되지 않습니다.
-> - null 이 Java 메서드 전달이나 컬렉션 저장처럼 검사 없는 경로로 퍼지다 선언에서 먼 사용 지점에서야 NPE 가 납니다.
-> - `String?` 로 명시하면 같은 사용 지점 `title.length` 에서 컴파일 오류가 납니다. 오류는 null 값이 아니라 널 가능 타입에 대한 것이라 실행 전에 걸립니다.
+> `String!` 은 사용 지점에서 NPE 로 실행 중에, `String?` 은 같은 지점에서 컴파일 오류로 실행 전에 걸립니다.
 
-Java 쪽에 `@Nullable`/`@NotNull` 을 달 수 있으면 달고, 그럴 수 없으면 Kotlin 에서 받는 즉시 타입을 명시합니다.
+Java 쪽에 `@Nullable`/`@NotNull` 을 달 수 있으면 달고, 그럴 수 없으면 Kotlin 에서 받는 즉시 타입을 명시해 플랫폼 타입이 코드 안으로 퍼지지 않게 합니다.
 
 ```kotlin
 val title: String? = javaApi.getTitle()
@@ -87,13 +86,11 @@ val defaultAnimal: Animal = Dog()    // 구현을 바꿔도 공개 타입은 그
 
 ### 기대를 코드로 적습니다 (Item 5, 6)
 
-입력과 동작 가능한 상태는 문서보다 코드로 적는 편이 확실합니다. 메시지를 람다로 넘기면 조건이 깨졌을 때만 만들어집니다.
+입력과 동작 가능한 상태는 문서보다 코드로 적는 편이 확실합니다. 인자에 대한 기대는 `require`, 객체 상태에 대한 기대는 `check` 로 쓰고, 메시지를 람다로 넘기면 조건이 깨졌을 때만 만들어집니다. `assert` 는 JVM `-ea` 옵션을 켜야만 동작해서 운영 코드의 검증 수단보다 테스트 용도에 가깝습니다.
 
-![require 는 IllegalArgumentException, check 는 IllegalStateException, assert 는 -ea 일 때만 AssertionError 를 던지고 통과하면 스마트 캐스트됩니다.](@/assets/images/effective-kotlin-1-require-check.gif)
+![거짓 조건이 require 에서는 IllegalArgumentException, check 에서는 IllegalStateException 이 되고 assert 는 -ea 를 켠 뒤에만 AssertionError 가 되는 애니메이션](@/assets/images/effective-kotlin-1-require-check.gif)
 
-> - 조건이 거짓이면 `require` 는 `IllegalArgumentException`(인자), `check` 는 `IllegalStateException`(상태)을 던집니다.
-> - `assert` 는 JVM `-ea` 옵션을 켜야만 `AssertionError` 를 던지므로 운영 검증에는 쓸 수 없습니다.
-> - `require`/`check` 를 통과한 조건은 이후 참으로 간주되어 널 가능 타입이 스마트 캐스트됩니다.
+> `require`/`check` 를 통과한 조건은 이후 참으로 간주되어 널 가능 타입이 스마트 캐스트되며, `requireNotNull`/`checkNotNull` 도 같은 역할을 합니다.
 
 ```kotlin
 fun factorial(n: Int): Long {
@@ -128,12 +125,13 @@ val email = user.email ?: run {
 
 ### 결과가 없을 때 (Item 7, 8)
 
-결과를 만들 수 없을 때는 `null`(또는 sealed 클래스)을 돌려주거나 예외를 던집니다(Item 7). 예외는 정보 전달이 아니라 예외적인 상황을 위한 장치입니다. 또 책은 예외가 명시적 검사보다 느리고 try 블록 안 코드의 최적화가 제한된다고 설명합니다(JVM/JIT 에 따라 차이).
+서버 요청 실패, 원소 없음, 파싱 불가처럼 결과를 만들 수 없을 때는 `null`(또는 실패를 나타내는 sealed 클래스)을 돌려주거나 예외를 던집니다(Item 7). 예외는 정보 전달이 아니라 예외적인 상황을 위한 장치이며, Kotlin 의 예외는 모두 unchecked 라서 호출자가 처리를 빠뜨릴 수 있습니다. 책은 예외가 명시적 검사보다 느리고 try 블록 안 코드의 최적화가 제한된다고 설명합니다(JVM/JIT 에 따라 차이).
 
-![결과를 못 만들 때 예측 가능성과 실패 이유 필요 여부로 null(~OrNull), sealed Failure, 예외 중 하나를 고르는 흐름도 애니메이션입니다. 예외는 unchecked 라 호출자가 빠뜨릴 수 있습니다.](@/assets/images/effective-kotlin-1-failure-choice.gif)
+그래서 어느 정도 예측되는 실패는 `null` 이나 `Failure` 로, 정말 예외적이고 예측하기 어려운 오류는 예외로 다루라는 것이 이 항목의 기준입니다. 둘의 차이는 실패 이유를 담느냐입니다. 이유가 필요 없으면 `null`, 이유를 호출자에게 알려야 하면 sealed 클래스이며, 표준 라이브러리의 `toIntOrNull`, `firstOrNull` 같은 `~OrNull` 계열이 앞의 예입니다.
 
-> - 예측하기 어려운 정말 예외적인 오류는 예외입니다. Kotlin 예외는 모두 unchecked 라 호출자가 빠뜨릴 수 있습니다.
-> - 어느 정도 예측되는 실패에서 이유가 필요 없으면 `null`(`~OrNull`), 이유를 알려야 하면 sealed 클래스의 `Failure` 입니다.
+![함수가 결과를 못 만들 때 null 칩은 이유 없이, Failure 칩은 이유 칩과 함께 호출자에 도착하고 예외 칩은 catch 없는 호출자를 지나 상위로 올라가는 애니메이션](@/assets/images/effective-kotlin-1-failure-choice.gif)
+
+> `null` 은 값 칸만, `Failure` 는 값·이유 두 칸에 도착하고, 예외는 두 칸을 비운 채 위로 올라갑니다.
 
 ```kotlin
 sealed class Outcome<out T> {
@@ -160,11 +158,11 @@ class Screen {
 
 ### 자원은 닫고 코드는 테스트합니다 (Item 9, 10)
 
-`Closeable` 이면 `use`, 줄 단위로 읽을 때는 `useLines` 를 씁니다.
+파일, 스트림 같은 자원은 닫지 않으면 누수가 되고 `finally` 로 직접 닫는 코드는 길고 실수하기 쉽습니다. `Closeable` 이면 `use`, 줄 단위로 읽을 때는 `useLines` 를 씁니다.
 
-![use 와 try/finally 는 정상 종료와 예외 모두에서 자원을 닫고, finally 없이 close 만 호출하면 예외 때 누수가 납니다.](@/assets/images/effective-kotlin-1-use-close.gif)
+![use 와 try/finally 는 예외가 나도 자원 토큰을 닫고, finally 없이 close 만 호출하면 닫기를 건너뛰어 자원이 열린 채 남는 애니메이션](@/assets/images/effective-kotlin-1-use-close.gif)
 
-> `use` 는 블록이 정상 종료되든 예외가 나든 자원을 닫고 예외는 그대로 넘깁니다. `try/finally` 로 직접 쓰면 같은 결과지만 코드가 길어 실수하기 쉽고, `finally` 없이 `close` 만 호출하면 예외 때 닫기를 건너뛰어 누수가 납니다.
+> `use` 는 블록이 끝나거나 예외가 났을 때 알아서 닫아 줍니다.
 
 ```kotlin
 val lineCount = File(path).useLines { lines -> lines.count() }
@@ -176,9 +174,9 @@ val lineCount = File(path).useLines { lines -> lines.count() }
 
 ### 읽는 비용을 기준으로 삼습니다 (Item 11)
 
-Kotlin 은 짧게 쓰려는 언어가 아니라 읽기 쉽게 쓰려는 언어입니다. 기준은 코드를 읽고 이해하는 속도와, 이해에 드는 인지 부하를 줄이는 것입니다. 한 줄로 압축해도 읽는 사람을 오래 붙잡으면 좋은 코드가 아닙니다.
+Kotlin 은 짧게 쓰려는 언어가 아니라 읽기 쉽게 쓰려는 언어입니다. 가독성은 코드를 읽고 이해하는 속도이고, 이해에 드는 인지 부하를 줄이는 방향이 기준입니다. 한 줄로 압축해도 읽는 사람을 오래 붙잡으면 좋은 코드가 아닙니다.
 
-`let` 은 세 곳에 어울립니다. 널 가능한 가변 프로퍼티(스마트 캐스트가 안 되기 때문)가 널이 아닐 때만 실행할 때, 인자를 처리한 뒤 연산을 옮길 때, 객체를 데코레이터로 감쌀 때입니다.
+`let` 은 세 곳에 어울립니다. 널 가능한 가변 프로퍼티가 널이 아닐 때만 실행할 때, 인자를 처리한 뒤 연산을 옮길 때, 객체를 데코레이터로 감쌀 때입니다.
 
 ```kotlin
 user.nickname?.let { showBadge(it) }
@@ -189,7 +187,7 @@ students.filter { it.passed }.joinToString { it.name }.let(::println)
 
 ### 연산자와 반환 타입 (Item 12, 13)
 
-연산자는 이름이 가진 의미와 일치할 때만 오버로딩합니다. `a + b` 는 `plus`, `a in b` 는 `b.contains(a)`, `a > b` 는 `a.compareTo(b) > 0` 으로 바뀌므로 의미에서 벗어나면 읽는 사람이 오해합니다. `Int.not()` 을 팩토리얼로 정의한 `!5` 가 반례입니다. 불분명하면 `infix` 확장 함수, 어색하면 최상위 함수를 씁니다.
+연산자는 이름이 가진 의미와 일치할 때만 오버로딩합니다(Item 12). `a + b` 는 `a.plus(b)`, `a in b` 는 `b.contains(a)`, `a > b` 는 `a.compareTo(b) > 0` 으로 바뀌므로 의미에서 벗어나면 읽는 사람이 오해합니다. `Int.not()` 을 팩토리얼로 정의한 `!5` 가 반례입니다. 불분명하면 `infix` 확장 함수, 어색하면 최상위 함수를 씁니다.
 
 ```kotlin
 data class Money(val amount: Long) {
@@ -245,7 +243,7 @@ class User(val first: String, val last: String) {
 }
 ```
 
-이름 붙인 인자(Item 17)는 뜻을 드러내고 순서 변경에 안전합니다. 기본값 파라미터, 같은 타입 연속 파라미터, 함수 타입 파라미터에서 효과가 큽니다. 함수 타입은 마지막 자리가 기본, 그 외엔 이름을 붙입니다.
+이름 붙인 인자(Item 17)는 뜻을 드러내고 순서 변경에 안전합니다. 기본값 파라미터, 같은 타입 연속 파라미터, 마지막 자리가 아닌 곳의 함수 타입 파라미터에서 효과가 큽니다. 함수 타입은 마지막 자리가 기본, 그 외엔 이름을 붙입니다.
 
 ```kotlin
 connect(host = "10.0.0.1", port = 8080, timeoutMs = 3000)

@@ -1,114 +1,68 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { line, rect, text, type NetViz } from "./svg.ts";
+import { chip, fly, film } from "./authMotion.ts";
 
-const SESSION_CY = 70;
-const JWT_CY = 216;
+const SY = 70;
+const JY = 224;
+const CS: [number, number] = [140, 270];
+const SS: [number, number] = [430, 530];
 
-function lane(
-  cy: number,
-  title: string,
-  client: string,
-  store: string | null,
-  y0: number,
-  h: number
-): string {
+type Held = [string, string];
+type Lane = {
+  rec?: string;
+  held?: Held[];
+  count: number;
+  mark?: string;
+  gauge?: number;
+};
+
+function lane(cy: number, y0: number, title: string, store: string, p: Lane) {
   let g =
-    rect(4, y0, 672, h, "panel", 8) + text(14, y0 + 20, title, "b", "start");
-  g += rect(20, cy - 24, 90, 48, "box") + text(65, cy + 4, client, "b");
-  g += rect(300, cy - 24, 100, 48, "box") + text(350, cy + 4, "서버", "b");
-  if (store) {
-    g += rect(560, cy - 24, 100, 48, "panel") + text(610, cy + 4, store, "sm");
-  }
-  return g;
-}
-
-const fwd = (cy: number, x1: number, x2: number, label: string, cls = "hot") =>
-  arrow(x1, cy - 10, x2, cy - 10, "wire " + cls) +
-  text((x1 + x2) / 2, cy - 16, label, "mono sm " + cls);
-const back = (
-  cy: number,
-  x1: number,
-  x2: number,
-  label: string,
-  cls = "blue"
-) =>
-  arrow(x2, cy + 10, x1, cy + 10, "wire " + cls) +
-  text((x1 + x2) / 2, cy + 28, label, "mono sm " + cls);
-
-/** step 0 은 대기, 1 은 로그인과 쿠키 발급, 2 는 쿠키로 요청. */
-function session(step: number, note: boolean): string {
-  const cy = SESSION_CY;
-  let g = lane(
-    cy,
-    "세션: 상태는 서버 저장소에",
-    "브라우저",
-    "세션 저장소",
-    4,
-    140
+    rect(4, y0, 672, 146, "panel", 8) +
+    text(14, y0 + 20, title, "b", "start") +
+    line(110, cy, 300, cy, "wire faint") +
+    line(400, cy, 560, cy, "wire faint") +
+    rect(20, cy - 24, 90, 48, "box") +
+    text(65, cy + 4, title === "세션" ? "브라우저" : "앱", "b") +
+    rect(300, cy - 24, 100, 48, "box") +
+    text(350, cy + 4, "서버", "b") +
+    rect(560, cy - 24, 100, 48, p.rec ? "cmp" : "panel") +
+    text(610, cy - 6, store, "sm") +
+    text(610, cy + 14, p.rec ?? "", "mono sm hot") +
+    text(610, cy + 42, "조회 " + p.count, "sm b " + (p.count ? "hot" : "mut"));
+  (p.held ?? []).forEach(
+    ([l, c], i) => (g += chip(65, cy + 38 + i * 20, l, c))
   );
-  if (step === 1) {
-    g += fwd(cy, 110, 300, "POST /login");
-    g += fwd(cy, 400, 560, "세션 기록");
-    g += back(cy, 110, 300, "Set-Cookie: sid");
-  }
-  if (step >= 1) g += text(610, cy + 40, "7f3a → user-1842", "mono sm mut");
-  if (step === 2) {
-    g += fwd(cy, 110, 300, "Cookie: sid=7f3a");
-    g += fwd(cy, 400, 560, "조회");
-    g += back(cy, 400, 560, "user-1842");
-  }
-  if (note)
-    g += text(
-      14,
-      134,
-      "요청마다 저장소 조회 · 레코드를 지우면 즉시 폐기",
-      "sm b hot",
-      "start"
-    );
+  if (p.mark) g += text(350, cy + 42, p.mark, "mono sm hot");
+  if (p.gauge !== undefined)
+    g +=
+      rect(300, cy + 52, 100, 7, "panel", 3) +
+      (p.gauge > 0.02
+        ? rect(300, cy + 52, 100 * p.gauge, 7, "bluebox", 3)
+        : "") +
+      text(292, cy + 59, "exp", "sm mut", "end");
   return g;
 }
 
-/** step 1 로그인, 2 요청, 3 만료, 4 refresh. */
-function jwt(step: number, note: boolean): string {
-  const cy = JWT_CY;
-  let g = lane(
-    cy,
-    "JWT: 상태는 토큰 안에",
-    "앱",
-    step >= 1 ? "refresh 저장소" : null,
-    150,
-    150
-  );
-  if (step === 1) {
-    g += fwd(cy, 110, 300, "POST /login");
-    g += back(cy, 110, 300, "access + refresh");
-    g += fwd(cy, 400, 560, "refresh 기록");
-    g += text(350, cy + 40, "서명", "sm b hot");
-  }
-  if (step === 2) {
-    g += fwd(cy, 110, 300, "Authorization: Bearer");
-    g += text(350, cy + 40, "서명 · exp · aud 검증", "sm b hot");
-    g += text(350, cy + 56, "저장소 조회 없음", "sm mut");
-  }
-  if (step === 3) {
-    g += fwd(cy, 110, 300, "Bearer (만료)");
-    g += back(cy, 110, 300, "401");
-    g += text(350, cy + 40, "exp 지남", "sm b hot");
-  }
-  if (step === 4) {
-    g += fwd(cy, 110, 300, "refresh token");
-    g += fwd(cy, 400, 560, "조회 · 교체");
-    g += back(cy, 110, 300, "새 access token");
-  }
-  if (note)
-    g += text(
-      14,
-      290,
-      "저장소 조회 없이 검증 · exp 전에는 폐기가 어려움",
-      "sm b hot",
-      "start"
-    );
-  return g;
-}
+const REC = "7f3a";
+const SID: Held = ["sid", "bluebox"];
+const AT: Held = ["access", "bluebox"];
+const RT: Held = ["refresh", "bluebox"];
+const up = (y: number): [number, number][] => [
+  [CS[0], y],
+  [CS[1], y],
+];
+const down = (y: number): [number, number][] => [
+  [CS[1], y],
+  [CS[0], y],
+];
+const toStore = (y: number): [number, number][] => [
+  [SS[0], y],
+  [SS[1], y],
+];
+const fromStore = (y: number): [number, number][] => [
+  [SS[1], y],
+  [SS[0], y],
+];
 
 export const viz: NetViz = {
   title: "세션은 저장소를 조회하고, JWT 는 서명을 검증한다",
@@ -116,46 +70,121 @@ export const viz: NetViz = {
     "세션 방식의 로그인과 쿠키 요청, JWT 방식의 로그인과 Bearer 요청, 만료 후 refresh token 갱신의 흐름 비교",
   W: 680,
   H: 304,
-  scenes(): Scene[] {
-    const s = (a: number, b: number, n: boolean) => session(a, n) + jwt(b, n);
+  scenes() {
+    const S = (p: Lane) => lane(SY, 4, "세션", "세션 저장소", p);
+    const J = (p: Lane) => lane(JY, 154, "JWT", "refresh 저장소", p);
+    const CHECK = "서명·exp·aud 확인";
     return [
-      {
-        svg: s(0, 0, false),
-        caption: "같은 로그인을 세션 방식과 JWT 방식으로 처리하는 흐름입니다.",
-      },
-      {
-        svg: s(1, 0, false),
-        caption:
-          "세션: 서버가 사용자 정보를 저장소에 기록하고 무작위 ID 만 쿠키로 내려줍니다.",
-      },
-      {
-        svg: s(2, 0, false),
-        caption:
-          "이후 요청에는 쿠키가 붙고, 서버는 그 ID 로 저장소를 조회해 사용자를 확인합니다.",
-      },
-      {
-        svg: s(2, 1, false),
-        caption: "JWT: 서명한 토큰을 내려주고, 서버는 refresh 만 기록합니다.",
-      },
-      {
-        svg: s(2, 2, false),
-        caption:
-          "요청마다 토큰을 Bearer 로 보내면 서버는 서명, exp, aud 만 확인합니다.",
-      },
-      {
-        svg: s(2, 3, false),
-        caption: "짧은 access token 이 만료되면 서버는 401 을 돌려줍니다.",
-      },
-      {
-        svg: s(2, 4, false),
-        caption:
-          "클라이언트는 서버가 저장소에 기록해 둔 refresh token 을 내고 새 access token 을 받습니다.",
-      },
-      {
-        svg: s(2, 4, true),
-        caption:
-          "세션은 매번 저장소를 읽는 대신 즉시 폐기할 수 있고, JWT 는 상태가 refresh 쪽으로 옮겨 갔을 뿐입니다.",
-      },
+      film(
+        12,
+        "로그인하면 세션은 저장소에 기록하고 ID 만 내려주고, JWT 는 서명한 토큰을 내려줍니다.",
+        t =>
+          S({
+            rec: t >= 0.5 ? REC : undefined,
+            held: t >= 0.85 ? [SID] : [],
+            count: 0,
+          }) +
+          J({
+            rec: t >= 0.5 ? "R1" : undefined,
+            held: [...(t >= 0.8 ? [AT] : []), ...(t >= 0.9 ? [RT] : [])],
+            count: 0,
+            mark: t > 0.25 && t < 0.8 ? "서명" : undefined,
+          }) +
+          fly(t, 0, 0.25, up(SY), "로그인") +
+          fly(t, 0.25, 0.5, toStore(SY), "기록") +
+          fly(t, 0.5, 0.85, down(SY), "sid", "bluebox") +
+          fly(t, 0, 0.25, up(JY), "로그인") +
+          fly(t, 0.25, 0.5, toStore(JY), "기록") +
+          fly(t, 0.4, 0.8, down(JY - 10), "access", "bluebox") +
+          fly(t, 0.5, 0.9, down(JY + 10), "refresh", "bluebox")
+      ),
+      film(
+        15,
+        "요청 세 번에 세션은 저장소를 세 번 읽고, JWT 는 서버에서 서명과 exp, aud 만 확인합니다.",
+        t => {
+          const k = Math.min(2, Math.floor(t * 3 - 1e-9));
+          const u = t * 3 - k;
+          return (
+            S({ rec: REC, held: [SID], count: k + (u >= 0.51 ? 1 : 0) }) +
+            J({
+              rec: "R1",
+              held: [AT, RT],
+              count: 0,
+              mark: u > 0.27 && u < 0.6 ? CHECK : undefined,
+            }) +
+            fly(u, 0, 0.27, up(SY), "sid") +
+            fly(u, 0.27, 0.51, toStore(SY), "조회") +
+            fly(u, 0.51, 0.75, fromStore(SY), "user", "bluebox") +
+            fly(u, 0.75, 1, down(SY), "200", "bluebox") +
+            fly(u, 0, 0.27, up(JY), "access") +
+            fly(u, 0.6, 0.87, down(JY), "200", "bluebox")
+          );
+        }
+      ),
+      film(
+        16,
+        "access token 이 만료되면 401 을 받고, 저장소에서 확인한 refresh token 으로 새 access token 을 받습니다.",
+        t => {
+          const gauge =
+            t < 0.2 ? 0.7 * (1 - t / 0.2) : t < 0.8 ? 0 : (t - 0.8) / 0.2;
+          const at: Held = ["access", t >= 0.2 && t < 0.9 ? "off" : "bluebox"];
+          return (
+            S({ rec: REC, held: [SID], count: 3 }) +
+            J({
+              rec: "R1",
+              held: [at, RT],
+              count: t >= 0.66 ? 1 : 0,
+              gauge,
+              mark: t > 0.2 && t < 0.45 ? "exp 지남" : undefined,
+            }) +
+            fly(t, 0.2, 0.33, up(JY), "access") +
+            fly(t, 0.33, 0.45, down(JY), "401", "off") +
+            fly(t, 0.45, 0.57, up(JY), "refresh") +
+            fly(t, 0.57, 0.66, toStore(JY), "조회") +
+            fly(t, 0.66, 0.74, fromStore(JY), "확인", "bluebox") +
+            fly(t, 0.76, 0.9, down(JY), "access", "bluebox")
+          );
+        }
+      ),
+      film(
+        22,
+        "저장소에서 레코드를 지우면 세션은 바로 거부되고, JWT 는 access token 의 exp 가 남은 동안 통과하다 exp 뒤 refresh 에서 막힙니다.",
+        t => {
+          const gone = t >= 0.08;
+          const gauge =
+            t < 0.12 ? 0.7 : t < 0.7 ? 0.7 * (1 - (t - 0.12) / 0.58) : 0;
+          const at: Held = ["access", t >= 0.7 ? "off" : "bluebox"];
+          return (
+            S({
+              rec: gone ? "삭제됨" : REC,
+              held: [SID],
+              count: 3 + (t >= 0.38 ? 1 : 0),
+            }) +
+            J({
+              rec: gone ? "삭제됨" : "R1",
+              held: [at, RT],
+              count: 1 + (t >= 0.8 ? 1 : 0),
+              gauge,
+              mark:
+                t > 0.26 && t < 0.34
+                  ? CHECK
+                  : t >= 0.97
+                    ? "재로그인"
+                    : undefined,
+            }) +
+            fly(t, 0.12, 0.26, up(SY), "sid") +
+            fly(t, 0.26, 0.38, toStore(SY), "조회") +
+            fly(t, 0.38, 0.5, fromStore(SY), "없음", "off") +
+            fly(t, 0.5, 0.62, down(SY), "401", "off") +
+            fly(t, 0.12, 0.26, up(JY), "access") +
+            fly(t, 0.34, 0.46, down(JY), "200", "bluebox") +
+            fly(t, 0.7, 0.76, up(JY), "refresh") +
+            fly(t, 0.76, 0.82, toStore(JY), "조회") +
+            fly(t, 0.82, 0.88, fromStore(JY), "없음", "off") +
+            fly(t, 0.88, 0.97, down(JY), "401", "off")
+          );
+        }
+      ),
     ];
   },
 };

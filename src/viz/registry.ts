@@ -32,6 +32,22 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "rdbms-vs-nosql-scale": () => import("./net/DbScale.svelte"),
   "rdbms-vs-nosql-cap": () => import("./net/DbCap.svelte"),
   "rdbms-vs-nosql-schema": () => import("./net/DbSchema.svelte"),
+  "effective-kotlin-2-same-knowledge": () =>
+    import("./net/Ek2Knowledge.svelte"),
+  "effective-kotlin-2-delegation": () => import("./net/Ek2Delegation.svelte"),
+  "effective-kotlin-2-variance": () => import("./net/Ek2Variance.svelte"),
+  "effective-kotlin-2-wrapper-layer": () => import("./net/Ek2Wrapper.svelte"),
+  "effective-kotlin-2-semver": () => import("./net/Ek2Semver.svelte"),
+  "effective-kotlin-3-factory-return": () =>
+    import("./net/Ek3FactoryReturn.svelte"),
+  "effective-kotlin-3-dsl-receiver": () =>
+    import("./net/Ek3DslReceiver.svelte"),
+  "effective-kotlin-3-inheritance-vs-composition": () =>
+    import("./net/Ek3Inheritance.svelte"),
+  "effective-kotlin-3-data-value": () => import("./net/Ek3DataValue.svelte"),
+  "effective-kotlin-3-hash-bucket": () => import("./net/Ek3HashBucket.svelte"),
+  "effective-kotlin-3-ext-dispatch": () =>
+    import("./net/Ek3ExtDispatch.svelte"),
   "sort-bubble": () => import("./sort/Bubble.svelte"),
   "sort-selection": () => import("./sort/Selection.svelte"),
   "sort-insertion": () => import("./sort/Insertion.svelte"),

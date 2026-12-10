@@ -307,3 +307,39 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.equal(owners("libs/domain-core/Order.kt"), "@example-org/order-team @example-org/platform");
   assert.equal(owners("apps/admin-api/Main.kt"), "@example-org/platform");
 }
+{
+  const { edits, affected } = await import("../src/viz/net/ek2Knowledge.ts");
+  const { vetoable, lazyRuns } = await import("../src/viz/net/ek2Delegation.ts");
+  const { assignable } = await import("../src/viz/net/ek2Variance.ts");
+  const { fixes } = await import("../src/viz/net/ek2Wrapper.ts");
+  const { bump } = await import("../src/viz/net/ek2Semver.ts");
+  assert.deepEqual([edits(false), edits(true)], [4, 1]);
+  assert.deepEqual(affected(true), ["아이디 입력", "제목 입력"]);
+  assert.deepEqual(affected(false), ["아이디 입력"]);
+  assert.equal(vetoable(5, [7, 12]), 7);
+  assert.deepEqual([lazyRuns(1), lazyRuns(2)], [1, 1]);
+  assert.equal(assignable("out", "Dog", "Animal"), true);
+  assert.equal(assignable("out", "Animal", "Dog"), false);
+  assert.equal(assignable("in", "Animal", "Dog"), true);
+  assert.equal(assignable("inv", "Dog", "Animal"), false);
+  assert.deepEqual([fixes(true), fixes(false)], [1, 4]);
+  assert.deepEqual(bump([1, 4, 2], "minor"), [1, 5, 0]);
+  assert.deepEqual(bump([1, 5, 0], "patch"), [1, 5, 1]);
+  assert.deepEqual(bump([1, 5, 1], "major"), [2, 0, 0]);
+}
+{
+  const { MONEY } = await import("../src/viz/net/ek3FactoryReturn.ts");
+  const { addTo } = await import("../src/viz/net/ek3DslReceiver.ts");
+  const { BASE, HAS, NEED } = await import("../src/viz/net/ek3Inheritance.ts");
+  const { bucket } = await import("../src/viz/net/ek3HashBucket.ts");
+  const { pick } = await import("../src/viz/net/ek3ExtDispatch.ts");
+  assert.equal(MONEY.of(5), 500);
+  assert.equal(MONEY.fromCents(5), 5);
+  assert.equal(addTo(3, 4), 7);
+  assert.deepEqual(NEED.map((i) => BASE[i]), ["권한", "분석"]);
+  assert.deepEqual(HAS.map((h) => h.map((i) => BASE[i])), [["권한"], ["분석"]]);
+  assert.equal(bucket(2), 2);
+  assert.notEqual(bucket(3), bucket(2));
+  assert.equal(pick("member", "A", "B"), "B");
+  assert.equal(pick("extension", "A", "B"), "A");
+}

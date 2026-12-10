@@ -1,4 +1,5 @@
-import { arrow, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { lerp, rect, text, type NetViz } from "./svg.ts";
+import { chip, film, fly, pr } from "./authMotion.ts";
 
 export const HEADER = { alg: "HS256", typ: "JWT" };
 export const PAYLOAD = { sub: "user-1842", role: "user", exp: 1762647300 };
@@ -14,39 +15,67 @@ export const signingInput = (h: object, p: object) =>
   b64url(JSON.stringify(h)) + "." + b64url(JSON.stringify(p));
 
 const COLS = [20, 240, 460];
-const NAMES = ["header", "payload", "signature"];
+const NAMES = ["header · HS256 예시", "payload", "signature"];
 const cut = (s: string) => (s.length > 16 ? s.slice(0, 16) + "…" : s);
 
-function token(active: number[]): string {
+/** sp 는 세 덩어리가 벌어진 정도(0~1). */
+function token(
+  sp: number,
+  active: number[] = [],
+  dots = true,
+  sigOn = false
+): string {
   const [h, p] = signingInput(HEADER, PAYLOAD).split(".");
   const strs = [h, p, "HMAC 서명 값"];
   let g = "";
-  COLS.forEach((x, i) => {
+  [0, 2, 1].forEach(i => {
+    const x = lerp(COLS[1], COLS[i], sp);
+    const apart = sp >= 0.9;
     g +=
-      rect(x, 20, 200, 46, active.includes(i) ? "cmp" : "box") +
-      text(x + 100, 38, NAMES[i], "b") +
-      text(x + 100, 56, cut(strs[i]), i < 2 ? "mono sm mut" : "sm mut");
+      rect(
+        x,
+        20,
+        200,
+        46,
+        active.includes(i) || (i === 2 && sigOn) ? "cmp" : "box"
+      ) +
+      (apart
+        ? text(x + 100, 38, NAMES[i], "b") +
+          text(x + 100, 56, cut(strs[i]), i < 2 ? "mono sm mut" : "sm mut")
+        : "");
   });
-  return g + text(230, 48, ".", "h") + text(450, 48, ".", "h");
+  return g + (dots ? text(230, 48, ".", "h") + text(450, 48, ".", "h") : "");
 }
 
-function below(i: number, lines: string[], cls: string[], label: string) {
-  const x = COLS[i];
-  let g =
-    arrow(x + 100, 68, x + 100, 100, "wire blue") +
-    text(x + 108, 90, label, "sm blue", "start") +
-    rect(x, 104, 200, 18 + lines.length * 15, "panel");
-  lines.forEach((l, k) => {
-    g += text(x + 12, 124 + k * 15, l, "mono sm " + cls[k], "start");
-  });
-  return g;
-}
-
-const headerLines = ['{ "alg": "HS256",', '  "typ": "JWT" }'];
-const payloadLines = (role: string) => [
+const lines = (role: string) => [
   '{ "sub": "user-1842",',
   '  "role": "' + role + '",',
   '  "exp": 1762647300 }',
+];
+const HEAD_LINES = ['{ "alg": "HS256",', '  "typ": "JWT" }'];
+
+function panel(
+  x: number,
+  ls: string[],
+  shown: number,
+  hotLine = -1,
+  cls = "panel"
+) {
+  let g = rect(x, 104, 200, 18 + ls.length * 15, cls);
+  ls.slice(0, shown).forEach((l, k) => {
+    g += text(
+      x + 12,
+      124 + k * 15,
+      l,
+      "mono sm" + (k === hotLine ? " hot b" : ""),
+      "start"
+    );
+  });
+  return g;
+}
+const down = (x: number): [number, number][] => [
+  [x, 70],
+  [x, 98],
 ];
 
 export const viz: NetViz = {
@@ -55,91 +84,161 @@ export const viz: NetViz = {
     "JWT 의 header.payload.signature 를 base64url 디코드하면 header 와 payload 가 그대로 읽히고, 서명은 변조만 막는다는 것을 보여주는 과정",
   W: 680,
   H: 240,
-  scenes(): Scene[] {
-    const dec = below(0, headerLines, ["", ""], "base64url 디코드");
-    const pay = below(
-      1,
-      payloadLines("user"),
-      ["", "", ""],
-      "base64url 디코드"
-    );
-    const sig = (hot: boolean) =>
-      rect(COLS[2], 104, 200, 63, "panel") +
+  scenes() {
+    const decoded = (n: number) =>
+      panel(COLS[0], HEAD_LINES, Math.min(2, n)) +
+      panel(COLS[1], lines("user"), Math.min(3, n));
+    const hmac = (on: boolean) =>
+      rect(COLS[2], 104, 200, 63, on ? "cmp" : "panel") +
       text(COLS[2] + 12, 124, "HMAC-SHA256(", "mono sm", "start") +
-      text(
-        COLS[2] + 24,
-        139,
-        "비밀 키,",
-        "sm " + (hot ? "hot" : "mut"),
-        "start"
-      ) +
+      text(COLS[2] + 24, 139, "비밀 키,", "sm hot", "start") +
       text(COLS[2] + 24, 154, "header.payload)", "mono sm", "start");
     return [
-      {
-        svg: token([]),
-        caption:
-          "점으로 이은 세 덩어리 header.payload.signature 이고, 앞의 둘은 JSON 의 base64url 인코딩입니다.",
-      },
-      {
-        svg: token([0]) + dec,
-        caption:
-          "header 는 서명 알고리즘(alg, HS256 예시)과 토큰 종류를 담고, 디코드하면 그대로 읽힙니다.",
-      },
-      {
-        svg:
-          token([0, 1]) +
-          dec +
-          pay +
-          text(
-            340,
-            218,
-            "키 없이 누구나 읽음 · 암호화가 아니라 인코딩",
-            "h hot"
-          ),
-        caption:
-          "payload 도 디코드만 하면 읽힙니다. 암호화가 아니라 인코딩이므로 민감값은 넣지 않습니다.",
-      },
-      {
-        svg:
-          token([2]) +
-          sig(false) +
-          arrow(COLS[2] + 100, 68, COLS[2] + 100, 100, "wire blue"),
-        caption:
-          "signature 는 header.payload 를 비밀 키(HS256 예시)로 계산한 값으로, 변조 감지용입니다.",
-      },
-      {
-        svg:
-          token([1, 2]) +
-          below(
-            1,
-            payloadLines("admin"),
-            ["", "hot", ""],
-            "role 을 admin 으로 변경"
+      film(12, "점으로 이은 세 덩어리 header.payload.signature 입니다.", t =>
+        token(pr(t, 0, 0.75), [], t > 0.85)
+      ),
+      film(
+        10,
+        "앞의 둘은 JSON 의 base64url 인코딩이라 키 없이 디코드만 하면 그대로 읽힙니다.",
+        t => {
+          const n = Math.ceil(pr(t, 0.4, 0.95) * 3);
+          return (
+            token(1, t > 0.4 ? [0, 1] : []) +
+            (t > 0.4 ? text(340, 90, "base64url 디코드", "sm blue") : "") +
+            decoded(n) +
+            fly(t, 0, 0.4, down(120), "디코드", "bluebox") +
+            fly(t, 0, 0.4, down(340), "디코드", "bluebox") +
+            (t > 0.95 ? text(340, 218, "암호화가 아니라 인코딩", "h hot") : "")
+          );
+        }
+      ),
+      film(
+        10,
+        "signature 는 header.payload 를 비밀 키(HS256 예시)로 계산한 값입니다.",
+        t =>
+          token(1, [], true, t > 0.9) +
+          hmac(t > 0.3) +
+          fly(
+            t,
+            0,
+            0.35,
+            [
+              [120, 70],
+              [470, 112],
+            ],
+            "header"
           ) +
-          sig(true) +
-          arrow(COLS[2] + 100, 68, COLS[2] + 100, 100, "wire blue") +
-          text(
-            340,
-            218,
-            "서버가 다시 계산한 서명 ≠ 받은 서명 → 401 거부",
-            "h hot"
-          ),
-        caption:
-          "payload 를 바꾸면 서명 대상이 달라지는데, 비밀 키 없이는 새 서명을 만들 수 없어 서버가 거부합니다.",
-      },
-      {
-        svg:
+          fly(
+            t,
+            0,
+            0.35,
+            [
+              [340, 70],
+              [545, 106],
+            ],
+            "payload"
+          ) +
+          fly(
+            t,
+            0.15,
+            0.4,
+            [
+              [560, 200],
+              [560, 176],
+            ],
+            "비밀 키",
+            "bluebox",
+            true
+          ) +
+          fly(
+            t,
+            0.6,
+            0.9,
+            [
+              [560, 104],
+              [560, 72],
+            ],
+            "서명",
+            "bluebox"
+          )
+      ),
+      film(
+        14,
+        "payload 를 바꾸면 서버가 다시 계산한 서명이 받은 서명과 달라져 거부됩니다.",
+        t => {
+          const role = t < 0.12 ? "user" : "admin";
+          const bar = pr(t, 0.5, 0.75);
+          let g =
+            token(1, [1]) +
+            panel(
+              COLS[1],
+              lines(role),
+              3,
+              t >= 0.12 ? 1 : -1,
+              t >= 0.12 ? "cmp" : "panel"
+            );
+          if (t >= 0.12)
+            g += text(340, 90, "role 을 admin 으로 변경", "sm hot");
+          g +=
+            rect(COLS[2], 104, 200, 84, "box") +
+            text(560, 122, "서버", "b") +
+            rect(20, 198, 120, 32, "box") +
+            text(80, 219, "클라이언트", "b");
+          g +=
+            text(470, 142, "받은", "sm mut", "start") +
+            rect(510, 134, 140, 10, "off", 3);
+          g += text(470, 162, "계산", "sm mut", "start");
+          if (t > 0.5)
+            g += rect(510, 154, Math.max(1, 140 * bar), 10, "act", 3);
+          if (t > 0.78) g += text(560, 180, "≠ 서명 불일치", "sm b hot");
+          return (
+            g +
+            fly(
+              t,
+              0.2,
+              0.5,
+              [
+                [340, 70],
+                [340, 98],
+                [440, 98],
+                [540, 100],
+              ],
+              "변조"
+            ) +
+            fly(
+              t,
+              0.82,
+              1,
+              [
+                [560, 214],
+                [150, 214],
+              ],
+              "거부",
+              "bluebox"
+            )
+          );
+        }
+      ),
+      film(10, "서명은 변조는 막지만 열람은 막지 못합니다.", t => {
+        const bounce = t < 0.5 ? pr(t, 0, 0.5) : 1 - pr(t, 0.5, 1);
+        const x2 = lerp(400, 520, bounce);
+        return (
           rect(20, 40, 300, 100, "box") +
           text(170, 66, "내용 읽기", "h") +
-          text(170, 96, "막지 못함", "h hot") +
-          text(170, 120, "디코드만 하면 보임", "sm mut") +
+          rect(220, 80, 80, 40, "panel") +
+          text(260, 104, "누구나", "b") +
           rect(360, 40, 300, 100, "cmp") +
           text(510, 66, "내용 변조", "h") +
-          text(510, 96, "서명이 막음", "h hot") +
-          text(510, 120, "비밀 키 없이는 새 서명 불가", "sm mut"),
-        caption:
-          "서명은 누가 바꾸지 못했다는 보장이지, 누가 못 본다는 보장이 아닙니다. 숨기려면 JWE 입니다.",
-      },
+          rect(540, 78, 8, 44, "act", 2) +
+          text(574, 104, "서명", "b hot") +
+          chip(lerp(60, 195, pr(t, 0, 0.9)), 104, "읽힘", "bluebox") +
+          chip(x2, 104, "변조", "act") +
+          (t > 0.9
+            ? text(170, 168, "막지 못함", "h hot") +
+              text(510, 168, "서명이 막음", "h hot")
+            : "")
+        );
+      }),
     ];
   },
 };
