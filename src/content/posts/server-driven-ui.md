@@ -18,7 +18,9 @@ tags:
 
 SDUI 에서는 서버가 "제목 텍스트 하나, 그 아래 버튼 둘, 버튼을 누르면 이 화면으로 이동"처럼 화면 구성 자체를 응답에 담습니다. 클라이언트는 `type` 에 맞는 렌더러를 골라 그리는 범용 컨테이너가 됩니다. Thoughtworks Technology Radar(2026년 4월, Vol. 34)는 이 방식을 이렇게 설명합니다. 앱 안의 범용 컨테이너가 서버가 준 구조와 데이터로 화면을 렌더링하므로, 모바일 팀이 앱 스토어 심사를 기다리지 않고 변경을 내보낼 수 있다는 것입니다.
 
-![서버가 화면 정의를 만들어 JSON 스키마로 내려주면 클라이언트가 sealed 모델로 파싱하고 Composable 렌더러가 그리며, 사용자 입력은 Action 모델로 전달되어 이동이나 URL 열기로 처리되는 흐름도](@/assets/images/server-driven-ui-flow.png)
+![서버가 JSON 화면 구조를 내려주면 파서가 모델로, 렌더러가 컴포저블로 바꾸고 탭은 액션으로 올라가며 앱 릴리스 없이 반영되고 같은 id 면 입력이 유지되는 흐름](@/assets/images/server-driven-ui-flow.gif)
+
+> 서버는 구조를 JSON 으로 내리고, 앱은 파싱과 렌더링만 하며, 탭은 `onAction` 으로 화면 소유자에게 올라갑니다.
 
 ## 왜 쓰는가
 
@@ -33,8 +35,6 @@ SDUI 에서는 서버가 "제목 텍스트 하나, 그 아래 버튼 둘, 버튼
 ## 스키마 설계
 
 SDUI 의 품질은 대부분 스키마에서 결정됩니다. 위 Airbnb 글의 용어를 빌리면 응답은 화면(screen)과 섹션(section)으로 구조를 기술하고, 사용자 상호작용은 액션(action)으로 따로 표현합니다. 이 글의 예시는 이를 단순화해 화면 아래에 컴포넌트 목록을 두고, `column` 같은 컨테이너 컴포넌트가 자식을 갖는 구조로 씁니다.
-
-![Screen 아래에 text, column, 알 수 없는 type 의 carousel3d 컴포넌트가 있고, column 은 text 와 button 을 자식으로 가지며, carousel3d 는 숨김 또는 기본 UI 로 처리되는 Fallback 으로 넘어가는 컴포넌트 트리](@/assets/images/server-driven-ui-tree.png)
 
 화면 응답 하나는 대략 이런 JSON 입니다. 필드 이름은 이 글이 정한 예시이며 표준이 아닙니다.
 
@@ -77,7 +77,13 @@ SDUI 의 품질은 대부분 스키마에서 결정됩니다. 위 Airbnb 글의 
 
 kotlinx.serialization 의 [다형성 문서](https://kotlinlang.org/docs/serialization-polymorphism.html)에 따르면 sealed 계층의 하위 클래스는 `@SerialName` 으로 구분자 값을 지정하고, 직렬화된 JSON 에는 기본으로 `type` 프로퍼티가 들어갑니다. 같은 문서는 등록되지 않은 `type` 값을 만나면 디코딩이 `SerializationException` 으로 실패한다고 설명합니다. SDUI 에서는 이 동작이 곧 "새 컴포넌트가 하나 섞인 화면 전체가 안 열리는" 사고가 되므로, 알 수 없는 타입을 받아 줄 장치가 필요합니다.
 
-문서는 등록되지 않은 하위 타입을 받기 위해 `SerializersModule` 의 `polymorphic` 블록에서 `defaultDeserializer` 를 지정하는 방법을 소개합니다. 이 방법은 sealed 계층에도 쓸 수 있습니다. 이 글은 대신 `type` 값을 직접 읽어 디코더를 고르는 [`JsonContentPolymorphicSerializer`](https://kotlinlang.org/api/kotlinx.serialization/kotlinx-serialization-json/kotlinx.serialization.json/-json-content-polymorphic-serializer/)를 씁니다. 매핑과 폴백이 직렬화기 한 곳에 모이기 때문입니다. 이 클래스는 JSON 내용을 보고 역직렬화기를 고르는 기반 클래스이며 `Json` 형식에서만 동작합니다. 직렬화할 때는 `type` 을 다시 써 넣지 않으므로, 디코딩 전용으로 쓰는 것이 안전합니다.
+문서는 등록되지 않은 하위 타입을 받기 위해 `SerializersModule` 의 `polymorphic` 블록에서 `defaultDeserializer` 를 지정하는 방법을 소개합니다. 이 방법은 sealed 계층에도 쓸 수 있습니다.
+
+![컴포넌트 트리에서 모르는 type 하나가 기본 다형성에서는 화면 전체 디코딩을 실패시키고 Unknown 으로 받으면 나머지가 그려지고 새 Action type 도 화면 전체를 실패시키는 과정](@/assets/images/server-driven-ui-tree.gif)
+
+> `defaultDeserializer` 대신 `type` 값을 직접 읽어 디코더를 고르는 `JsonContentPolymorphicSerializer` 를 씁니다. 매핑과 폴백이 직렬화기 한 곳에 모이기 때문입니다.
+
+[`JsonContentPolymorphicSerializer`](https://kotlinlang.org/api/kotlinx.serialization/kotlinx-serialization-json/kotlinx.serialization.json/-json-content-polymorphic-serializer/)는 JSON 내용을 보고 역직렬화기를 고르는 기반 클래스이며 `Json` 형식에서만 동작합니다. 직렬화할 때는 `type` 을 다시 써 넣지 않으므로, 디코딩 전용으로 쓰는 것이 안전합니다.
 
 ```kotlin
 import kotlinx.serialization.*
@@ -127,7 +133,7 @@ val sduiJson = Json { ignoreUnknownKeys = true }
 
 `ignoreUnknownKeys` 는 [Json 설정 문서](https://kotlinlang.org/api/kotlinx.serialization/kotlinx-serialization-json/kotlinx.serialization.json/-json-builder/)에 따르면 입력 JSON 의 알 수 없는 프로퍼티를 예외 대신 무시하는 옵션이고 기본값은 `false` 입니다. 여기서는 두 가지 이유로 켭니다. `type` 키가 하위 클래스의 프로퍼티가 아니라는 점, 그리고 서버가 필드를 추가해도 옛 앱이 깨지지 않아야 한다는 점입니다.
 
-`Action` 은 기본 다형성 방식을 그대로 썼기 때문에, 서버가 새 액션 `type` 을 내려주면 `SerializationException` 이 납니다. 액션은 `Button` 의 프로퍼티이므로 이 예외는 버튼 하나가 아니라 화면 응답 전체의 디코딩을 실패시킵니다. `Action` 에도 `Unknown` 을 두고, `polymorphic(Action::class) { defaultDeserializer { Action.Unknown.serializer() } }` 처럼 기본 역직렬화기를 지정하거나 `Component` 와 같은 방식의 직렬화기를 두어 아무 일도 하지 않게 처리해야 합니다. 여기서는 길이 때문에 생략했습니다.
+`Action` 은 기본 다형성 방식을 그대로 썼기 때문에, 서버가 새 액션 `type` 을 내려주면 같은 `SerializationException` 이 납니다. 액션은 `Button` 의 프로퍼티이므로 이 예외는 버튼 하나가 아니라 화면 응답 전체의 디코딩을 실패시킵니다. `Action` 에도 `Unknown` 을 두고, `polymorphic(Action::class) { defaultDeserializer { Action.Unknown.serializer() } }` 처럼 기본 역직렬화기를 지정하거나 `Component` 와 같은 방식의 직렬화기를 두어 아무 일도 하지 않게 처리해야 합니다. 여기서는 길이 때문에 생략했습니다.
 
 ## Android 에서 그리기: Compose 렌더러
 
@@ -161,7 +167,7 @@ fun RenderComponent(
 
 `Unknown` 을 `Unit` 으로 두면 모르는 컴포넌트는 그냥 그려지지 않습니다. 건너뛰어도 되는 장식 요소에는 이 처리가 맞지만, 결제 버튼처럼 빠지면 화면이 의미를 잃는 요소라면 화면 단위로 오류 UI 를 보여 주거나 서버가 대체 컴포넌트를 함께 내려주는 편이 맞습니다. 어느 쪽을 택할지는 스키마 규칙으로 정해 두어야 합니다.
 
-섹션 목록이 길면 `LazyColumn` 에 넣습니다. Android 의 [리스트 문서](https://developer.android.com/develop/ui/compose/lists)는 아이템마다 안정적이고 고유한 `key` 를 주면 데이터셋이 바뀌어도 아이템 상태가 일관되게 유지된다고 설명합니다. 스키마의 `id` 를 `key` 로 쓰는 것이 자연스럽지만, `key` 는 목록 안에서 고유해야 하고 중복되면 `LazyColumn` 이 예외를 던집니다. 위 모델의 `Unknown` 은 `id` 기본값이 빈 문자열이라 id 없는 미지 컴포넌트가 둘만 와도 키가 겹칩니다. 그래서 그리지 않을 `Unknown` 은 목록에서 먼저 걸러 냅니다. 서버 쪽에서도 화면 안 `id` 의 고유성을 계약으로 보장해야 합니다.
+섹션 목록이 길면 `LazyColumn` 에 넣습니다. Android 의 [리스트 문서](https://developer.android.com/develop/ui/compose/lists)는 아이템마다 안정적이고 고유한 `key` 를 주면 데이터셋이 바뀌어도 아이템 상태가 일관되게 유지된다고 설명합니다. 스키마의 `id` 를 `key` 로 쓰는 것이 자연스럽지만, `key` 는 목록 안에서 고유해야 하고 중복되면 `LazyColumn` 이 예외를 던집니다. 위 모델의 `Unknown` 은 `id` 기본값이 빈 문자열이라 id 없는 `Unknown` 이 둘만 와도 `key` 가 겹치므로, 그리지 않을 `Unknown` 은 목록에서 먼저 걸러 냅니다. 서버 쪽에서도 화면 안 `id` 의 고유성을 계약으로 보장해야 합니다.
 
 ```kotlin
 LazyColumn {
@@ -170,6 +176,10 @@ LazyColumn {
     }
 }
 ```
+
+![LazyColumn 의 key 가 id 없는 Unknown 둘이나 같은 id 두 개로 겹쳐 예외가 나고 Unknown 을 걸러 내면 정상인 과정](@/assets/images/server-driven-ui-key.gif)
+
+> `Unknown` 둘은 `id` 가 모두 빈 문자열이라 `key` 가 겹쳐 예외가 나므로, 먼저 걸러 내면 정상으로 그려집니다.
 
 ## 액션, 내비게이션, 상태
 
@@ -182,9 +192,13 @@ LazyColumn {
 - **디버깅**: 화면이 이상할 때 원인이 앱 코드인지 서버 응답인지 JSON 을 봐야 알 수 있습니다. 응답 원문을 로그로 남길 수 있어야 합니다.
 - **성능**: 렌더링 전에 파싱 단계가 하나 더 있고, 트리가 깊거나 컴포넌트 수가 많으면 그만큼 그립니다. 큰 화면은 `LazyColumn` 으로 지연 구성하는 것이 기본입니다.
 - **테스트**: 서버가 어떤 조합을 내려줄지 앱 빌드 시점에는 알 수 없습니다. 컴포넌트 단위 테스트에 더해 스키마 샘플(알 수 없는 타입 포함)을 입력으로 쓰는 테스트가 필요하고, 서버 쪽에서는 클라이언트 버전별 응답 계약을 검증해야 합니다.
-- **오프라인과 캐시**: 구조도 응답이므로 오프라인이면 마지막으로 받은 응답을 디스크에 두고 보여 줄지 결정해야 합니다. 캐시된 스키마는 옛 버전일 수 있어서 같은 파서가 읽을 수 있어야 합니다. 이때는 디코딩한 모델을 다시 직렬화하지 말고 응답 원문 문자열을 저장해야 합니다. `JsonContentPolymorphicSerializer` 는 직렬화할 때 `type` 을 쓰지 않으므로, 모델을 다시 인코딩해 저장하면 다음에 읽을 때 모든 컴포넌트가 `Unknown` 으로 바뀝니다.
 - **접근성**: 서버가 접근성 정보를 내려주지 않으면 렌더러가 만들 수 없습니다. Compose 의 [시맨틱 문서](https://developer.android.com/develop/ui/compose/accessibility/semantics)는 시맨틱이 접근성, 자동완성, 테스트 같은 서비스에 컴포저블의 의미를 전달하는 수단이라고 설명하고 `Icon` 의 `contentDescription` 예를 듭니다. 이미지 같은 컴포넌트의 스키마에 설명 필드를 필수로 두는 식의 규칙이 필요합니다.
 - **스토어 정책**: Google Play 의 [기기 및 네트워크 악용 정책](https://support.google.com/googleplay/android-developer/answer/9888379)은 앱이 Google Play 이외의 출처에서 실행 코드(dex, JAR, .so 파일 등)를 다운로드할 수 없다고 정하고, 런타임에 로드되는 JavaScript, Python, Lua 같은 해석형 언어 코드도 정책 위반을 허용해서는 안 된다고 정합니다. 같은 정책은 가상 머신이나 인터프리터 안에서 실행되며 Android API 에 간접 접근만 주는 코드(예: WebView 안의 JavaScript)를 다운로드 제한의 예외로 둡니다. 이 글의 JSON 은 스크립트가 아니라 앱 안의 고정된 렌더러가 해석하는 데이터이지만, 서버가 내려주는 값에 표현식이나 스크립트를 넣기 시작하면 이 조항 쪽으로 가까워집니다. 정확한 적용 여부는 정책 원문을 확인해야 합니다.
+- **오프라인과 캐시**: 구조도 응답이므로 오프라인이면 마지막으로 받은 응답을 디스크에 두고 보여 줄지 결정해야 합니다. 캐시된 스키마는 옛 버전일 수 있어서 같은 파서가 읽을 수 있어야 합니다. 이때는 디코딩한 모델을 다시 직렬화하지 말고 응답 원문 문자열을 저장해야 합니다.
+
+![모델을 다시 직렬화해 저장하면 type 이 빠져 Unknown 이 되고 응답 원문을 저장하면 정상으로 그려지는 오프라인 캐시 과정](@/assets/images/server-driven-ui-cache.gif)
+
+> `JsonContentPolymorphicSerializer` 는 직렬화할 때 `type` 을 쓰지 않으므로, 모델을 다시 인코딩해 저장하면 다음에 읽을 때 모든 컴포넌트가 `Unknown` 으로 바뀝니다.
 
 ## 쓰지 않는 편이 나은 경우
 

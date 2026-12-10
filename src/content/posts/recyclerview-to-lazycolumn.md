@@ -24,11 +24,11 @@ RecyclerView 는 Support Library revision 21 (2014년 10월) 에서 `v7 recycler
 
 공식 가이드에 따르면 항목이 화면 밖으로 스크롤되어도 RecyclerView 는 그 View 를 파괴하지 않고 새로 화면에 들어오는 항목에 다시 씁니다. 이 구조는 역할이 나뉜 몇 개의 부품으로 이루어집니다.
 
-- **`ViewHolder`**: 항목 하나의 View 를 감싼 객체입니다. 만들어진 직후에는 데이터가 없고 이후 RecyclerView 가 데이터에 바인딩합니다. ListView 의 관례가 클래스로 굳어진 셈입니다.
+- **`ViewHolder`**: 항목 하나의 View 를 감싼 객체입니다. ListView 의 관례가 클래스로 굳어진 셈입니다.
 - **`Adapter`**: `onCreateViewHolder()` 는 ViewHolder 와 View 를 만들되 내용은 채우지 않고, `onBindViewHolder()` 는 ViewHolder 에 데이터를 채우며, `getItemCount()` 는 데이터 크기를 돌려줍니다.
 - **`LayoutManager`**: 항목을 배치합니다. 라이브러리가 `LinearLayoutManager`, `GridLayoutManager`, `StaggeredGridLayoutManager` 세 가지를 제공하고 `LayoutManager` 추상 클래스를 상속해 직접 만들 수도 있습니다.
-- **`ItemDecoration`**: 어댑터 데이터의 특정 항목에 별도의 그리기와 레이아웃 오프셋을 더합니다. 레퍼런스는 항목 사이 구분선, 강조 표시, 시각적 그룹 경계를 용도로 듭니다.
-- **`ItemAnimator`**: 어댑터 변경 때 항목에 적용되는 애니메이션을 정의합니다. 기본 구현은 추가, 삭제, 이동에 대한 기본 애니메이션을 제공합니다.
+- **`ItemDecoration`**: 어댑터 데이터의 특정 항목에 별도의 그리기(`onDraw()`)와 레이아웃 오프셋(`getItemOffsets()`)을 더합니다. 레퍼런스는 항목 사이 구분선, 강조 표시, 시각적 그룹 경계를 용도로 듭니다.
+- **`ItemAnimator`**: 어댑터 변경 때 항목에 적용되는 애니메이션을 정의합니다. 기본 구현인 `DefaultItemAnimator` 는 추가, 삭제, 이동에 대한 기본 애니메이션을 제공합니다.
 - **`RecycledViewPool`**: 화면 밖으로 나간 ViewHolder 를 `viewType` 별로 보관합니다. 레퍼런스는 여러 RecyclerView 가 풀을 공유하려면 `RecycledViewPool` 인스턴스를 만들어 `setRecycledViewPool` 로 넘기면 된다고 설명하고, 지정하지 않으면 RecyclerView 가 자체 풀을 만듭니다.
 
 이후 라이브러리에 추가된 보조 장치도 있습니다.
@@ -57,11 +57,17 @@ LazyColumn {
 
 기본값에서 각 항목의 상태는 목록 안의 위치를 키로 삼습니다. 가이드는 데이터셋이 바뀌어 항목의 위치가 달라지면 `remember` 로 기억한 상태를 잃는 문제가 생긴다고 설명하고, `key` 파라미터로 안정적이고 고유한 키를 주라고 안내합니다. 키의 타입은 Activity 재생성 때 상태를 유지하는 `Bundle` 이 지원하는 타입이어야 합니다.
 
+![key 없는 목록은 remember 상태가 위치에 남고 key 있는 목록은 따라가며, DiffUtil 은 삽입·이동 연산을 만들지만 Compose 는 key 로 잇고 animateItem 은 이동·등장·사라짐을 보여 주는 애니메이션](@/assets/images/recyclerview-to-lazycolumn-key.gif)
+
+> DiffUtil 은 `areItemsTheSame` 이 같다고 본 항목(예제는 id 비교)을 짝지어 갱신 연산을 만들고, Compose 는 key 로 항목을 잇습니다.
+
 `contentType` 은 Compose 1.2 (foundation 1.2.0, 2022년 7월 27일) 부터 쓸 수 있고, 가이드는 `contentType` 을 주면 "Compose is able to reuse compositions only between the items of the same type" 이라고 설명합니다. `LazyListScope.items` 레퍼런스도 같은 타입의 composition 이 더 효율적으로 재사용될 수 있다고 적습니다.
 
-![RecyclerView 는 화면 밖으로 나간 ViewHolder 를 viewType 별 RecycledViewPool 에 보관했다가 onBindViewHolder 로 다른 데이터를 바인딩하고, LazyColumn 은 contentType 이 같은 항목끼리 composition 을 재사용한다는 비교 다이어그램](@/assets/images/recyclerview-to-lazycolumn-reuse.png)
+![스크롤로 나간 ViewHolder 가 viewType 별 풀에 보관되어 다시 바인딩되고 다른 viewType 은 새로 만들어지며, LazyColumn 은 contentType 이 같은 composition 을 재사용하는 애니메이션](@/assets/images/recyclerview-to-lazycolumn-reuse.gif)
 
-RecyclerView 는 View 객체를 풀에 보관했다가 다시 바인딩하고, Lazy 레이아웃은 View 대신 composition 을 재사용합니다. RecyclerView 이관 가이드는 `contentType` 을 "a similar concept to RecyclerView's view types" 로 설명합니다.
+> viewType 별 풀과 contentType 별 재사용은 비슷한 개념입니다.
+
+RecyclerView 이관 가이드는 `contentType` 을 "a similar concept to RecyclerView's view types" 로 설명합니다.
 
 ### LazyListState 와 스크롤 위치
 
@@ -112,9 +118,11 @@ fun MessageList(pager: Pager<Int, Message>) {
 
 ## 개념 대응표
 
-공식 RecyclerView 이관 가이드는 LayoutManager 를 Lazy 컴포저블로, Adapter 의 `onCreateViewHolder()`·`onBindViewHolder()` 를 항목 컴포저블과 상태로 옮기라고 안내합니다. 가이드의 설명대로 Compose 에서는 "creating a composable for an item and binding data into it" 이 구분되지 않고 하나로 합쳐집니다. 같은 가이드는 `ItemAnimator` 에 대응하는 개념으로 `animateItemPlacement` modifier 를 드는데, 이 modifier 는 foundation 1.7.0 에서 deprecated 됐으므로 아래 그림과 표에는 후속 API 인 `Modifier.animateItem()` 을 적었습니다. `DiffUtil` 대응은 가이드에 없는 내용으로, 역할을 기준으로 덧붙였습니다.
+공식 RecyclerView 이관 가이드는 LayoutManager 를 Lazy 컴포저블로, Adapter 의 `onCreateViewHolder()`·`onBindViewHolder()` 를 항목 컴포저블과 상태로 옮기라고 안내합니다. 가이드의 설명대로 Compose 에서는 "creating a composable for an item and binding data into it" 이 구분되지 않고 하나로 합쳐집니다. 같은 가이드는 `ItemAnimator` 에 대응하는 개념으로 `animateItemPlacement` modifier 를 드는데, 이 modifier 는 foundation 1.7.0 에서 deprecated 됐으므로 아래 표에는 후속 API 인 `Modifier.animateItem()` 을 적었습니다. `DiffUtil` 대응은 가이드에 없는 내용으로, 역할을 기준으로 덧붙였습니다.
 
-![RecyclerView 의 Adapter, ViewHolder, DiffUtil, ItemDecoration, LayoutManager, ItemAnimator 가 각각 items DSL, 항목 Composable, key 와 상태, Arrangement 와 Divider, LazyColumn 계열, Modifier.animateItem 에 대응함을 보이는 다이어그램](@/assets/images/recyclerview-to-lazycolumn-mapping.png)
+![onCreateViewHolder 가 빈 ViewHolder 를 만들고 onBindViewHolder 가 채우고 ItemDecoration 이 구분선을 그리는 과정이 항목 컴포저블 하나로 합쳐지는 애니메이션](@/assets/images/recyclerview-to-lazycolumn-mapping.gif)
+
+> `ItemDecoration` 이 따로 그리던 구분선은 항목 컴포저블 안의 `HorizontalDivider` 로 옮겨 갑니다.
 
 | RecyclerView              | Lazy 레이아웃                                         |
 | ------------------------- | ----------------------------------------------------- |
@@ -127,7 +135,7 @@ fun MessageList(pager: Pager<Int, Message>) {
 | `ItemAnimator`            | `Modifier.animateItem()`                              |
 | `ConcatAdapter`           | 한 `LazyColumn` 안에 여러 `item`/`items`              |
 
-`DiffUtil` 행에 대해 보면, Compose 에는 두 목록을 비교해 갱신 연산을 만드는 API 가 없고, 목록이 상태로 바뀌면 Lazy 레이아웃이 새 목록으로 다시 compose 되며 키가 기존 항목과 새 항목을 이어 줍니다. `ItemDecoration` 은 이관 가이드가 직접 "Compose does not have an equivalent concept of item decorations" 라고 쓰고, 장식을 composition 안에 직접 넣으라고 안내합니다. 간격은 가이드의 "Content spacing" 절처럼 `verticalArrangement = Arrangement.spacedBy(...)` 로 줍니다.
+`DiffUtil` 행에 대해 보면, Compose 에는 두 목록을 비교해 갱신 연산을 만드는 API 가 없습니다. `ItemDecoration` 은 이관 가이드가 직접 "Compose does not have an equivalent concept of item decorations" 라고 쓰고, 장식을 composition 안에 직접 넣으라고 안내합니다. 간격은 가이드의 "Content spacing" 절처럼 `verticalArrangement = Arrangement.spacedBy(...)` 로 줍니다.
 
 ## 같은 목록의 before/after
 
@@ -201,18 +209,26 @@ fun MessageList(messages: List<Message>, modifier: Modifier = Modifier) {
 
 ### Compose 안의 View
 
-`AndroidView` 컴포저블로 View 계층을 Compose UI 에 넣습니다. 공식 문서에 따르면 `AndroidView` 는 View 를 돌려주는 `factory` 람다를 받습니다. `update` 콜백은 View 가 inflate 된 뒤 호출되고, 콜백 안에서 읽은 State 가 바뀌면 다시 호출됩니다. 문서는 View 를 `remember` 로 바깥에 들고 있지 말고 `factory` 안에서 만들라고 권하며, `AndroidView` 는 Compose 지원이 없는 구성 요소에만 쓰고 커스텀 View 는 가능하면 Compose 로 다시 작성하라고 덧붙입니다. Lazy 목록 항목 안에서 `AndroidView` 를 쓴다면 1.4.0-rc01 에 도입된 오버로드를 쓰라고 안내합니다. 이 오버로드는 Lazy 목록처럼 composition 이 재사용될 때 View 인스턴스도 함께 재사용하고, `onReset` 이 null 이 아니어야 재사용이 켜집니다. `onRelease` 는 View 가 다시 쓰이지 않고 composition 을 떠날 때 호출됩니다.
+`AndroidView` 컴포저블로 View 계층을 Compose UI 에 넣습니다. 공식 문서에 따르면 `AndroidView` 는 View 를 돌려주는 `factory` 람다와 `update` 콜백을 받습니다. 문서는 View 를 `remember` 로 바깥에 들고 있지 말고 `factory` 안에서 만들라고 권하며, `AndroidView` 는 Compose 지원이 없는 구성 요소에만 쓰고 커스텀 View 는 가능하면 Compose 로 다시 작성하라고 덧붙입니다. Lazy 목록 항목 안에서 `AndroidView` 를 쓴다면 1.4.0-rc01 에 도입된 오버로드를 쓰라고 안내합니다. 이 오버로드는 `onReset` 이 null 이 아니어야 View 재사용이 켜지고, `onRelease` 로 정리합니다.
+
+![AndroidView 의 View 가 factory 로 만들어지고 State 변경 때 update 가 다시 불리며, 화면을 벗어나면 onReset 후 대기했다가 새 항목에 update 만 불리고, 버려질 때 onRelease 가 불리는 애니메이션](@/assets/images/recyclerview-to-lazycolumn-androidview.gif)
+
+> View 는 `factory` 로 한 번 만들어지고 `update` 로 값이 채워집니다. 재사용 때는 `onReset` 후 대기했다가 `update` 만 다시 불리고, 버려질 때 `onRelease` 가 불립니다.
 
 ### RecyclerView 안의 Compose
 
-RecyclerView 항목으로 Compose 를 넣을 때는 ViewHolder 의 View 로 `ComposeView` 를 씁니다. 이때 composition 이 언제 해제되는지가 `ViewCompositionStrategy` 로 결정됩니다. 공식 문서는 기본 전략 `DisposeOnDetachedFromWindowOrReleasedFromPool` 이 `ComposeView` 가 풀링 컨테이너(RecyclerView 같은) 안에 있지 않으면 창에서 분리될 때 composition 을 해제하고, 풀링 컨테이너 안이면 컨테이너 자체가 창에서 분리되거나 항목이 폐기될 때(풀이 가득 찼을 때) 해제한다고 설명합니다. 문서의 상호운용 시나리오 표에는 "`ComposeView` as an item in a pooling container such as `RecyclerView`" 가 이 전략의 항목으로 적혀 있습니다. 즉 RecyclerView 의 ViewHolder 안에서는 기본값을 그대로 쓰면 됩니다. 이 기본 동작은 Compose UI 1.2.0-beta02 이상과 RecyclerView 1.3.0 이상이 전제입니다. 기본 전략은 compose-ui 1.2.0-alpha06 (2022년 3월 23일) 에서 `DisposeOnDetachedFromWindowIfNotInPoolingContainer` 라는 이름으로 추가됐고, 1.2.0-beta02 (2022년 5월 18일) 에서 지금 이름으로 바뀌었습니다. RecyclerView 는 1.3.0-alpha02 에서 AndroidX PoolingContainer 라이브러리와 연동됐고, 1.3.0 릴리스 노트는 예전 상호운용 가이드의 `MyComposeAdapter` 와 `DisposeOnViewTreeLifecycleDestroyed` 조합을 쓰고 있었다면 제거하라고 안내합니다.
+RecyclerView 항목으로 Compose 를 넣을 때는 ViewHolder 의 View 로 `ComposeView` 를 씁니다. 이때 composition 이 언제 해제되는지가 `ViewCompositionStrategy` 로 결정됩니다. 공식 문서는 기본 전략 `DisposeOnDetachedFromWindowOrReleasedFromPool` 이 `ComposeView` 가 풀링 컨테이너(RecyclerView 같은) 안에 있는지에 따라 composition 을 해제하는 시점을 달리한다고 설명합니다. 문서의 상호운용 시나리오 표에는 "`ComposeView` as an item in a pooling container such as `RecyclerView`" 가 이 전략의 항목으로 적혀 있습니다. 즉 RecyclerView 의 ViewHolder 안에서는 기본값을 그대로 쓰면 됩니다. 이 기본 동작은 Compose UI 1.2.0-beta02 이상과 RecyclerView 1.3.0 이상이 전제입니다. 기본 전략은 compose-ui 1.2.0-alpha06 (2022년 3월 23일) 에서 `DisposeOnDetachedFromWindowIfNotInPoolingContainer` 라는 이름으로 추가됐고, 1.2.0-beta02 (2022년 5월 18일) 에서 지금 이름으로 바뀌었습니다. RecyclerView 는 1.3.0-alpha02 에서 AndroidX PoolingContainer 라이브러리와 연동됐고, 1.3.0 릴리스 노트는 예전 상호운용 가이드의 `MyComposeAdapter` 와 `DisposeOnViewTreeLifecycleDestroyed` 조합을 쓰고 있었다면 제거하라고 안내합니다.
+
+![ViewHolder 안의 ComposeView composition 이 풀에서는 유지되다가 풀이 가득 차 항목이 폐기되거나 창에서 분리될 때 해제되고, 일반 View 안에서는 창 분리 때 해제되는 애니메이션](@/assets/images/recyclerview-to-lazycolumn-interop.gif)
+
+> 풀링 컨테이너 밖에서는 창에서 분리될 때, 안에서는 컨테이너 자체가 창에서 분리되거나 항목이 폐기될 때(풀이 가득 찼을 때) 해제됩니다.
 
 반대로 Fragment 의 View 안에 `ComposeView` 를 둘 때는 문서가 `DisposeOnViewTreeLifecycleDestroyed` 나 `DisposeOnLifecycleDestroyed` 를 안내합니다. 같은 문서가 점진적으로 Compose 를 도입하는 코드베이스에서는 기본 동작이 일부 상황에서 상태를 잃게 만들 수 있다고 경고합니다.
 
 ## 성능 관련 공식 권고
 
-- **안정적이고 고유한 key**: Lists 가이드는 데이터가 바뀌어 항목 위치가 달라져도 `remember` 상태가 유지되도록 `key` 를 주라고 안내하고, 키 타입은 Activity 재생성 때 상태를 보존하는 `Bundle` 이 지원하는 타입이어야 한다고 적습니다. 성능 모범 사례 문서의 "Use lazy layout keys" 절은 안정적인 키를 주면 Compose 가 순서만 바뀐 항목을 다시 compose 하지 않아도 된다고 설명합니다.
-- **`contentType`**: Lists 가이드는 여러 종류의 항목이 섞인 목록에 `contentType` 을 주면 같은 타입의 항목끼리만 composition 을 재사용하므로 재사용 효과와 Lazy 레이아웃 성능을 높일 수 있다고 설명합니다.
+- **안정적이고 고유한 key**: 성능 모범 사례 문서의 "Use lazy layout keys" 절은 안정적인 키를 주면 Compose 가 순서만 바뀐 항목을 다시 compose 하지 않아도 된다고 설명합니다.
+- **`contentType`**: 여러 종류의 항목이 섞인 목록에서 재사용 효과와 Lazy 레이아웃 성능을 높일 수 있다고 Lists 가이드가 설명합니다.
 - **크기 0 항목 피하기**: 이미지를 비동기로 받는 경우처럼 항목 높이가 0 픽셀이면 Lazy 레이아웃이 첫 측정에서 모든 항목을 한꺼번에 compose 합니다. 가이드의 핵심 조언은 항목에 기본 크기를 지정해 Lazy 레이아웃이 화면에 들어가는 항목 수를 제대로 계산하게 하라는 것입니다.
 - **같은 방향 스크롤 중첩 피하기**: 고정 크기가 없는 `LazyColumn` 을 세로 스크롤하는 `Column` 안에 넣으면 `IllegalStateException` 이 발생합니다. 가이드는 대신 부모 `LazyColumn` 하나에 DSL 로 여러 종류의 내용을 넣으라고 안내합니다.
 - **측정 조건**: 가이드는 Lazy 레이아웃의 성능은 릴리스 모드와 R8 최적화를 켠 상태에서만 믿을 만하게 측정할 수 있고, 디버그 빌드에서는 스크롤이 더 느려 보일 수 있다고 말합니다.

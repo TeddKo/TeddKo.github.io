@@ -3,6 +3,12 @@ import { summary } from "../src/viz/net/restVsGraphql.ts";
 import { ROWS, trailerOk, clientCount, serverCount } from "../src/viz/net/grpcCallTypes.ts";
 import { pollingSim, webhookSim } from "../src/viz/net/pollingVsWebhook.ts";
 import { simulate } from "../src/viz/net/lbRrVsLc.ts";
+import { CHAIN } from "../src/viz/net/acaUdfFlow.ts";
+import { R, NAMES } from "../src/viz/net/acaCleanRings.ts";
+import { MAP } from "../src/viz/net/acaMapping.ts";
+import { crossing, GOOGLE_LAYER, CLEAN_LAYER } from "../src/viz/net/acaDepInversion.ts";
+import { MAPPINGS, MODELS, REACH } from "../src/viz/net/acaModelMapping.ts";
+import { REACHES } from "../src/viz/net/acaModuleWall.ts";
 
 {
   const peak = (p: "rr" | "lc") => simulate(p)[8].peaks;
@@ -306,4 +312,424 @@ import { simulate } from "../src/viz/net/lbRrVsLc.ts";
   assert.deepEqual(rebuilt("common-web").sort(), ["common-web", "order-api"]);
   assert.equal(owners("libs/domain-core/Order.kt"), "@example-org/order-team @example-org/platform");
   assert.equal(owners("apps/admin-api/Main.kt"), "@example-org/platform");
+}
+{
+  const { edits, affected } = await import("../src/viz/net/ek2Knowledge.ts");
+  const { vetoable, lazyRuns } = await import("../src/viz/net/ek2Delegation.ts");
+  const { assignable } = await import("../src/viz/net/ek2Variance.ts");
+  const { fixes } = await import("../src/viz/net/ek2Wrapper.ts");
+  const { bump } = await import("../src/viz/net/ek2Semver.ts");
+  assert.deepEqual([edits(false), edits(true)], [4, 1]);
+  assert.deepEqual(affected(true), ["아이디 입력", "제목 입력"]);
+  assert.deepEqual(affected(false), ["아이디 입력"]);
+  assert.equal(vetoable(5, [7, 12]), 7);
+  assert.deepEqual([lazyRuns(1), lazyRuns(2)], [1, 1]);
+  assert.equal(assignable("out", "Dog", "Animal"), true);
+  assert.equal(assignable("out", "Animal", "Dog"), false);
+  assert.equal(assignable("in", "Animal", "Dog"), true);
+  assert.equal(assignable("inv", "Dog", "Animal"), false);
+  assert.deepEqual([fixes(true), fixes(false)], [1, 4]);
+  assert.deepEqual(bump([1, 4, 2], "minor"), [1, 5, 0]);
+  assert.deepEqual(bump([1, 5, 0], "patch"), [1, 5, 1]);
+  assert.deepEqual(bump([1, 5, 1], "major"), [2, 0, 0]);
+}
+{
+  const { MONEY } = await import("../src/viz/net/ek3FactoryReturn.ts");
+  const { addTo } = await import("../src/viz/net/ek3DslReceiver.ts");
+  const { BASE, HAS, NEED } = await import("../src/viz/net/ek3Inheritance.ts");
+  const { bucket } = await import("../src/viz/net/ek3HashBucket.ts");
+  const { pick } = await import("../src/viz/net/ek3ExtDispatch.ts");
+  assert.equal(MONEY.of(5), 500);
+  assert.equal(MONEY.fromCents(5), 5);
+  assert.equal(addTo(3, 4), 7);
+  assert.deepEqual(NEED.map((i) => BASE[i]), ["권한", "분석"]);
+  assert.deepEqual(HAS.map((h) => h.map((i) => BASE[i])), [["권한"], ["분석"]]);
+  assert.equal(bucket(2), 2);
+  assert.notEqual(bucket(3), bucket(2));
+  assert.equal(pick("member", "A", "B"), "B");
+  assert.equal(pick("extension", "A", "B"), "A");
+}
+
+{
+  const { sizes, footers, OBJ, PER_BOXED  } = await import("../src/viz/net/ek4Boxing.ts");
+  const { normalCost, inlineCost, CALLS  } = await import("../src/viz/net/ek4InlineCost.ts");
+  const { opsCount, untouched  } = await import("../src/viz/net/ek4SeqVsIter.ts");
+  const { costs, RESULT  } = await import("../src/viz/net/ek4MergeOps.ts");
+  const { copiedBy, N: EK4_N  } = await import("../src/viz/net/ek4MutableCopy.ts");
+
+{
+  assert.equal(OBJ, 16);
+  assert.equal(PER_BOXED, 20);
+  assert.deepEqual(sizes(4), { prim: 16, boxed: 80 });
+  assert.deepEqual(footers(), {
+    plain: "4B",
+    boxed: "4B + 16B = 20B",
+    intArray: "4 × 4B = 16B",
+    boxedArray: "4 × (4B + 16B) = 80B",
+  });
+}
+
+{
+  assert.deepEqual(normalCost(CALLS), { objects: 3, jumps: 12 });
+  assert.deepEqual(inlineCost(CALLS), { objects: 0, jumps: 0, copies: 3 });
+}
+
+{
+  assert.equal(opsCount("iter"), 12);
+  assert.equal(opsCount("seq"), 6);
+  assert.equal(untouched(), 3);
+}
+
+{
+  assert.deepEqual(costs(), { two: { passes: 2, temps: 1 }, one: { passes: 1, temps: 0 } });
+  assert.deepEqual(RESULT, [1, 3]);
+}
+
+{
+  assert.equal(copiedBy(EK4_N), 10);
+}
+}
+
+{
+  const { totals  } = await import("../src/viz/net/kcpsNoBlock.ts");
+  const { OUTPUT  } = await import("../src/viz/net/kcpsResume.ts");
+  const { STEPS  } = await import("../src/viz/net/kcpsStateMachine.ts");
+  const { POOLS  } = await import("../src/viz/net/kcpsDispatcher.ts");
+  const { stopsAt, CANCEL_X, TICKS  } = await import("../src/viz/net/kcpsStructured.ts");
+
+{
+  assert.deepEqual(totals(4), { sleep: 400, delay: 100 });
+  assert.deepEqual(OUTPUT, ["main continues", "after first resume", "result = AB"]);
+  assert.deepEqual(STEPS.map((s) => s.label), [0, 1, 2]);
+  assert.deepEqual(STEPS.map((s) => s.suspends), ["fetchA", "fetchB", null]);
+  assert.deepEqual(POOLS, ["Default", "IO", "Main"]);
+  assert.equal(stopsAt(CANCEL_X), 310);
+  assert.equal(stopsAt(TICKS[TICKS.length - 1] + 1), null);
+}
+}
+
+{
+
+
+{
+  const { MEMBERS } = await import("../src/viz/net/kdcMembers.ts");
+  assert.equal(MEMBERS.length, 5);
+}
+
+{
+  const { user, equalsUser, copyUser } = await import("../src/viz/net/kdcEqualsCopy.ts");
+  const a = user("Kim", 30, "A");
+  assert.ok(equalsUser(a, user("Kim", 30, "B")));
+  assert.equal(copyUser(a).memo, "");
+}
+
+{
+  const { sim } = await import("../src/viz/net/kdcShallowCopy.ts");
+  const r = sim();
+  assert.equal(r.sharedAfterCopy, true);
+  assert.deepEqual(r.t1Members, ["a", "b"]);
+  assert.deepEqual(r.fixedMembers, ["a", "b", "c"]);
+  assert.equal(r.sharedAfterFix, false);
+}
+
+{
+  const { sim } = await import("../src/viz/net/kdcHashVar.ts");
+  const r = sim();
+  assert.equal(r.foundAfterMutate, false);
+  assert.equal(r.foundAfterCopy, true);
+}
+
+{
+  const { destructure } = await import("../src/viz/net/kdcDestructure.ts");
+  const v = { x: 3, y: 4 };
+  assert.deepEqual(destructure(["x", "y"], v), [3, 4]);
+  assert.deepEqual(destructure(["y", "x"], v), [4, 3]);
+}
+
+{
+  const { viz } = await import("../src/viz/net/kdcHashVar.ts");
+  const sc = viz.scenes();
+  assert.ok(sc[2].svg.includes(">false<"));
+  assert.ok(sc[4].svg.includes(">true<"));
+}
+
+{
+  const { viz } = await import("../src/viz/net/kdcDestructure.ts");
+  assert.ok(viz.scenes()[2].svg.includes("x = 4"));
+}
+}
+
+{
+
+{
+  const { simulate } = await import("../src/viz/net/kflowBackpressure.ts");
+  const total = (m: "default" | "buffer" | "conflate" | "latest") => simulate(m).total;
+  assert.deepEqual(["default", "buffer", "conflate", "latest"].map(m => total(m as "default")), [1200, 1000, 700, 600]);
+  assert.deepEqual(simulate("default").output, [1, 2, 3]);
+  assert.deepEqual(simulate("buffer").output, [1, 2, 3]);
+  assert.deepEqual(simulate("conflate").output, [1, 3]);
+  assert.deepEqual(simulate("latest").output, [3]);
+}
+
+{
+  const { SETS, GETS } = await import("../src/viz/net/kflowStateFlow.ts");
+  assert.deepEqual(GETS.map(g => g.v), [0, 3]);
+  assert.deepEqual(SETS.map(s => s.v), [1, 2, 3]);
+}
+
+{
+  const { startCount } = await import("../src/viz/net/kflowWhileSubscribed.ts");
+  assert.equal(startCount([]), 1);
+  assert.equal(startCount([100]), 1);
+  assert.equal(startCount([100, 300]), 2);
+}
+
+{
+  const { RESULT } = await import("../src/viz/net/kflowOperators.ts");
+  assert.deepEqual(RESULT, [20, 40, 60]);
+}
+}
+
+{
+  const { CASES: VCASES, assignable  } = await import("../src/viz/net/kgenVariance.ts");
+  const { CASES: ICASES, wildcard  } = await import("../src/viz/net/kgenInterop.ts");
+  const { ITEMS, PASS  } = await import("../src/viz/net/kgenReified.ts");
+
+{
+  assert.deepEqual(VCASES.map((c) => c.ok), [true, true, false]);
+  assert.equal(assignable("in", "Cat", "Animal"), false);
+  assert.deepEqual(ICASES.map((c) => c.to), ["List<? extends Number>", "Consumer<? super Number>", "List<Number>", "List<String>"]);
+  assert.ok(ICASES.every((c) => c.wild === c.to.includes("?")));
+  assert.equal(wildcard("inv", "param", false), "");
+  assert.deepEqual(ITEMS.filter((_, i) => PASS[i]), [1, 2]);
+}
+}
+
+{
+  const { greet } = await import("../src/viz/net/knmiSelf.ts");
+  assert.equal(greet("inherit"), "hi derived");
+  assert.equal(greet("delegate"), "hi base");
+}
+
+{
+  const { frogMove } = await import("../src/viz/net/knmiSuper.ts");
+  assert.deepEqual(frogMove(), ["walk", "swim"]);
+}
+
+{
+  const { SUBTYPES } = await import("../src/viz/net/ksealedClosed.ts");
+  assert.deepEqual(SUBTYPES, ["Loading", "Success", "Error"]);
+}
+
+{
+  const { GL, KINDS, EXPR_KINDS } = await import("../src/viz/net/ksealedStmt.ts");
+  assert.deepEqual(
+    GL.map((g, i) => [g, KINDS[i]]),
+    [
+      ["1.6 이전", "통과"],
+      ["1.6", "경고"],
+      ["1.7 이상", "오류"],
+    ]
+  );
+  assert.deepEqual(EXPR_KINDS, ["오류", "오류", "오류"]);
+}
+
+{
+  const { GROUPS, FEATURED } = await import("../src/viz/net/kdpGofMap.ts");
+  assert.deepEqual(GROUPS.map(g => g.items.length), [5, 7, 11]);
+  const all = GROUPS.flatMap(g => g.items);
+  assert.equal(new Set(all).size, 23);
+  assert.ok(FEATURED.every(n => all.includes(n)));
+}
+
+{
+  const { sim, viz } = await import("../src/viz/net/kdpBuilder.ts");
+  assert.deepEqual(sim(), { copied: 1, shared: 2 });
+  const blue = (s: string) => (s.match(/class="bluebox"/g) ?? []).length;
+  const scenes = viz.scenes();
+  assert.equal(blue(scenes[3].svg), 2);
+  assert.equal(blue(scenes[4].svg), 3);
+}
+
+{
+  const { countReads, fileCalls, viz } = await import("../src/viz/net/kdpDecorator.ts");
+  assert.equal(countReads([65, 66, -1]), 2);
+  assert.deepEqual(fileCalls(2, 3, 2), [1, 0, 1]);
+  assert.deepEqual(fileCalls(4, 5, 2), [1, 0, 1, 0, 1]);
+  const fileLit = /height="100" rx="10" class="cmp"/;
+  const scenes = viz.scenes();
+  assert.ok(scenes[0].steps!.some(s => fileLit.test(s)));
+  assert.ok(scenes[2].steps!.every(s => !fileLit.test(s)));
+  assert.ok(scenes[3].steps!.some(s => fileLit.test(s)));
+  assert.ok(scenes[1].svg.includes("bytesRead 1"));
+  assert.ok(scenes[3].svg.includes("bytesRead 2"));
+}
+
+{
+  const { innerSendLandsOn, viz } = await import("../src/viz/net/kdpDelegation.ts");
+  assert.equal(innerSendLandsOn("del"), "inner");
+  assert.equal(innerSendLandsOn("inh"), "override");
+  const scenes = viz.scenes();
+  assert.ok(scenes[2].svg.includes("!! msg"));
+  assert.ok(!scenes[2].svg.includes("[app]"));
+  assert.ok(scenes[3].svg.includes("[app] !! msg"));
+}
+
+{
+  const { adapt, fitsLogger, viz } = await import("../src/viz/net/kdpAdapter.ts");
+  assert.equal(adapt("hi"), "[LOG] hi");
+  assert.equal(fitsLogger("LegacyPrinter"), false);
+  assert.equal(fitsLogger("PrinterLogger"), true);
+  const scenes = viz.scenes();
+  assert.ok(scenes[1].svg.includes("[LOG] hi"));
+  assert.ok(scenes[2].svg.includes("Logger 가 아님"));
+  assert.ok(!scenes[3].svg.includes("Logger 가 아님"));
+}
+
+{
+  const { POOL, TASKS, SLEEP_SEC, STATES } = await import("../src/viz/net/jvtSleepTasks.ts");
+  assert.equal(Math.ceil(TASKS / POOL) * SLEEP_SEC, 3);
+  assert.equal(Object.keys(STATES.virtual).length, TASKS);
+  assert.ok(Object.values(STATES.virtual).every(v => v.st === "end"));
+  assert.ok(Object.values(STATES.pool).every(v => v.st === "io" && v.endAt === 1));
+}
+{
+  const { CAR, STATES } = await import("../src/viz/net/jvtMount.ts");
+  assert.deepEqual(STATES[3].V1.at, CAR[1]);
+  assert.equal(STATES[3].V1.st, "run");
+}
+{
+  const { STATES, DONE } = await import("../src/viz/net/jvtPinning.ts");
+  const n = (l: Record<string, { st: string }>, st: string) => Object.values(l).filter(v => v.st === st).length;
+  assert.equal(n(STATES.left.s5, "end"), DONE.left[4]);
+  assert.equal(n(STATES.right.s3, "end") + n(STATES.right.s5, "end"), DONE.right[4]);
+}
+{
+  const { STATES } = await import("../src/viz/net/jvtMapping.ts");
+  assert.equal(Object.keys(STATES[0]).length, 6);
+  STATES.forEach(s => assert.equal(Object.values(s).filter(v => v.st === "run").length, 2));
+}
+
+{
+  const { tagAt, chipTag } = await import("../src/viz/net/dnullPromotion.ts");
+  assert.deepEqual(
+    [tagAt(200, 470), tagAt(300, 470), tagAt(500, 470), tagAt(600, null)],
+    ["String?", "String", "String?", "String"]
+  );
+  assert.equal(chipTag("null", 300, 470), "String?");
+  assert.equal(chipTag("dart", 300, 470), "String");
+}
+
+{
+  const { promotable } = await import("../src/viz/net/dnullField.ts");
+  assert.deepEqual(
+    [promotable(true, true), promotable(false, true), promotable(true, false)],
+    [true, false, false]
+  );
+}
+
+{
+  const { isNullSafe } = await import("../src/viz/net/dnullMigration.ts");
+  assert.deepEqual([11, 12].map(isNullSafe), [false, true]);
+}
+
+{
+  const { acceptsNull } = await import("../src/viz/net/dnullHierarchy.ts");
+  assert.deepEqual(
+    ["Object", "Object?", "String?", "Null"].map(acceptsNull),
+    [false, true, true, true]
+  );
+}
+
+{
+  const { clearsStore } = await import("../src/viz/net/aacvmStore.ts");
+  assert.equal(clearsStore("ON_DESTROY", false), true);
+  assert.equal(clearsStore("ON_DESTROY", true), false);
+  assert.equal(clearsStore("ON_STOP", false), false);
+}
+
+{
+  const { SURVIVES } = await import("../src/viz/net/aacvmLifespan.ts");
+  assert.deepEqual(SURVIVES["재컴포지션"], [true, true, true, true]);
+  assert.deepEqual(SURVIVES["컴포지션 이탈"], [false, false, false, true]);
+  assert.deepEqual(SURVIVES["구성 변경"], [false, true, true, true]);
+  assert.deepEqual(SURVIVES["프로세스 종료"], [false, false, true, false]);
+}
+
+{
+  const { survivors } = await import("../src/viz/net/aacvmOwner.ts");
+  assert.deepEqual(survivors([]), [true, true, true, true]);
+  assert.deepEqual(survivors([3]), [true, true, true, false]);
+  assert.deepEqual(survivors([3, 1]), [true, false, true, false]);
+  assert.deepEqual(survivors([0]), [false, false, false, false]);
+}
+
+{
+  assert.deepEqual(CHAIN, ["UI", "ViewModel", "UseCase", "Repository", "DataSource"]);
+  assert.deepEqual(R, [35, 70, 105, 140]);
+  assert.equal(NAMES.length, 4);
+  assert.deepEqual(MAP.map((m) => m.ring), [3, 2, 1, 2, 3]);
+}
+
+{
+  assert.deepEqual(crossing(GOOGLE_LAYER), ["domain>data"]);
+  assert.deepEqual(crossing(CLEAN_LAYER), ["data>domain"]);
+}
+
+{
+  assert.deepEqual(MAPPINGS, [0, 2]);
+  assert.equal(MODELS[1].length - 1, MAPPINGS[1]);
+  assert.ok(REACH[0].includes(1));
+  assert.ok(!REACH[1].includes(1));
+}
+
+{
+  assert.deepEqual([REACHES.doc.android, REACHES.pure.android], [true, false]);
+  assert.ok(REACHES.doc.kotlinx && REACHES.pure.kotlinx);
+}
+
+{
+  const { donutCounts, FINAL } = await import("../src/viz/net/crsDonut.ts");
+  assert.deepEqual(donutCounts(), [
+    { ran: 2, skipped: 2, notCalled: 0 },
+    { ran: 1, skipped: 0, notCalled: 3 },
+  ]);
+  assert.equal(FINAL.length, 2);
+}
+
+{
+  const { skipped } = await import("../src/viz/net/crsPhases.ts");
+  assert.deepEqual([0, 1, 2].map(skipped), [0, 1, 2]);
+}
+
+{
+  const { outcome, compares } = await import("../src/viz/net/crsPassInstance.ts");
+  assert.deepEqual([outcome("ref", 1, 1), outcome("ref", 1, 2), outcome("deep", 1, 2)], ["skip", "run", "skip"]);
+  assert.deepEqual([compares("ref"), compares("deep")], [1, 3]);
+}
+
+{
+  const { decide, pick } = await import("../src/viz/net/crsModuleBoundary.ts");
+  assert.deepEqual([decide(true), decide(false)], ["runtime", "unstable"]);
+  assert.deepEqual([pick(true), pick(false)], ["equals", "==="]);
+}
+
+{
+  const { cartRun } = await import("../src/viz/net/crsContract.ts");
+  assert.deepEqual(cartRun(), { skipped: true, data: 2, ui: 1 });
+}
+
+{
+  const { stateOwner } = await import("../src/viz/net/rvlcKey.ts");
+  const before = ["A", "B", "C"];
+  const after = ["X", "A", "B", "C"];
+  assert.equal(stateOwner(false, before, after, "B"), "A");
+  assert.equal(stateOwner(true, before, after, "B"), "B");
+}
+
+{
+  const { collides } = await import("../src/viz/net/sduiKey.ts");
+  assert.equal(collides(["t1", "c1"]), false);
+  assert.equal(collides(["t1", "c1", "", ""]), true);
+  assert.equal(collides(["t1", "t1"]), true);
 }

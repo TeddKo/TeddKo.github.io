@@ -16,9 +16,14 @@ Android 에서 "ViewModel" 이라는 단어는 적어도 두 가지를 가리킵
 
 MVVM 은 John Gossman 이 2005년 10월 8일 블로그에 올린 [Introduction to Model/View/ViewModel pattern for building WPF apps](https://learn.microsoft.com/en-us/archive/blogs/johngossman/introduction-to-modelviewviewmodel-pattern-for-building-wpf-apps) 에서 소개됐습니다. 글은 이 패턴을 MVC 의 변형으로 설명합니다. View 를 디자이너가 XAML 같은 선언형 언어로 만드는 환경에 맞춰 다듬은 것이고, 데이터 바인딩이라는 범용 메커니즘에 기대는 패턴이라고 적혀 있습니다.
 
-ViewModel 의 역할도 같은 글에 나옵니다. Model 의 타입은 컨트롤에 바로 연결하기 어렵고, 뷰에 두기에는 애매한 동작이 있으며, 선택 상태나 모드 같은 뷰 상태를 둘 곳이 필요합니다. 이 일을 맡는 것이 ViewModel 입니다. 글의 표현으로 "Model of a View" 를 뜻하고, Model 타입을 View 타입으로 바꾸는 데이터 변환기와 View 가 호출할 Command 를 가집니다.
+ViewModel 의 역할도 같은 글에 나옵니다. Model 의 타입은 컨트롤에 바로 연결하기 어렵고, 뷰에 두기에는 애매한 동작이 있으며, 선택 상태나 모드 같은 뷰 상태를 둘 곳이 필요합니다. 이 일을 맡는 것이 ViewModel 이고, 글의 표현으로 "Model of a View" 입니다.
 
-Microsoft Learn 의 [Model-View-ViewModel](https://learn.microsoft.com/en-us/dotnet/architecture/maui/mvvm) 문서도 같은 구도입니다. view model 은 View 가 바인딩할 속성과 command 를 구현하고, 상태 변경은 `INotifyPropertyChanged` 같은 변경 알림 이벤트로 뷰에 알립니다. View 는 view model 을 알지만 view model 은 View 를 모릅니다.
+Microsoft Learn 의 [Model-View-ViewModel](https://learn.microsoft.com/en-us/dotnet/architecture/maui/mvvm) 문서도 같은 구도로, view model 이 View 가 바인딩할 속성과 command 를 구현한다고 설명합니다. View 와 ViewModel 의 의존 방향, 변경 알림은 이 문서 기준입니다.
+
+![View 에서 ViewModel 로 향하는 의존과 끊긴 반대 방향, Command 가 ViewModel 에 닿고 Model 타입이 View 타입으로 바뀌며 상태 변경이 변경 알림으로 View 에 전해지는 과정](@/assets/images/aac-viewmodel-mvvm-retain-mvvm.gif)
+
+> ViewModel 은 Model 타입을 View 타입으로 바꾸는 데이터 변환기와 View 가 호출할 Command 를 가집니다.
+> Microsoft Learn 문서 기준으로 View 는 ViewModel 을 알지만 ViewModel 은 View 를 모르고, 상태 변경은 `INotifyPropertyChanged` 같은 변경 알림 이벤트로 알립니다.
 
 두 자료 어디에도 ViewModel 이 **언제까지 살아 있어야 하는지**는 나오지 않습니다. 화면 회전이나 프로세스 종료 같은 개념은 패턴의 관심사가 아닙니다. 패턴이 정의하는 것은 책임과 의존 방향입니다.
 
@@ -30,15 +35,16 @@ Microsoft Learn 의 [Model-View-ViewModel](https://learn.microsoft.com/en-us/dot
 
 ViewModel 은 `ViewModelStoreOwner` 가 가진 `ViewModelStore` 에 담깁니다. `ViewModelStore` 는 키로 ViewModel 을 찾는 맵이고, `clear()` 를 부르면 담긴 모든 ViewModel 의 `clear()` 가 호출됩니다. 구성 변경을 넘기는 부분은 `ComponentActivity` 가 맡습니다([ComponentActivity.kt](https://android.googlesource.com/platform/frameworks/support/+/refs/heads/androidx-main/activity/activity/src/main/java/androidx/activity/ComponentActivity.kt), [ViewModelStore.kt](https://android.googlesource.com/platform/frameworks/support/+/refs/heads/androidx-main/lifecycle/lifecycle-viewmodel/src/commonMain/kotlin/androidx/lifecycle/ViewModelStore.kt)).
 
-![구성 변경 전 Activity 가 onRetainNonConfigurationInstance 로 ViewModelStore 를 NonConfigurationInstances 에 담아 두면 새 Activity 인스턴스가 lastNonConfigurationInstance 로 같은 ViewModelStore 를 되찾고, ON_DESTROY 이면서 구성 변경이 아닐 때만 clear 와 onCleared 가 호출되는 흐름](@/assets/images/aac-viewmodel-mvvm-retain-store.png)
+![구성 변경 때 ViewModelStore 가 NonConfigurationInstances 를 거쳐 새 Activity 인스턴스로 넘어가고, ON_DESTROY 이면서 구성 변경이 아닐 때만 clear 되는 과정](@/assets/images/aac-viewmodel-mvvm-retain-store.gif)
 
-소스에서 확인되는 흐름은 다음과 같습니다.
+> 소스에서 확인되는 흐름으로, 새 인스턴스는 `viewModelStore` 를 처음 읽을 때나 첫 라이프사이클 이벤트를 받을 때 이전 `ViewModelStore` 를 꺼내고, 꺼낼 것이 없을 때만 새로 만듭니다.
+> `NonConfigurationInstances` 는 Activity 인스턴스가 아니라 Android 프레임워크가 구성 변경을 넘겨 들고 있습니다.
 
-- `onRetainNonConfigurationInstance()` 에서 현재 `ViewModelStore` 를 `NonConfigurationInstances` 객체에 담아 반환합니다. 이 객체는 Activity 인스턴스가 아니라 Android 프레임워크가 구성 변경을 넘겨 들고 있습니다.
-- 새 Activity 인스턴스는 `ViewModelStore` 가 필요해지는 시점에 `lastNonConfigurationInstance` 에서 이전 `ViewModelStore` 를 꺼냅니다. `viewModelStore` 를 처음 읽을 때, 또는 첫 라이프사이클 이벤트를 받을 때입니다. 꺼낼 것이 없을 때만 새로 만듭니다.
-- 라이프사이클 옵저버가 `ON_DESTROY` 를 받았을 때 `isChangingConfigurations` 가 `false` 이면 `viewModelStore.clear()` 를 호출합니다. 구성 변경으로 인한 destroy 에서는 비우지 않습니다.
+그래서 ViewModel 의 수명은 문서의 표현대로 `ViewModelStoreOwner` 가 사라질 때까지입니다.
 
-그래서 ViewModel 의 수명은 문서의 표현대로 `ViewModelStoreOwner` 가 사라질 때까지입니다. Activity 라면 종료되어 destroy 될 때, Navigation 의 `NavBackStackEntry` 라면 백 스택에서 빠질 때, Compose 에서 스코프를 따로 잡았다면 컴포저블이 컴포지션을 떠날 때입니다. 정리 시점에 `onCleared()` 가 호출됩니다.
+![Activity 안의 NavBackStackEntry 와 Compose 스코프가 각자 ViewModel 을 갖고 소유자가 사라질 때 그 ViewModel 만 onCleared 되며 Activity destroy 때 남은 것이 모두 비워지는 과정](@/assets/images/aac-viewmodel-mvvm-retain-owner.gif)
+
+> 소유자마다 정리되는 시점은 다르지만, 어느 쪽이든 정리 시점에 `onCleared()` 가 호출됩니다.
 
 ### 코루틴과 SavedStateHandle
 
@@ -77,7 +83,12 @@ ViewModel 은 `ViewModelProvider` 와 `ViewModelProvider.Factory` 로 만들고,
 
 `retain` 은 Compose Runtime 1.10.0-alpha01(2025년 8월 13일)에서 처음 소개됐고, 1.10.0 정식 릴리즈는 2025년 12월 3일입니다([Compose Runtime 릴리즈 노트](https://developer.android.com/jetpack/androidx/releases/compose-runtime)). 릴리즈 노트의 설명은 이렇습니다. `rememberSaveable` 처럼 값을 유지하지만 retain 된 값은 직렬화되지 않고, 저장된 값보다 수명이 짧으며, androidx `ViewModel` 과 비슷하게 동작합니다.
 
-공식 [State lifespans](https://developer.android.com/develop/ui/compose/state-lifespans) 문서는 `retain` 을 `remember` 와 `rememberSaveable` 사이에 둡니다. retain 된 값은 컴포지션 위치에 따라 기억되면서 앱 수명에 묶인 별도 자료구조에도 저장됩니다. 구성 변경은 직렬화 없이 넘기지만 프로세스 종료는 넘기지 못합니다. 컴포지션 계층이 다시 만들어진 뒤에도 쓰이지 않으면 값은 retired 됩니다. `remember` 의 forgotten 에 해당하는 상태입니다.
+공식 [State lifespans](https://developer.android.com/develop/ui/compose/state-lifespans) 문서는 `retain` 을 `remember` 와 `rememberSaveable` 사이에 둡니다. retain 된 값은 컴포지션 위치에 따라 기억되면서 앱 수명에 묶인 별도 자료구조에도 저장됩니다.
+
+![retain 값이 컴포지션 위치와 RetainedValuesStore 에 함께 저장되어 구성 변경과 패널 접힘 중 store 에 남고, 새 컴포지션이 같은 인스턴스를 되찾으며, 쓰이지 않으면 retired 되어 onRetire 가 실행되는 과정](@/assets/images/aac-viewmodel-mvvm-retain-retain.gif)
+
+> 구성 변경은 직렬화 없이 넘기지만 프로세스 종료는 넘기지 못합니다.
+> 컴포지션 계층이 다시 만들어진 뒤에도 쓰이지 않으면 값은 retired 됩니다. retired 는 `remember` 의 forgotten 에 해당하는 상태입니다.
 
 ```kotlin
 @Composable
@@ -99,11 +110,14 @@ RetainedEffect(exoPlayer) {
 
 직렬화하지 않으므로 람다, Flow, 비트맵 같은 큰 객체도 담을 수 있습니다. 문서의 예시는 ExoPlayer 를 retain 해 구성 변경 중 재생이 끊기지 않게 하는 경우입니다. 대신 `Activity`, `View`, `Fragment`, `ViewModel`, `Context`, `Lifecycle` 와 이를 참조하는 객체는 retain 하면 안 되고, 문서는 "ViewModel 에 저장하지 않을 객체는 retain 하지도 말라" 고 요약합니다. 이런 용도로 쓰면 안 되는 타입에는 `@DoNotRetain` 을 붙일 수 있습니다(1.10.0-alpha02 추가). `retain` 의 키도 값과 같은 기간 참조된다는 점이 1.10.0-alpha03 에 명시됐습니다.
 
-API 이름은 개발 과정에서 여러 번 바뀌었습니다. 1.10.0-beta01 에서 `RetainScope` 가 `RetainedValuesStore` 로, 1.10.0-beta02 에서 `RetainedValuesStore` 가 인터페이스가 되고 `LocalRetainedValuesStoreProvider` 로 설치하도록 바뀌었습니다. 일반적인 `retain` 과 `RetainedEffect` 호출은 영향을 받지 않았다고 릴리즈 노트에 적혀 있습니다. `RetainedEffect` 는 `DisposableEffect` 와 비슷하지만 컴포지션이 아니라 retain 수명을 따르는 사이드 이펙트입니다(1.10.0-alpha04). 아티팩트는 `androidx.compose.runtime:runtime-retain` 이고 패키지는 `androidx.compose.runtime.retain` 입니다. 이 아티팩트는 1.10.0-alpha04 부터 배포됐고, alpha01~03 에서는 `retain` 이 `runtime` 아티팩트의 `androidx.compose.runtime` 패키지에 있었습니다. `@DoNotRetain` 은 `runtime-annotation` 의 `androidx.compose.runtime.annotation` 패키지에 있습니다. 구성 변경을 넘기는 지원은 `androidx.compose.ui:ui:1.10.0` 에서 제공됩니다. `LocalRetainedValuesStore` 의 기본값은 `ForgetfulRetainedValuesStore` 로 `remember` 처럼 동작하고, Android 에서는 컴포지션 루트에 라이프사이클을 인식하는 store 가 설치되어 구성 변경을 넘깁니다. `LocalRetainedValuesStoreProvider` 로 별도 store 를 설치하면, provider 가 컴포지션에서 빠질 때 그 store 가 빠져나간 값을 계속 보관하기 시작합니다. 접히는 패널이나 내비게이션 호스트처럼 콘텐츠가 잠시 사라지는 경우를 위한 장치입니다. 같은 문서는 `androidx.navigation` 과 `androidx.navigation3` 지원이 이후 릴리즈에서 제공될 예정이라고 적고 있습니다.
+API 이름은 개발 과정에서 여러 번 바뀌었습니다. 1.10.0-beta01 에서 `RetainScope` 가 `RetainedValuesStore` 로, 1.10.0-beta02 에서 `RetainedValuesStore` 가 인터페이스가 되고 `LocalRetainedValuesStoreProvider` 로 설치하도록 바뀌었습니다. 일반적인 `retain` 과 `RetainedEffect` 호출은 영향을 받지 않았다고 릴리즈 노트에 적혀 있습니다. `RetainedEffect` 는 `DisposableEffect` 와 비슷하지만 컴포지션이 아니라 retain 수명을 따르는 사이드 이펙트입니다(1.10.0-alpha04). 아티팩트는 `androidx.compose.runtime:runtime-retain` 이고 패키지는 `androidx.compose.runtime.retain` 입니다. 이 아티팩트는 1.10.0-alpha04 부터 배포됐고, alpha01~03 에서는 `retain` 이 `runtime` 아티팩트의 `androidx.compose.runtime` 패키지에 있었습니다. `@DoNotRetain` 은 `runtime-annotation` 의 `androidx.compose.runtime.annotation` 패키지에 있습니다. 구성 변경을 넘기는 지원은 `androidx.compose.ui:ui:1.10.0` 에서 제공됩니다. `LocalRetainedValuesStore` 의 기본값은 `ForgetfulRetainedValuesStore` 로 `remember` 처럼 동작하고, Android 에서는 컴포지션 루트에 라이프사이클을 인식하는 store 가 설치되어 구성 변경을 넘깁니다. `LocalRetainedValuesStoreProvider` 로 별도 store 를 설치하면 provider 가 빠질 때 그 store 가 값을 보관하기 시작합니다. 접히는 패널이나 내비게이션 호스트처럼 콘텐츠가 잠시 사라지는 경우를 위한 장치입니다. 같은 문서는 `androidx.navigation` 과 `androidx.navigation3` 지원이 이후 릴리즈에서 제공될 예정이라고 적고 있습니다.
 
 ## 수명을 나란히 놓으면
 
-![remember 는 재컴포지션을, retain 과 ViewModel 은 구성 변경을, rememberSaveable 은 프로세스 종료를 넘어 값이 유지되는 범위를 비교한 도표. 컴포지션을 떠날 때 retain 은 retired 되고 ViewModel 은 owner 가 살아 있으면 유지되며, 프로세스 종료 시 ViewModel 인스턴스는 사라지고 SavedStateHandle 값만 복원된다](@/assets/images/aac-viewmodel-mvvm-retain-lifespan.png)
+![remember, retain, rememberSaveable, ViewModel 의 값이 재컴포지션, 컴포지션 이탈, 구성 변경, 프로세스 종료를 지나며 소실되거나 같은 인스턴스, 동등 객체, SavedStateHandle 값으로 남는 과정](@/assets/images/aac-viewmodel-mvvm-retain-lifespan.gif)
+
+> 컴포지션을 떠나도 ViewModel 은 owner 가 살아 있는 한 유지되고, `rememberSaveable` 은 `SaveableStateHolder` 가 없으면 소실됩니다.
+> 프로세스가 종료되면 ViewModel 인스턴스는 사라지고 `SavedStateHandle` 에 넣은 값만 남습니다.
 
 |                                 | `remember`                           | `retain`                                                         | `rememberSaveable`                                    | AAC `ViewModel`                                                             |
 | ------------------------------- | ------------------------------------ | ---------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------- |

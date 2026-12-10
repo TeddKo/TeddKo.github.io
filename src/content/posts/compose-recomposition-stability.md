@@ -57,13 +57,17 @@ fun CounterScreen() {
 }
 ```
 
-첫 번째는 `count` 를 `CounterScreen` 본문에서 읽습니다. 버튼을 누르면 `CounterScreen` 범위가 무효화되어 함수 전체가 다시 실행됩니다. `Header` 는 `title` 이 그대로라서 건너뛰고, `Button` 도 인자가 같아 건너뜁니다. 다만 `content` 람다가 캡처한 `label` 이 바뀌었으므로 람다 범위는 다시 실행됩니다.
+첫 번째 코드에서 `Header` 와 `Button` 은 인자가 그대로라 건너뛰고, 람다는 캡처한 `label` 이 바뀌어 다시 실행됩니다. 두 번째 코드에서는 람다 범위만 무효화됩니다. `CounterScreen` 도, `Header` 도, `Button` 도 호출되지 않고 가운데 람다만 다시 돕니다. 바깥은 그대로 두고 안쪽 구멍만 다시 실행된다고 해서 이 동작을 donut-hole skipping 이라고 부릅니다.
 
-두 번째는 `count` 를 `Button` 의 `content` 람다 안에서 읽습니다. 이번에는 람다 범위만 무효화됩니다. `CounterScreen` 도, `Header` 도, `Button` 도 호출되지 않고 가운데 람다만 다시 돕니다. 바깥은 그대로 두고 안쪽 구멍만 다시 실행된다고 해서 이 동작을 donut-hole skipping 이라고 부릅니다.
+![count 를 CounterScreen 본문에서 읽으면 CounterScreen 과 content 람다가 다시 실행되고 Header 와 Button 은 건너뛰며, Button 의 content 람다에서 읽으면 그 람다만 다시 실행되는 비교](@/assets/images/compose-recomposition-donut-hole.gif)
 
-![count 를 CounterScreen 본문에서 읽으면 CounterScreen 이 다시 실행되고 Header 와 Button 은 인자 비교 후 건너뛰며 content 람다만 다시 실행된다. count 를 Button 의 content 람다에서 읽으면 CounterScreen, Header, Button 은 호출되지 않고 content 람다만 다시 실행된다](@/assets/images/compose-recomposition-donut-hole.png)
+> 읽는 위치가 안쪽일수록 다시 실행되는 범위가 좁아집니다.
 
 여기서 얻을 수 있는 실무 감각은 "state 는 필요한 곳에서 최대한 늦게 읽는다"입니다. 부모에서 `state.value` 를 꺼내 자식에게 값으로 넘기면 부모 범위가 무효화되고, 자식에게 state 자체나 `() -> Int` 람다를 넘겨 자식이 읽게 하면 자식 범위만 무효화됩니다. 스크롤 위치나 애니메이션 값처럼 매 프레임 바뀌는 값은 `Modifier.offset { }`, `Modifier.drawBehind { }`, `graphicsLayer { }` 같은 람다 버전에서 읽으면 composition 을 아예 건너뛰고 layout 이나 draw 단계에서만 다시 계산됩니다.
+
+![값을 layout 에서 읽으면 composition 을, draw 에서 읽으면 composition 과 layout 을 건너뛰는 비교](@/assets/images/compose-recomposition-read-phase.gif)
+
+> 읽는 단계가 뒤일수록 건너뛰는 앞 단계가 늘어납니다.
 
 ## 건너뛸지는 인자 비교로 정합니다
 
@@ -117,7 +121,7 @@ unstable 이 되는 경우도 규칙이 단순합니다.
 - `List`, `Set`, `Map` 은 인터페이스라 실제 구현이 `ArrayList` 일 수도 있어서 unstable 입니다. 원소가 stable 이어도 마찬가지입니다.
 - Compose 컴파일러가 돌지 않은 모듈의 클래스는 unstable 입니다.
 
-마지막 규칙이 멀티 모듈 프로젝트에서 자주 걸립니다. 컴파일러는 클래스를 처리할 때 추론 결과를 `@StabilityInferred` 어노테이션과 `$stable` 이라는 정적 필드로 남깁니다. 다른 모듈이 그 클래스를 쓸 때는 소스를 다시 분석하지 않고 이 기록을 읽습니다. 순수 Kotlin 으로 빌드한 `domain` 모듈의 `data class` 에는 이 기록이 없으니, UI 모듈의 컴파일러는 안을 들여다보지 못하고 unstable 로 처리합니다. 필드가 전부 `val String` 이어도 그렇습니다.
+마지막 규칙이 멀티 모듈 프로젝트에서 자주 걸립니다. 컴파일러는 클래스를 처리할 때 추론 결과를 `@StabilityInferred` 어노테이션과 `$stable` 이라는 정적 필드로 남기고, 다른 모듈은 소스를 다시 분석하지 않고 이 기록을 읽습니다. 순수 Kotlin 으로 빌드한 `domain` 모듈의 `data class` 에는 이 기록이 없어서, 필드가 전부 `val String` 이어도 UI 모듈의 컴파일러는 unstable 로 처리합니다.
 
 ### 빌드 시점에 정해지지 않는 경우
 
@@ -133,7 +137,11 @@ class Box<T>(val value: T)
 
 `Box<String>` 은 stable 이고 `Box<MutableList<String>>` 는 unstable 입니다. 컴파일러는 `@StabilityInferred` 의 `parameters` 값에 "몇 번째 타입 파라미터가 stability 에 영향을 주는가"를 비트로 기록합니다. 호출 지점에서 타입 인자가 정해지면 `Box` 자신의 `$stable` 과 타입 인자의 stability 를 합쳐 계산합니다.
 
-계산한 결과는 앞에서 본 `$changed` 로 넘어갑니다. `$changed` 는 파라미터마다 3비트를 쓰는데, 아래 두 비트가 같다·다르다·상수·모름을 나타내고 위의 한 비트가 unstable 여부를 나타냅니다. 호출하는 쪽이 `$stable` 값을 읽어 이 비트를 채우면, 호출받는 쪽은 stability 가 불확실한 파라미터를 비교할 때 이 비트를 보고 `changed()`(`equals()`)를 쓸지 `changedInstance()`(`===`)를 쓸지 고릅니다. 실행 중에 정해지는 것은 이 비트 하나이고, 비교 코드 두 갈래는 컴파일러가 미리 만들어 둡니다.
+계산한 결과는 앞에서 본 `$changed` 로 넘어갑니다. `$changed` 는 파라미터마다 3비트를 쓰는데, 아래 두 비트가 같다·다르다·상수·모름을 나타내고 위의 한 비트가 unstable 여부를 나타냅니다. 호출하는 쪽이 `$stable` 을 읽어 비트를 채우면, 호출받는 쪽은 stability 가 불확실한 파라미터에서 그 비트로 `changed()`(`equals()`)와 `changedInstance()`(`===`) 중 하나를 고릅니다.
+
+![Compose 컴파일러가 처리한 모듈의 클래스는 stability 기록을 남겨 실행 때 읽고, 순수 Kotlin 모듈의 클래스는 기록이 없어 unstable 이 되며, 읽은 값이 비교 방식을 정하는 과정](@/assets/images/compose-stability-module-boundary.gif)
+
+> 같은 `val String` 클래스도 어느 모듈에 있느냐에 따라 runtime 과 unstable 로 갈립니다.
 
 추론 결과는 직접 확인할 수 있습니다.
 
@@ -162,7 +170,11 @@ skipping 관점에서 컴파일러는 둘을 구분하지 않습니다. 어느 �
 data class Cart(val items: MutableList<Item>)
 ```
 
-`cart.items.add(item)` 으로 같은 인스턴스를 고치면 `equals()` 비교에서 지난 값과 같은 객체이므로 Compose 는 건너뛰고, 화면에 새 아이템이 나오지 않습니다. 성능 문제가 아니라 화면이 틀리는 문제입니다.
+`cart.items.add(item)` 으로 같은 인스턴스를 고쳐도 지난 값과 같은 객체라 비교 결과는 같습니다. 성능 문제가 아니라 화면이 틀리는 문제입니다.
+
+![@Immutable 을 붙인 Cart 의 MutableList 에 같은 인스턴스로 항목을 추가하면 비교가 같다고 나와 화면에는 이전 항목만 남는 과정](@/assets/images/compose-stability-immutable-contract.gif)
+
+> `@Immutable` 은 컴파일러가 검증하지 않는 약속입니다. 이 예처럼 같은 인스턴스를 고치면 데이터는 바뀌어도 화면은 그대로입니다.
 
 이 어노테이션들은 원래 `compose-runtime` 에 들어 있어서, 도메인 모듈에서 쓰려면 Compose 런타임 의존성을 끌어와야 했습니다. Compose 1.9 부터는 `androidx.compose.runtime:runtime-annotation` 아티팩트로 옮겨졌습니다. Compose 에 의존하지 않는 라이브러리나 KMP 공통 모듈에서도 이 작은 아티팩트만 추가해 `@Stable`, `@Immutable` 을 붙일 수 있습니다.
 
@@ -191,6 +203,10 @@ Android 공식 문서도 이 방향으로 고쳐졌습니다. 컬렉션을 예�
 - `List<Snack>` 은 unstable 이지만 같은 리스트 참조를 넘기면 `===` 한 번으로 건너뜁니다.
 - `ImmutableList<Snack>` 으로 바꾸면 stable 이 되어 `equals()` 로 비교하는데, 이건 원소를 하나씩 비교한다는 뜻입니다. `LazyColumn` 에 넘기는 큰 목록이면 비교가 재구성보다 비쌀 수 있습니다.
 - `data class SnackCategory(val name: String, val snacks: ImmutableList<Snack>)` 를 받은 컴포저블이 `category.snacks` 를 다시 자식에게 넘기면, 부모의 `SnackCategory.equals()` 에서 한 번, 자식 파라미터 비교에서 또 한 번 목록 전체를 비교합니다.
+
+![부모가 목록을 내려보낼 때 List 는 ===, ImmutableList 는 equals 로 slot table 의 지난 값과 비교해 자식을 실행하거나 건너뛰고 remember 캐시로 인스턴스를 유지하는 과정](@/assets/images/compose-recomposition-skip-compare.gif)
+
+> 같은 목록을 다시 보내면 List 는 `===` 한 번으로 끝나고 ImmutableList 는 원소 비교가 따라옵니다.
 
 문서의 권고는 구조적 비교를 강제하지 말고 **참조를 보존하라**는 것입니다. ViewModel 에서 변환 결과를 캐싱하거나 `remember` 로 감싸서, 내용이 같으면 같은 인스턴스를 내려보내면 `===` 로 충분합니다. `ImmutableList` 나 어노테이션은 참조를 보존할 수 없고 벤치마크로 이득이 확인될 때만 쓰라고 적혀 있습니다.
 

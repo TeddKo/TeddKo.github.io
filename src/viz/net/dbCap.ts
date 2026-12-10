@@ -1,4 +1,13 @@
-import { arrow, line, rect, text, type NetViz, type Scene } from "./svg.ts";
+import {
+  circle,
+  lerp,
+  line,
+  rect,
+  text,
+  tween,
+  type NetViz,
+  type Scene,
+} from "./svg.ts";
 
 export type Mode = "CP" | "AP";
 export const LATEST = "v2";
@@ -12,114 +21,140 @@ export const ackSteps = (sync: boolean) =>
     ? ["쓰기 요청", "A 저장", "B 복제 확인", "응답"]
     : ["쓰기 요청", "A 저장", "응답"];
 
-const node = (x: number, name: string, v: string, cls = "box") =>
-  rect(x, 110, 150, 70, cls, 8) +
-  text(x + 75, 138, name, "b" + (cls === "cmp" ? " hot" : "")) +
-  text(x + 75, 166, v, "mono b");
-
+type Pt = [number, number];
+const pt = (a: Pt, b: Pt, t: number): Pt => [
+  lerp(a[0], b[0], t),
+  lerp(a[1], b[1], t),
+];
 const AX = 60;
 const BX = 470;
+const WC: Pt = [135, 40];
+const RC: Pt = [545, 40];
+const ATOP: Pt = [135, 104];
+const BTOP: Pt = [545, 104];
+const AR: Pt = [214, 145];
+const BL: Pt = [466, 145];
+type Dot = { p: Pt; cls?: string; v?: string };
+
+const dot = ({ p, cls = "act", v }: Dot) =>
+  circle(p[0], p[1], v ? 11 : 6, cls) +
+  (v ? text(p[0], p[1] + 4, v, "sm b" + (cls === "off" ? "" : " inv")) : "");
 
 type S = {
   a: string;
   b: string;
   cut?: boolean;
-  repl?: boolean;
-  write?: boolean;
-  read?: "ok" | "no" | "stale";
+  dots?: Dot[];
+  out?: string;
   note?: string;
+  pend?: boolean;
 };
 
 function draw(s: S): string {
   let g =
-    node(AX, "리더 A", s.a, s.write ? "cmp" : "box") +
-    node(BX, "복제본 B", s.b, s.read ? "cmp" : "box");
-  g += line(AX + 150, 145, BX, 145, s.cut ? "wire dash" : "wire ink");
+    rect(AX, 110, 150, 70, s.pend ? "box" : s.a === LATEST ? "cmp" : "box", 8) +
+    text(
+      AX + 75,
+      138,
+      "리더 A",
+      "b" + (s.a === LATEST && !s.pend ? " hot" : "")
+    ) +
+    text(
+      AX + 75,
+      166,
+      s.pend ? "v2 미확정" : s.a,
+      s.pend ? "mono sm b" : "mono b"
+    ) +
+    rect(BX, 110, 150, 70, s.b === LATEST ? "cmp" : "box", 8) +
+    text(BX + 75, 138, "복제본 B", "b" + (s.b === LATEST ? " hot" : "")) +
+    text(BX + 75, 166, s.b, "mono b") +
+    rect(BX + 25, 12, 100, 28, "box", 6) +
+    text(BX + 75, 31, "읽기 클라이언트", "sm b") +
+    rect(AX + 25, 12, 100, 28, "box", 6) +
+    text(AX + 75, 31, "쓰기 클라이언트", "sm b") +
+    line(AR[0], 145, BL[0], 145, s.cut ? "wire dash" : "wire ink");
   if (s.cut)
     g +=
       text(340, 134, "분할", "b hot") +
       line(320, 138, 360, 158, "wire hot") +
       line(360, 138, 320, 158, "wire hot");
-  if (s.repl) g += arrow(AX + 154, 160, BX - 4, 160, "wire hot");
-  if (s.write)
+  if (s.out)
     g +=
-      rect(AX + 25, 20, 100, 32, "box") +
-      text(AX + 75, 41, "쓰기 " + LATEST, "b") +
-      arrow(AX + 75, 54, AX + 75, 108, "wire hot");
-  if (s.read) {
-    g +=
-      rect(BX + 25, 20, 100, 32, "box") +
-      text(BX + 75, 41, "읽기", "b") +
-      arrow(BX + 75, 54, BX + 75, 108, "wire blue");
-    const ok = s.read !== "no";
-    g +=
-      rect(BX + 5, 196, 140, 30, ok ? "box" : "off", 6) +
-      text(
-        BX + 75,
-        216,
-        ok ? "응답 " + s.b : "요청 거부",
-        "b" + (ok ? "" : " hot")
-      );
-  }
-  if (s.note) g += text(340, 252, s.note, "b hot");
+      rect(BX + 5, 200, 140, 30, s.out === "요청 거부" ? "off" : "box", 6) +
+      text(BX + 75, 220, s.out, "b" + (s.out === "요청 거부" ? " hot" : ""));
+  g += (s.dots ?? []).map(dot).join("");
+  if (s.note) g += text(340, 256, s.note, "b hot");
   return g;
 }
 
-const chip = (x: number, y: number, w: number, label: string, cls: string) =>
-  rect(x, y, w, 34, cls, 6) + text(x + w / 2, y + 22, label, "b");
+const mk = (steps: string[], caption: string, ms = 100): Scene => ({
+  svg: steps[steps.length - 1],
+  steps,
+  stepMs: ms,
+  caption,
+});
 
-function steps(sync: boolean, later: boolean): string {
-  const st = ackSteps(sync);
-  const w = 130;
-  let g = text(
-    16,
-    40,
-    sync
-      ? "동기 복제: B 확인까지 기다림"
-      : "비동기 복제: A 에만 쓰고 바로 응답",
-    "h",
-    "start"
-  );
-  st.forEach((l, i) => {
-    const x = 16 + i * 160;
-    g += chip(x, 70, w, l, i === 2 && sync ? "cmp" : "box");
-    if (i < st.length - 1) g += arrow(x + w, 87, x + 160, 87, "wire ink");
-  });
-  g += text(
-    16,
-    134,
-    "응답까지 " + st.length + "단계",
-    "b" + (sync ? " hot" : ""),
-    "start"
-  );
-  if (later) {
-    g +=
-      chip(16 + 2 * 160, 160, w, "B 복제(나중)", "off") +
-      arrow(16 + 1 * 160 + 65, 106, 16 + 2 * 160 + 65, 158, "wire dash");
-    g += text(
-      16,
-      184,
-      "응답 직후 B 를 읽으면 " + STALE + " 일 수 있음",
-      "b hot",
-      "start"
-    );
-  }
-  return g;
-}
-
-const pacelc = () => {
+const NODE_X = [60, 300, 520];
+function lane(y: number, sync: boolean, f: number, label: string): string {
+  const total = 4;
+  const ry = y - 22;
+  const seq: Pt[] = sync
+    ? [
+        [51, ry],
+        [NODE_X[1], ry],
+        [NODE_X[2], ry],
+        [NODE_X[1], ry],
+        [51, ry],
+      ]
+    : [
+        [51, ry],
+        [NODE_X[1], ry],
+        [51, ry],
+      ];
+  const legs = seq.length - 1;
+  const k = Math.min(f / total, legs);
+  const i = Math.min(Math.floor(k), legs - 1);
+  const p = pt(seq[i], seq[i + 1], k - i);
+  const back = k >= legs;
+  const bNew = sync ? k >= 2 : f >= 3 * total + 2;
+  const late = !sync && f > 2 * total + 1 && f < 3 * total + 2;
   let g =
-    rect(40, 40, 280, 150, "panel", 8) + rect(360, 40, 280, 150, "panel", 8);
-  g += text(180, 76, "분할 시 (P)", "h") + text(500, 76, "평상시 (Else)", "h");
-  g += rect(70, 100, 100, 44, "box", 6) + text(120, 128, "가용성 A", "b");
-  g += rect(190, 100, 100, 44, "box", 6) + text(240, 128, "일관성 C", "b");
-  g += rect(390, 100, 100, 44, "box", 6) + text(440, 128, "지연 L", "b");
-  g += rect(510, 100, 100, 44, "box", 6) + text(560, 128, "일관성 C", "b");
-  g +=
-    text(180, 172, "하나를 고른다", "sm mut") +
-    text(500, 172, "하나를 고른다", "sm mut");
-  return g + text(340, 232, "PACELC = P 면 A/C, 아니면(E) L/C", "b hot");
-};
+    text(16, y - 30, label, "h", "start") +
+    line(51, ry, NODE_X[2], ry, "wire faint") +
+    rect(16, y - 18, 70, 36, back ? "cmp" : "box", 6) +
+    text(51, y + 5, "쓰기", "b" + (back ? " hot" : "")) +
+    rect(NODE_X[1] - 35, y - 18, 70, 36, "box", 6) +
+    text(NODE_X[1], y + 5, "A", "b") +
+    rect(NODE_X[2] - 35, y - 18, 70, 36, bNew ? "cmp" : "box", 6) +
+    text(NODE_X[2], y - 2, "B", "b" + (bNew ? " hot" : "")) +
+    text(NODE_X[2], y + 12, bNew ? "v2" : "v1", "mono sm") +
+    text(
+      664,
+      y - 30,
+      "응답까지 " + legs + "구간",
+      "b" + (sync ? " hot" : ""),
+      "end"
+    ) +
+    rect(
+      16,
+      y + 26,
+      Math.min(f, legs * total) * 18,
+      8,
+      sync ? "act" : "bluebox",
+      3
+    );
+  if (!back) g += circle(p[0], p[1], 7, "act");
+  if (late)
+    g += circle(
+      lerp(NODE_X[1] + 35, NODE_X[2] - 35, (f - 2 * total - 1) / (total + 1)),
+      ry,
+      6,
+      "bluebox"
+    );
+  if (back && !sync && !bNew)
+    g += text(NODE_X[2], y + 36, "지금 읽으면 v1", "sm b hot");
+  return g;
+}
 
 export const viz: NetViz = {
   title: "분할 땐 일관성과 가용성, 평상시엔 지연과 일관성",
@@ -130,70 +165,99 @@ export const viz: NetViz = {
   scenes(): Scene[] {
     const cp = readDuringPartition("CP");
     const ap = readDuringPartition("AP");
-    return [
-      {
-        svg: draw({ a: LATEST, b: LATEST, write: true, repl: true }),
-        caption:
-          "분할이 없으면 A 에 쓴 v2 가 B 로 복제되어 어디서 읽어도 최신입니다. 일관성과 가용성을 둘 다 가집니다.",
-      },
-      {
-        svg: draw({
-          a: LATEST,
+    const wr = (cut: boolean) => [
+      ...tween(4, t =>
+        draw({
+          a: STALE,
           b: STALE,
-          cut: true,
-          write: true,
-          note: "A 와 B 가 끊겨 v2 가 B 에 닿지 못합니다",
-        }),
-        caption:
-          "리더 A 와 복제본 B 사이에 분할이 일어납니다. 분할은 선택이 아니라 사건이고, 이때 A 가 v2 를 받습니다.",
-      },
-      {
-        svg: draw({
-          a: LATEST,
-          b: STALE,
-          cut: true,
-          read: cp.ok ? "ok" : "no",
-          note: "C 선택: 최신을 보장 못 하면 거부",
-        }),
-        caption:
-          "일관성(C)을 택하면 복제본 B 는 리더 A 의 최신 값을 알 수 없어 요청을 거부합니다. 가용성(A)을 포기합니다.",
-      },
-      {
-        svg: draw({
-          a: LATEST,
-          b: STALE,
-          cut: true,
-          read: ap.ok ? "stale" : "no",
-          note: "A 선택: 이전 값이라도 응답",
-        }),
-        caption:
-          "가용성(A)을 택하면 B 는 v1 로 응답합니다. 응답은 하지만 최신이 아닙니다. 일관성(C)을 포기합니다.",
-      },
-      {
-        svg: draw({
+          cut,
+          dots: [{ p: pt(WC, ATOP, t), v: LATEST }],
+        })
+      ),
+    ];
+    const ok = [
+      ...wr(false),
+      ...tween(6, t =>
+        draw({ a: LATEST, b: STALE, dots: [{ p: pt(AR, BL, t), v: LATEST }] })
+      ),
+      ...tween(3, t =>
+        draw({
           a: LATEST,
           b: LATEST,
-          repl: true,
-          note: "분할이 풀리면 B 가 따라잡습니다",
-        }),
-        caption:
-          "분할이 풀리면 B 가 v2 를 따라잡습니다. 시간이 지나며 값이 맞춰지는 것이 최종적 일관성입니다.",
-      },
-      {
-        svg: steps(true, false),
-        caption:
-          "평상시에도 선택이 있습니다. 복제본 확인까지 기다리면 일관성은 강하지만 응답이 늦어집니다.",
-      },
-      {
-        svg: steps(false, true),
-        caption:
-          "기다리지 않으면 응답은 빠르지만, 복제가 끝나기 전에 B 를 읽으면 이전 값입니다.",
-      },
-      {
-        svg: pacelc(),
-        caption:
-          "정리하면 분할 시에는 가용성과 일관성, 평상시에는 지연과 일관성 중 고릅니다.",
-      },
+          dots: [{ p: pt(RC, BTOP, t), cls: "bluebox" }],
+        })
+      ),
+      ...tween(3, t =>
+        draw({
+          a: LATEST,
+          b: LATEST,
+          dots: [{ p: pt(BTOP, RC, t), v: LATEST }],
+        })
+      ),
+      draw({ a: LATEST, b: LATEST, out: "응답 v2" }),
+    ];
+    const split = [
+      ...wr(true),
+      ...tween(6, t =>
+        draw({
+          a: LATEST,
+          b: STALE,
+          cut: true,
+          dots: [{ p: pt(AR, [310, 145], t), v: LATEST }],
+        })
+      ),
+      draw({
+        a: LATEST,
+        b: STALE,
+        cut: true,
+        note: "B 미도달",
+      }),
+    ];
+    const base = { a: LATEST, b: STALE, cut: true };
+    const cpBase = { ...base, pend: true };
+    const cpSteps = [
+      ...tween(4, t =>
+        draw({ ...cpBase, dots: [{ p: pt(RC, BTOP, t), cls: "bluebox" }] })
+      ),
+      ...tween(4, t =>
+        draw({ ...cpBase, dots: [{ p: pt(BTOP, RC, t), cls: "off" }] })
+      ),
+      draw({ ...cpBase, out: cp.ok ? "응답" : "요청 거부", note: "C 선택" }),
+    ];
+    const apSteps = [
+      ...tween(4, t =>
+        draw({ ...base, dots: [{ p: pt(RC, BTOP, t), cls: "bluebox" }] })
+      ),
+      ...tween(4, t =>
+        draw({
+          ...base,
+          dots: [{ p: pt(BTOP, RC, t), cls: "off", v: ap.value ?? "" }],
+        })
+      ),
+      draw({ ...base, out: "응답 " + ap.value, note: "A 선택" }),
+    ];
+    const race = Array.from({ length: 4 * 4 + 5 }, (_, f) => draw0(f));
+    return [
+      mk(
+        ok,
+        "분할이 없으면 A 의 v2 가 B 로 복제되어 어디서 읽어도 최신입니다.",
+        90
+      ),
+      mk(split, "분할이 나면 A 의 v2 가 끊긴 B 에 닿지 못합니다."),
+      mk(
+        cpSteps,
+        "일관성(C)을 택하면 B 는 읽기를 거부하고, 닿지 못한 v2 는 확정하지 않습니다."
+      ),
+      mk(apSteps, "가용성(A)을 택하면 B 는 이전 값 v1 로 응답합니다."),
+      mk(
+        race,
+        "동기 복제는 B 확인까지 오가서 응답이 늦고 비동기는 먼저 응답합니다.",
+        80
+      ),
     ];
   },
 };
+
+function draw0(f: number): string {
+  return lane(70, true, f, "동기 복제") + lane(180, false, f, "비동기 복제");
+}

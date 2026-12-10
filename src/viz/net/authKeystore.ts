@@ -1,4 +1,5 @@
-import { arrow, line, rect, text, type NetViz, type Scene } from "./svg.ts";
+import { lerp, rect, text, type NetViz } from "./svg.ts";
+import { along, chip, film, fly, pr } from "./authMotion.ts";
 
 export const IV_LEN = 12;
 export const TAG_LEN = 16;
@@ -6,46 +7,54 @@ export const TOKEN_LEN = 40;
 /** doFinal 은 암호문 뒤에 GCM 태그(128비트)를 붙이고, 저장 바이트는 앞에 IV 를 붙인다. */
 export const blobLen = (plain: number) => IV_LEN + plain + TAG_LEN;
 
-const X = { app: 20, ks: 260, st: 500 };
-const NODE_W = { app: 160, ks: 160, st: 160 };
+const KS = 260;
+const ST = 500;
+const Y = 96;
+const PX = 1.6;
+const BW = blobLen(TOKEN_LEN) * PX;
+const LOW = 192;
 
-function nodes(
-  active: ("app" | "ks" | "st")[],
-  inner: Partial<Record<"app" | "ks" | "st", string[]>>
-): string {
-  const meta = {
-    app: ["앱 프로세스", "refresh token 사용"],
-    ks: ["Android Keystore", "기기에 따라 TEE·StrongBox"],
-    st: ["저장소", "DataStore · 파일"],
-  } as const;
-  let g = "";
-  (["app", "ks", "st"] as const).forEach(k => {
-    g +=
-      rect(X[k], 20, NODE_W[k], 130, active.includes(k) ? "cmp" : "box") +
-      text(X[k] + NODE_W[k] / 2, 42, meta[k][0], "b") +
-      text(X[k] + NODE_W[k] / 2, 58, meta[k][1], "sm mut");
-    (inner[k] ?? []).forEach((l, i) => {
-      g += text(
-        X[k] + NODE_W[k] / 2,
-        94 + i * 20,
-        l,
-        "mono sm" + (l.startsWith("!") ? " hot" : "")
-      );
-    });
-  });
-  return g.replace(/>!/g, ">");
+/** 저장 바이트는 Keystore 박스 아래로 돌아 앱과 저장소를 오간다. */
+const detour = (a: number, b: number): [number, number][] => [
+  [a, Y],
+  [a, LOW],
+  [b, LOW],
+  [b, Y],
+];
+
+/** IV, 암호문, 태그를 길이에 비례해 이어 붙인 막대. cx 는 가운데, split 은 IV 를 떼어낸 간격. */
+function blob(cx: number, y: number, split = 0) {
+  const x = cx - BW / 2 - split / 2;
+  const seg = (o: number, n: number, cls: string, l: string) => {
+    const sx = x + o * PX + (o ? split : 0);
+    return (
+      rect(sx, y - 9, n * PX - 1, 18, cls, 3) +
+      text(sx + (n * PX) / 2, y + 4, l, "sm b " + (cls === "off" ? "" : "inv"))
+    );
+  };
+  return (
+    seg(0, IV_LEN, "bluebox", "IV") +
+    seg(IV_LEN, TOKEN_LEN, "off", "암호문") +
+    seg(IV_LEN + TOKEN_LEN, TAG_LEN, "bluebox", "태그")
+  );
 }
 
-const right = (x1: number, x2: number, y: number, label: string, cls = "hot") =>
-  arrow(x1, y, x2, y, "wire " + cls) +
-  text((x1 + x2) / 2, y - 8, label, "sm " + cls);
-const elbow = (xa: number, xb: number, label: string, cls: string) =>
-  line(xa, 150, xa, 178, "wire " + cls) +
-  line(xa, 178, xb, 178, "wire " + cls) +
-  arrow(xb, 178, xb, 152, "wire " + cls) +
-  text((xa + xb) / 2, 172, label, "sm " + cls);
-
-const note = (s: string, cls = "hot") => text(340, 210, s, "h " + cls);
+function nodes(key: number, mark = "", stTxt = "") {
+  return (
+    rect(20, 20, 160, 150, "box") +
+    text(100, 42, "앱 프로세스", "b") +
+    rect(KS, 20, 160, 150, key ? "cmp" : "box") +
+    text(KS + 80, 42, "Android Keystore", "b") +
+    (key
+      ? rect(KS + 80 - 40 * key, 128, 80 * key, 24, "bluebox", 12) +
+        (key >= 1 ? text(KS + 80, 144, "AES-GCM 키", "sm b inv") : "")
+      : "") +
+    text(KS + 80, 164, mark, "sm b hot") +
+    rect(ST, 20, 160, 150, "box") +
+    text(ST + 80, 42, "저장소", "b") +
+    text(ST + 80, 164, stTxt, "sm mut")
+  );
+}
 
 export const viz: NetViz = {
   title: "Keystore 로 refresh token 을 암호화해 저장하는 흐름",
@@ -53,68 +62,139 @@ export const viz: NetViz = {
     "안드로이드에서 Keystore 의 AES-GCM 키로 refresh token 을 암호화해 DataStore 나 파일에 저장하고, 재시작 때 복호화하는 흐름",
   W: 680,
   H: 224,
-  scenes(): Scene[] {
-    const blob = blobLen(TOKEN_LEN);
+  scenes() {
+    const total = blobLen(TOKEN_LEN) + "바이트";
+    const plain = "토큰 " + TOKEN_LEN + "B(예시)";
     return [
-      {
-        svg:
-          nodes(["ks"], { ks: ["AES-GCM 256 키", "alias 로 참조"] }) +
-          right(180, 260, 94, "키 생성") +
-          note("키 값은 Keystore 밖으로 나오지 않음"),
-        caption:
-          "처음 한 번 Keystore 에 AES-GCM 256비트 키를 만듭니다. 키는 기기 안에 묶여 앱으로 꺼낼 수 없습니다.",
-      },
-      {
-        svg:
-          nodes(["app", "ks"], {
-            app: ["refresh token", TOKEN_LEN + "바이트 평문"],
-            ks: ["AES-GCM 256 키"],
-          }) + right(180, 260, 100, "암호화 요청"),
-        caption:
-          "refresh token 을 받으면 Keystore 키로 암호화를 요청합니다. 암호화는 키 옆에서 일어나 키 값은 앱에 오지 않습니다.",
-      },
-      {
-        svg:
-          nodes(["st"], {
-            app: ["IV + 암호문"],
-            ks: ["AES-GCM 256 키"],
-            st: ["IV " + IV_LEN + "B", "암호문 + 태그 " + TAG_LEN + "B"],
-          }) +
-          elbow(100, 580, "저장 " + blob + "바이트", "hot") +
-          note("평문 " + TOKEN_LEN + "B → 저장 " + blob + "B"),
-        caption:
-          "결과는 IV 12바이트에 암호문(태그 16바이트 포함)을 이어 붙인 바이트입니다. 이것만 DataStore 나 파일에 저장합니다.",
-      },
-      {
-        svg:
-          nodes(["app", "ks"], {
-            app: ["앞 " + IV_LEN + "B = IV", "나머지 = 암호문"],
-            ks: ["AES-GCM 256 키"],
-            st: ["IV + 암호문"],
-          }) +
-          elbow(580, 100, "읽기", "blue") +
-          right(180, 260, 100, "복호화 요청"),
-        caption:
-          "앱을 재시작하면 저장된 바이트를 읽어 앞 12바이트를 IV 로 떼고, Keystore 에 복호화를 맡겨 로그인을 유지합니다.",
-      },
-      {
-        svg:
-          nodes([], { app: ["refresh token"], st: ["!refresh token"] }) +
-          rect(X.st + 8, 108, 144, 24, "off") +
-          text(X.st + 80, 124, "평문 SharedPreferences", "sm") +
-          note("루팅·백업 유출 시 그대로 읽힘"),
-        caption:
-          "비교: 평문 SharedPreferences 에 두면 루팅이나 백업 유출로 refresh token 이 그대로 읽힙니다.",
-      },
-      {
-        svg:
-          nodes(["ks"], {
-            ks: ["AES-GCM 256 키"],
-            st: ["IV " + IV_LEN + "B", "암호문 + 태그 " + TAG_LEN + "B"],
-          }) + note("저장소·백업이 유출돼도 암호문뿐", "blue"),
-        caption:
-          "Keystore 암호화라면 저장소 파일이나 백업이 유출돼도 암호문뿐입니다. 다만 루팅된 기기에서는 앱 UID 로 Keystore 에 복호화를 시킬 수 있어 막지 못합니다.",
-      },
+      film(
+        14,
+        "Keystore 에 AES-GCM 256비트 키를 만들면 키 값은 앱으로 꺼낼 수 없고, 앱에는 alias 만 돌아옵니다.",
+        t =>
+          nodes(pr(t, 0, 0.3), t > 0.5 ? "키는 꺼낼 수 없음" : "") +
+          (t > 0.45 && t < 0.62 ? rect(KS - 3, 20, 6, 150, "act") : "") +
+          (t > 0.3 && t < 0.6
+            ? chip(
+                t < 0.45
+                  ? lerp(340, 284, pr(t, 0.3, 0.45))
+                  : lerp(284, 330, pr(t, 0.45, 0.6)),
+                Y,
+                "키",
+                "bluebox"
+              )
+            : "") +
+          fly(
+            t,
+            0.62,
+            1,
+            [
+              [340, Y],
+              [100, Y],
+            ],
+            "refresh_token_key",
+            "off",
+            true
+          )
+      ),
+      film(
+        12,
+        TOKEN_LEN +
+          "바이트 토큰이면 IV, 암호문, 태그가 이어진 " +
+          total +
+          "가 됩니다.",
+        t =>
+          nodes(1) +
+          fly(
+            t,
+            0,
+            0.4,
+            [
+              [100, Y],
+              [340, Y],
+            ],
+            plain,
+            "act"
+          ) +
+          (t > 0.4 ? blob(lerp(340, 100, pr(t, 0.6, 1)), Y) : "")
+      ),
+      film(
+        10,
+        "DataStore 나 파일에는 이 바이트만 저장합니다.",
+        t =>
+          nodes(1, "", t > 0.9 ? "저장 " + total : "") +
+          blob(...along(detour(100, 580), pr(t, 0, 0.9)))
+      ),
+      film(
+        14,
+        "재시작하면 앞 " +
+          IV_LEN +
+          "바이트를 IV 로 떼어 Keystore 에서 복호화해 로그인을 유지합니다.",
+        t => {
+          const [x, y] =
+            t < 0.3
+              ? along(detour(580, 100), pr(t, 0, 0.3))
+              : t < 0.5
+                ? [100, Y]
+                : [lerp(100, 340, pr(t, 0.5, 0.75)), Y];
+          return (
+            nodes(1, "", t < 0.3 ? "저장 " + total : "") +
+            (t < 0.75 ? blob(x, y, t >= 0.3 ? 12 * pr(t, 0.3, 0.45) : 0) : "") +
+            fly(
+              t,
+              0.75,
+              1,
+              [
+                [340, Y],
+                [100, Y],
+              ],
+              plain,
+              "act",
+              true
+            )
+          );
+        }
+      ),
+      film(
+        10,
+        "평문 저장소가 유출되면 토큰이 그대로 읽히고, Keystore 암호화라면 암호문뿐입니다.",
+        t => {
+          const thief = (y: number, lbl: string, hot: boolean) =>
+            rect(540, y, 120, 50, hot ? "cmp" : "box") +
+            text(600, y + 22, "유출", "b") +
+            text(600, y + 40, lbl, "sm " + (hot ? "b hot" : "mut"));
+          return (
+            rect(280, 30, 150, 60, "box") +
+            text(355, 50, "평문 저장소", "b") +
+            chip(355, 72, plain, "act") +
+            rect(280, 120, 150, 60, "box") +
+            text(355, 140, "Keystore 암호화", "b") +
+            blob(355, 162) +
+            thief(30, t > 0.9 ? "토큰 노출" : "", true) +
+            thief(120, t > 0.9 ? "암호문뿐" : "", false) +
+            fly(
+              t,
+              0.1,
+              0.8,
+              [
+                [430, 60],
+                [500, 60],
+              ],
+              plain,
+              "act"
+            ) +
+            fly(
+              t,
+              0.1,
+              0.8,
+              [
+                [430, 150],
+                [500, 150],
+              ],
+              "암호문",
+              "off"
+            )
+          );
+        }
+      ),
     ];
   },
 };

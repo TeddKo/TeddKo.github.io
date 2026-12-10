@@ -32,6 +32,22 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "rdbms-vs-nosql-scale": () => import("./net/DbScale.svelte"),
   "rdbms-vs-nosql-cap": () => import("./net/DbCap.svelte"),
   "rdbms-vs-nosql-schema": () => import("./net/DbSchema.svelte"),
+  "effective-kotlin-2-same-knowledge": () =>
+    import("./net/Ek2Knowledge.svelte"),
+  "effective-kotlin-2-delegation": () => import("./net/Ek2Delegation.svelte"),
+  "effective-kotlin-2-variance": () => import("./net/Ek2Variance.svelte"),
+  "effective-kotlin-2-wrapper-layer": () => import("./net/Ek2Wrapper.svelte"),
+  "effective-kotlin-2-semver": () => import("./net/Ek2Semver.svelte"),
+  "effective-kotlin-3-factory-return": () =>
+    import("./net/Ek3FactoryReturn.svelte"),
+  "effective-kotlin-3-dsl-receiver": () =>
+    import("./net/Ek3DslReceiver.svelte"),
+  "effective-kotlin-3-inheritance-vs-composition": () =>
+    import("./net/Ek3Inheritance.svelte"),
+  "effective-kotlin-3-data-value": () => import("./net/Ek3DataValue.svelte"),
+  "effective-kotlin-3-hash-bucket": () => import("./net/Ek3HashBucket.svelte"),
+  "effective-kotlin-3-ext-dispatch": () =>
+    import("./net/Ek3ExtDispatch.svelte"),
   "sort-bubble": () => import("./sort/Bubble.svelte"),
   "sort-selection": () => import("./sort/Selection.svelte"),
   "sort-insertion": () => import("./sort/Insertion.svelte"),
@@ -58,17 +74,77 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "process-race-condition": () => import("./process/RaceCondition.svelte"),
   "memory-stack-frames": () => import("./memory/StackFrames.svelte"),
   "vm-lru-replacement": () => import("./vm/LruReplacement.svelte"),
-  "java-virtual-threads-mount": () =>
-    import("./java/VirtualThreadsMount.svelte"),
-  "kotlin-coroutines-state-machine": () =>
-    import("./kotlin/CoroutineStateMachine.svelte"),
-  "kotlin-flow-operators": () => import("./kotlin/FlowOperators.svelte"),
-  "kotlin-flow-stateflow-conflation": () =>
-    import("./kotlin/StateFlowConflation.svelte"),
-  "dart-null-safety-promotion": () =>
-    import("./dart/NullSafetyPromotion.svelte"),
+  "kotlin-no-multiple-inheritance-diamond": () =>
+    import("./net/KnmiDiamond.svelte"),
+  "kotlin-no-multiple-inheritance-super": () =>
+    import("./net/KnmiSuper.svelte"),
+  "kotlin-no-multiple-inheritance-interface-state": () =>
+    import("./net/KnmiState.svelte"),
+  "kotlin-no-multiple-inheritance-delegation": () =>
+    import("./net/KnmiDelegate.svelte"),
+  "kotlin-no-multiple-inheritance-delegate-self": () =>
+    import("./net/KnmiSelf.svelte"),
+  "kotlin-sealed-closed": () => import("./net/KsealedClosed.svelte"),
+  "kotlin-sealed-when": () => import("./net/KsealedWhen.svelte"),
+  "kotlin-sealed-statement-when": () => import("./net/KsealedStmt.svelte"),
+  "kotlin-sealed-vs-enum": () => import("./net/KsealedEnum.svelte"),
+  "kotlin-sealed-outcome": () => import("./net/KsealedOutcome.svelte"),
+  "design-patterns-in-kotlin-gof-map": () => import("./net/KdpGofMap.svelte"),
+  "design-patterns-in-kotlin-builder": () => import("./net/KdpBuilder.svelte"),
+  "design-patterns-in-kotlin-adapter": () => import("./net/KdpAdapter.svelte"),
+  "design-patterns-in-kotlin-factory": () => import("./net/KdpFactory.svelte"),
+  "design-patterns-in-kotlin-decorator": () =>
+    import("./net/KdpDecorator.svelte"),
+  "design-patterns-in-kotlin-delegation": () =>
+    import("./net/KdpDelegation.svelte"),
+  "java-virtual-threads-mount": () => import("./net/JvtMount.svelte"),
+  "java-virtual-threads-mapping": () => import("./net/JvtMapping.svelte"),
+  "java-virtual-threads-sleep": () => import("./net/JvtSleepTasks.svelte"),
+  "java-virtual-threads-pinning": () => import("./net/JvtPinning.svelte"),
+  "java-virtual-threads-threadlocal": () =>
+    import("./net/JvtThreadLocal.svelte"),
+  "dart-null-safety-type-hierarchy": () =>
+    import("./net/DnullHierarchy.svelte"),
+  "dart-null-safety-operators": () => import("./net/DnullOperators.svelte"),
+  "dart-null-safety-late-required": () => import("./net/DnullLate.svelte"),
+  "dart-null-safety-promotion": () => import("./net/DnullPromotion.svelte"),
+  "dart-null-safety-field-promotion": () => import("./net/DnullField.svelte"),
+  "dart-null-safety-migration": () => import("./net/DnullMigration.svelte"),
   "effective-kotlin-4-sequence-vs-iterable": () =>
-    import("./kotlin/SequenceVsIterable.svelte"),
+    import("./net/Ek4SeqVsIter.svelte"),
+  "effective-kotlin-4-boxing": () => import("./net/Ek4Boxing.svelte"),
+  "effective-kotlin-4-inline-cost": () => import("./net/Ek4InlineCost.svelte"),
+  "effective-kotlin-4-merge-ops": () => import("./net/Ek4MergeOps.svelte"),
+  "effective-kotlin-4-mutable-copy": () =>
+    import("./net/Ek4MutableCopy.svelte"),
+  "kotlin-coroutines-cps": () => import("./net/KcpsSignature.svelte"),
+  "kotlin-coroutines-state-machine": () =>
+    import("./net/KcpsStateMachine.svelte"),
+  "kotlin-coroutines-resume-flow": () => import("./net/KcpsResume.svelte"),
+  "kotlin-coroutines-no-block": () => import("./net/KcpsNoBlock.svelte"),
+  "kotlin-coroutines-dispatcher": () => import("./net/KcpsDispatcher.svelte"),
+  "kotlin-coroutines-structured-cancel": () =>
+    import("./net/KcpsStructured.svelte"),
+  "kotlin-data-class-members": () => import("./net/KdcMembers.svelte"),
+  "kotlin-data-class-equals-copy": () => import("./net/KdcEqualsCopy.svelte"),
+  "kotlin-data-class-shallow-copy": () => import("./net/KdcShallowCopy.svelte"),
+  "kotlin-data-class-hash-var": () => import("./net/KdcHashVar.svelte"),
+  "kotlin-data-class-destructuring": () =>
+    import("./net/KdcDestructure.svelte"),
+  "kotlin-flow-cold-hot": () => import("./net/KflowColdHot.svelte"),
+  "kotlin-flow-operators": () => import("./net/KflowOperators.svelte"),
+  "kotlin-flow-backpressure": () => import("./net/KflowBackpressure.svelte"),
+  "kotlin-flow-stateflow-conflation": () =>
+    import("./net/KflowStateFlow.svelte"),
+  "kotlin-flow-while-subscribed": () =>
+    import("./net/KflowWhileSubscribed.svelte"),
+  "kotlin-flow-catch": () => import("./net/KflowCatch.svelte"),
+  "kotlin-generics-erasure": () => import("./net/KgenErasure.svelte"),
+  "kotlin-generics-wildcard": () => import("./net/KgenWildcard.svelte"),
+  "kotlin-generics-variance": () => import("./net/KgenVariance.svelte"),
+  "kotlin-generics-interop": () => import("./net/KgenInterop.svelte"),
+  "kotlin-generics-star-raw": () => import("./net/KgenStar.svelte"),
+  "kotlin-generics-reified": () => import("./net/KgenReified.svelte"),
   "cqrs-event-sourcing-split": () => import("./net/CqrsSplit.svelte"),
   "cqrs-event-sourcing-version": () => import("./net/CqrsVersion.svelte"),
   "cqrs-event-sourcing-replay": () => import("./net/CqrsReplay.svelte"),
@@ -218,4 +294,37 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "spring-webflux-profile-flow": () => import("./net/WfProfileFlow.svelte"),
   "spring-webflux-blocking": () => import("./net/WfBlocking.svelte"),
   "spring-webflux-choice": () => import("./net/WfChoice.svelte"),
+  "aac-viewmodel-mvvm-retain-mvvm": () => import("./net/AacvmMvvm.svelte"),
+  "aac-viewmodel-mvvm-retain-store": () => import("./net/AacvmStore.svelte"),
+  "aac-viewmodel-mvvm-retain-owner": () => import("./net/AacvmOwner.svelte"),
+  "aac-viewmodel-mvvm-retain-retain": () => import("./net/AacvmRetain.svelte"),
+  "aac-viewmodel-mvvm-retain-lifespan": () =>
+    import("./net/AacvmLifespan.svelte"),
+  "android-arch-udf-flow": () => import("./net/AcaUdfFlow.svelte"),
+  "android-arch-clean-rings": () => import("./net/AcaCleanRings.svelte"),
+  "android-arch-mapping": () => import("./net/AcaMapping.svelte"),
+  "android-arch-dependency-inversion": () =>
+    import("./net/AcaDepInversion.svelte"),
+  "android-arch-model-mapping": () => import("./net/AcaModelMapping.svelte"),
+  "android-arch-module-wall": () => import("./net/AcaModuleWall.svelte"),
+  "compose-recomposition-donut-hole": () => import("./net/CrsDonut.svelte"),
+  "compose-recomposition-read-phase": () => import("./net/CrsPhases.svelte"),
+  "compose-recomposition-skip-compare": () =>
+    import("./net/CrsPassInstance.svelte"),
+  "compose-stability-module-boundary": () =>
+    import("./net/CrsModuleBoundary.svelte"),
+  "compose-stability-immutable-contract": () =>
+    import("./net/CrsContract.svelte"),
+  "recyclerview-to-lazycolumn-reuse": () => import("./net/RvlcReuse.svelte"),
+  "recyclerview-to-lazycolumn-mapping": () =>
+    import("./net/RvlcMapping.svelte"),
+  "recyclerview-to-lazycolumn-key": () => import("./net/RvlcKey.svelte"),
+  "recyclerview-to-lazycolumn-interop": () =>
+    import("./net/RvlcInterop.svelte"),
+  "recyclerview-to-lazycolumn-androidview": () =>
+    import("./net/RvlcAndroidView.svelte"),
+  "server-driven-ui-flow": () => import("./net/SduiFlow.svelte"),
+  "server-driven-ui-tree": () => import("./net/SduiTree.svelte"),
+  "server-driven-ui-key": () => import("./net/SduiKey.svelte"),
+  "server-driven-ui-cache": () => import("./net/SduiCache.svelte"),
 };
