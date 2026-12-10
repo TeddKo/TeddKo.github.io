@@ -71,7 +71,6 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
     import("./kotlin/SequenceVsIterable.svelte"),
   "cqrs-event-stream-projection": () =>
     import("./server/EventProjection.svelte"),
-  "spring-webflux-event-loop": () => import("./server/EventLoop.svelte"),
   "gitflow-timeline": () => import("./git/GitFlow.svelte"),
   "apache-kafka-partition-log": () => import("./net/KafkaLog.svelte"),
   "apache-kafka-acks": () => import("./net/KafkaAcks.svelte"),
@@ -143,4 +142,39 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
     import("./net/HonoBenchmark.svelte"),
   "hono-express-fastify-elysia-nestjs-versions": () =>
     import("./net/HonoVersions.svelte"),
+  "server-js-jvm-php-python-event-loop": () =>
+    import("./net/SjvmEventLoop.svelte"),
+  "server-js-jvm-php-python-threads": () => import("./net/SjvmThreads.svelte"),
+  "server-js-jvm-php-python-php-worker": () => import("./net/SjvmPhp.svelte"),
+  "server-js-jvm-php-python-python-gil": () =>
+    import("./net/SjvmPython.svelte"),
+  "server-js-jvm-php-python-ruby-puma": () => import("./net/SjvmRuby.svelte"),
+  "server-js-jvm-php-python-type-strip": () =>
+    import("./net/SjvmTypeStrip.svelte"),
+  "mysql-oracle-postgresql-mvcc": () => import("./net/DbmsMvcc.svelte"),
+  "mysql-oracle-postgresql-isolation": () =>
+    import("./net/DbmsIsolation.svelte"),
+  "mysql-oracle-postgresql-upsert": () => import("./net/DbmsUpsert.svelte"),
+  "mysql-oracle-postgresql-license": () => import("./net/DbmsLicense.svelte"),
+  "mysql-oracle-postgresql-rank": () => import("./net/DbmsRank.svelte"),
+  "supabase-vs-firebase-access-control": () =>
+    import("./net/SupaAccessControl.svelte"),
+  "supabase-vs-firebase-rls-vs-rules": () =>
+    import("./net/SupaRlsVsRules.svelte"),
+  "supabase-vs-firebase-billing": () => import("./net/SupaBilling.svelte"),
+  "supabase-vs-firebase-realtime": () => import("./net/SupaRealtime.svelte"),
+  "supabase-vs-firebase-lockin": () => import("./net/SupaLockin.svelte"),
+  "spring-vs-ktor-pipeline": () => import("./net/SkPipeline.svelte"),
+  "spring-vs-ktor-config": () => import("./net/SkConfig.svelte"),
+  "spring-vs-ktor-coroutine": () => import("./net/SkCoroutine.svelte"),
+  "spring-vs-ktor-engine": () => import("./net/SkEngine.svelte"),
+  "spring-vs-ktor-di": () => import("./net/SkDi.svelte"),
+  "spring-vs-ktor-routing": () => import("./net/SkRouting.svelte"),
+  "spring-webflux-thread-vs-eventloop": () =>
+    import("./net/WfThreadModel.svelte"),
+  "spring-webflux-backpressure": () => import("./net/WfBackpressure.svelte"),
+  "spring-webflux-mono-flux": () => import("./net/WfMonoFlux.svelte"),
+  "spring-webflux-profile-flow": () => import("./net/WfProfileFlow.svelte"),
+  "spring-webflux-blocking": () => import("./net/WfBlocking.svelte"),
+  "spring-webflux-choice": () => import("./net/WfChoice.svelte"),
 };
