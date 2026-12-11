@@ -111,7 +111,7 @@ git branch -d hotfix/1.0.1
 
 > main 줄은 첫 커밋 뒤로 v1.0, v1.0.1 merge 커밋만 이어집니다.
 
-이 흐름에서 눈여겨볼 곳은 main 입니다. main 의 커밋은 전부 merge 커밋이고 태그가 붙어 있어서 `git log --first-parent main` 한 줄이면 릴리스 목록이 됩니다. 어느 버전에 어떤 수정이 들어갔는지 추적할 때 이 구조가 도움이 됩니다.
+이 흐름에서 눈여겨볼 곳은 main 입니다. main 의 커밋은 첫 커밋을 빼면 전부 태그가 붙은 merge 커밋이라서 `git log --first-parent main` 한 줄이면 릴리스 목록이 됩니다. 어느 버전에 어떤 수정이 들어갔는지 추적할 때 이 구조가 도움이 됩니다.
 
 ## git-flow 도구를 쓸 것인가
 

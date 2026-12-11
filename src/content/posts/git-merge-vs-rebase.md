@@ -136,7 +136,7 @@ git config --global pull.rebase true
 
 merge 는 양쪽 끝점만 비교하니 최종 결과만 맞으면 됩니다. rebase 는 커밋을 하나씩 다시 적용하기 때문에, 같은 줄을 여러 커밋이 건드렸다면 **같은 지점의 충돌을 커밋마다 반복해서** 만날 수 있습니다. 커밋이 열 개인 브랜치에서 한 파일이 계속 부딪히면 꽤 지칩니다.
 
-그럴 때를 위해 `rerere`(reuse recorded resolution)가 있습니다. 충돌을 해결한 방식을 기록해 두었다가 같은 충돌이 다시 나오면 자동으로 적용해 줍니다.
+같은 충돌을 여러 번 만나는 경우에는 `rerere`(reuse recorded resolution)가 도움이 됩니다. 충돌을 해결한 방식을 기록해 두었다가 똑같은 충돌이 다시 나오면 자동으로 적용해 줍니다. 한 번의 rebase 안에서 커밋마다 모양이 다른 충돌은 각각 풀어야 하고, 같은 브랜치를 다시 rebase 하거나 시험 merge 에서 푼 충돌을 나중에 다시 만날 때 효과가 있습니다.
 
 ```bash
 git config rerere.enabled true
