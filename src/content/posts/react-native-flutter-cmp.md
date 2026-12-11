@@ -17,7 +17,9 @@ tags:
 
 가장 큰 차이가 여기서 갈립니다.
 
-![React Native 는 JS 와 Hermes 가 JSI 를 거쳐 Fabric 과 TurboModules 로 네이티브 뷰를 만들고, Flutter 는 Dart 프레임워크 위에서 Impeller 가 픽셀을 직접 그리며, Compose Multiplatform 은 공통 Kotlin 코드가 Android 에서는 Jetpack Compose 로, iOS 에서는 Skia 캔버스로 그려진다](@/assets/images/react-native-flutter-cmp-rendering.png)
+![React Native 는 JS 가 JSI 와 Fabric 을 거쳐 플랫폼 위젯을 만들고, Flutter 와 iOS 의 Compose Multiplatform 은 빈 서피스를 직접 그리며, Android 는 Jetpack Compose 가 그린다](@/assets/images/react-native-flutter-cmp-rendering.gif)
+
+> 같은 화면이 React Native 에서는 위젯 블록으로 쌓이고, Flutter 와 iOS 의 Compose Multiplatform 에서는 빈 서피스가 위에서 아래로 칠해집니다.
 
 ![React Native, Flutter, Compose Multiplatform 을 화면 그리기, 언어, UI 모델, 로직 공유, UI 공유 항목으로 비교한 표](@/assets/images/react-native-flutter-cmp-matrix.png)
 
@@ -25,7 +27,13 @@ tags:
 
 화면에 보이는 버튼과 스크롤뷰는 iOS 에서는 UIKit, Android 에서는 `View` 입니다. JS 는 "무엇을 어떻게 배치할지"를 React 로 기술하고, 렌더러가 그 결과를 네이티브 뷰 트리로 만들어 줍니다.
 
-이 연결 부분이 몇 년에 걸쳐 갈아엎어졌습니다. 예전에는 JS 와 네이티브가 비동기 브릿지로 JSON 비슷한 메시지를 주고받았는데, New Architecture 에서는 JSI 가 이 브릿지를 대신합니다. JS 가 C++ 객체의 참조를 직접 들고 메서드를 부르기 때문에 직렬화가 필요 없습니다. 렌더러는 Fabric, 네이티브 모듈 시스템은 TurboModules 이고, 타입이 붙은 JS 스펙에서 네이티브 인터페이스 코드를 만들어 주는 Codegen 이 그 사이를 잇습니다. 레이아웃을 동기적으로 읽을 수 있게 되어 `useLayoutEffect` 안에서 측정하고 바로 상태에 반영하는 코드가 한 프레임 안에 끝나고, Suspense 나 Transition 같은 React 의 동시성 기능도 쓸 수 있습니다.
+이 연결 부분이 몇 년에 걸쳐 갈아엎어졌습니다. New Architecture 에서는 JSI 가 예전의 비동기 브릿지를 대신합니다. 렌더러는 Fabric, 네이티브 모듈 시스템은 TurboModules 이고, 타입이 붙은 JS 스펙에서 네이티브 인터페이스 코드를 만들어 주는 Codegen 이 그 사이를 잇습니다. 레이아웃을 동기적으로 읽을 수 있게 되어 `useLayoutEffect` 안에서 측정하고 바로 상태에 반영하는 코드가 한 프레임 안에 끝나고, Suspense 나 Transition 같은 React 의 동시성 기능도 쓸 수 있습니다.
+
+![예전 브릿지는 JSON 비슷한 메시지를 비동기로 주고받고, JSI 는 JS 가 C++ 객체를 직접 부르며, Codegen, Fabric, TurboModules, 그리고 측정 결과가 같은 프레임 안에 돌아오는 모습을 보여 준다](@/assets/images/react-native-flutter-cmp-bridge.gif)
+
+> 예전 경로의 결과는 프레임 2 에서, 동기 레이아웃 읽기의 결과는 프레임 1 안에서 돌아옵니다.
+
+예전 브릿지는 JSON 비슷한 메시지를 비동기로 주고받았습니다. JSI 에서는 JS 가 C++ 객체의 참조를 직접 들고 메서드를 부르기 때문에 직렬화가 필요 없습니다.
 
 다만 공식 문서도 못 박아 둔 대목이 있습니다. New Architecture 를 켠다고 앱이 자동으로 빨라지지는 않고, 직렬화가 병목이 아니었다면 JSI 가 큰 차이를 만들지 않는다는 겁니다.
 
@@ -33,7 +41,13 @@ tags:
 
 ### Flutter
 
-Flutter 는 네이티브 위젯을 쓰지 않습니다. 플랫폼에서 빈 서피스만 받아 오고 그 위에 버튼, 텍스트, 스크롤을 전부 직접 그립니다. 그리는 일을 맡는 엔진이 Impeller 입니다. 셰이더를 엔진 빌드 시점에 미리 컴파일해 두어 실행 중에 셰이더를 컴파일하다 프레임이 끊기는 문제를 없애는 쪽으로 설계됐습니다. 현재 상태는 이렇습니다.
+Flutter 는 네이티브 위젯을 쓰지 않습니다. 플랫폼에서 빈 서피스만 받아 오고 그 위에 버튼, 텍스트, 스크롤을 전부 직접 그립니다. 그리는 일을 맡는 엔진이 Impeller 입니다.
+
+![셰이더가 엔진 빌드에서 미리 컴파일되어 프레임이 고르게 지나가고, 실행 중 컴파일은 한 프레임에서 멈추며, Android 는 API 29 미만이나 Vulkan 이 없으면 예전 OpenGL 렌더러로 내려간다](@/assets/images/react-native-flutter-cmp-impeller.gif)
+
+> 셰이더를 엔진 빌드 시점에 미리 컴파일해 두어, 실행 중에 컴파일하다 프레임이 끊기는 문제를 없애는 쪽으로 설계됐습니다.
+
+현재 상태는 이렇습니다.
 
 - iOS: Impeller 가 기본이자 유일한 엔진입니다. Skia 로 되돌릴 방법이 없습니다.
 - Android: API 29 이상에서 기본입니다. 더 낮은 버전이나 Vulkan 이 없는 기기는 예전 OpenGL 렌더러로 내려갑니다.
@@ -129,6 +143,10 @@ Flutter 는 Dart 한 가지로 UI 와 로직을 모두 씁니다. 가장 완결�
 
 KMP 는 접근이 다릅니다. 공통 로직만 Kotlin 으로 공유하고 UI 는 Android 는 Compose, iOS 는 SwiftUI 로 각자 짜는 구성이 가능합니다. 여기서 Compose Multiplatform 을 얹으면 UI 까지 공유하는 쪽으로 한 걸음 더 가고, 화면 단위로 골라서 공유할 수도 있습니다. Google 은 KMP 를 Android 와 iOS 사이의 비즈니스 로직 공유 용도로 공식 지원한다고 밝히고 있고, 공유 범위는 핵심 로직부터 앱 전체까지 팀이 고르면 된다고 설명합니다.
 
+![KMP 공유 범위가 공통 로직만에서 화면 단위의 Compose Multiplatform, 앱 전체로 넓어지고 다시 되돌려지는 모습](@/assets/images/react-native-flutter-cmp-share-scope.gif)
+
+> 공유 범위는 로직만, 화면 단위, 앱 전체로 넓히거나 되돌릴 수 있습니다.
+
 Kotlin 에서 Swift 로 가는 길도 개선되고 있습니다. 지금까지는 Objective-C 헤더를 거쳐 Swift 에서 보였는데, Kotlin 2.4 에서 Swift export 가 Alpha 로 올라왔고 `suspend` 함수는 Swift `async` 로, `Flow` 는 `AsyncSequence` 로 노출됩니다. 아직 Alpha 이니 프로덕션에 바로 얹을 단계는 아닙니다. 같은 릴리스에서 Gradle 에 SwiftPM 의존성을 선언하는 Swift package import 도 들어왔습니다.
 
 ## 도구
@@ -146,6 +164,10 @@ React Native 에서는 TurboModules 로 JS 와 Swift/Kotlin 을 잇습니다. Ex
 Flutter 는 platform channel 이나 FFI 로 네이티브 코드를 부르고, 네이티브 뷰를 화면에 넣어야 하면 platform view 를 씁니다. 자체 렌더러 위에 네이티브 뷰를 끼워 넣는 구조라 비용이 따릅니다.
 
 CMP 에서는 `expect`/`actual` 로 플랫폼 코드를 부르는 방식이 기본입니다. Android 쪽은 Kotlin 이라 별도 변환이 필요 없고, iOS 쪽은 Kotlin/Native 가 C 와 Objective-C 와 연결되며 Swift 와의 연결이 위에서 말한 Swift export 로 개선 중입니다.
+
+![React Native 는 TurboModules, Flutter 는 platform channel 과 FFI, Compose Multiplatform 은 expect 와 actual 로 네이티브를 부르고, 뷰 삽입과 Kotlin 에서 Swift 호출 경로도 다르다](@/assets/images/react-native-flutter-cmp-native-call.gif)
+
+> Flutter 는 platform view 에서 한 번 더 머물고, Compose Multiplatform 은 expect 한 곳에서 Android 와 iOS 로 갈라집니다.
 
 ## 성능에 대해
 

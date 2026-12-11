@@ -46,9 +46,13 @@ class ReaderRepositoryImpl(
 
 `DocumentFormatDetector`는 파일이 어떤 형식인지만 판별하고, 페이지 경계는 `TextPageLayoutEngine`만 정합니다.
 
-비껴간 곳도 있습니다. `DocumentRepositoryImpl.kt`는 3507줄이고, `DocumentRepositoryImpl`의 생성자가 협력 객체 11개를 받습니다. DAO 세 개, 형식 감지기, 파서 다섯 개, 페이지 레이아웃 엔진, 파일 소스입니다. 파일 안에는 `Mutex` 필드가 여섯 개 있습니다. 문서 캐시, 페이지 나누기 이어 가기, EPUB 가져오기(세 개), CBZ 임시 파일용이고, 문서별 EPUB 가져오기 락 맵도 따로 있습니다. 표지는 `DocumentCoverStore`라는 별도 클래스로 이미 빠져 있지만, CBZ 표지는 페이지 요청과 같은 락을 써야 해서 이 클래스에 남아 있다고 KDoc 이 적습니다. 가져오기, 페이지 나누기, 폴더 관리가 한 클래스를 바꾸는 서로 다른 이유입니다.
+비껴간 곳도 있습니다. `DocumentRepositoryImpl.kt`는 3507줄이고, `DocumentRepositoryImpl`의 생성자가 협력 객체 11개를 받습니다. 파일 안에는 `Mutex` 필드가 여섯 개 있고, 문서별 EPUB 가져오기 락 맵도 따로 있습니다. 표지는 `DocumentCoverStore`라는 별도 클래스로 이미 빠져 있지만, CBZ 표지는 페이지 요청과 같은 락을 써야 해서 이 클래스에 남아 있다고 KDoc 이 적습니다.
 
-`SearchDocumentUseCase`도 비껴간 예입니다. 이 유스 케이스는 문서가 텍스트 검색을 지원하는 형식인지 확인하고, 검색어를 다듬고 길이와 결과 수에 상한을 건 뒤 실제 검색을 `SearchRepository`에 넘깁니다. 다만 앞뒤 공백 제거, 빈 검색어 처리, `limit`의 하한은 `SearchRepositoryImpl`에도 똑같이 들어 있고, `SearchRepository`의 KDoc 은 이 정규화가 저장소 쪽 규칙이라고 적습니다. 같은 규칙이 두 계층에 있어서, 이 규칙을 바꾸려면 두 곳을 같이 고쳐야 합니다.
+`SearchDocumentUseCase`도 비껴간 예입니다. 이 유스 케이스는 문서가 텍스트 검색을 지원하는 형식인지 확인하고, 검색어를 다듬고 길이와 결과 수에 상한을 건 뒤 실제 검색을 `SearchRepository`에 넘깁니다. 다만 앞뒤 공백 제거, 빈 검색어 처리, `limit`의 하한은 `SearchRepositoryImpl`에도 똑같이 들어 있고, `SearchRepository`의 KDoc 은 이 정규화가 저장소 쪽 규칙이라고 적습니다.
+
+![클래스별 변경 이유 하나, DocumentRepositoryImpl 의 생성자 인자 11개와 Mutex 6개, 변경 이유 셋, 두 클래스에 중복된 검색어 규칙을 보여 주는 애니메이션](@/assets/images/solid-in-teddreader-srp.gif)
+
+> `DocumentRepositoryImpl`은 서로 다른 변경을 한 클래스에서 받고, 검색어 정규화는 두 곳에 있어 한쪽만 고치면 어긋날 수 있습니다.
 
 ## OCP: 코드를 고치지 않고 구현을 추가하는 자리
 
@@ -70,7 +74,7 @@ class PdfDocumentParser(
 )
 ```
 
-기본값은 `expect` 함수가 정하고, `androidMain`의 `actual`은 `AndroidPdfMetadataReader()`를, `iosMain`의 `actual`은 `IosPdfMetadataReader()`를 돌려줍니다. 파서 코드는 어느 플랫폼에서도 같고 새 플랫폼 구현은 새 파일이 됩니다. Martin 의 2000년 논문이 OCP 를 설명하는 방식과 같은 모양입니다. 모듈이 고정된 추상에 의존하고, 그 추상의 구현이 새로 생기는 식으로 동작이 늘어납니다.
+기본값은 `expect` 함수가 정하고 플랫폼별 `actual`이 구현을 돌려줍니다. Martin 의 2000년 논문이 OCP 를 설명하는 방식과 같은 모양입니다. 모듈이 고정된 추상에 의존하고, 그 추상의 구현이 새로 생기는 식으로 동작이 늘어납니다.
 
 반대로 새 문서 형식을 추가하는 일은 OCP 를 따르지 않습니다. `DocumentRepositoryImpl.importDocument`는 감지한 형식으로 `when`을 열고 분기마다 해당 파서를 직접 부릅니다.
 
@@ -87,13 +91,17 @@ val document = when (format) {
 }
 ```
 
-다섯 파서는 공통 인터페이스가 없는 구체 클래스입니다. `parse`의 인자도 파서마다 다릅니다. TXT 는 디코딩한 문자열을, PDF 는 위치와 바이트를 받습니다. 그래서 형식 하나를 더하려면 `DocumentFormat`, `DocumentFormatDetector`, 이 `when`, 생성자 인자에 더해 `getDocumentCover`와 `DocumentCoverStore.extract`, 문서 정보 화면의 형식 레이블에 있는 `when`까지 손대야 합니다.
+다섯 파서는 공통 인터페이스가 없는 구체 클래스입니다. `parse`의 인자도 파서마다 다릅니다. 그래서 새 형식 하나는 이 `when` 하나로 끝나지 않고 여러 곳을 고쳐야 합니다.
+
+![PdfMetadataReader 자리에 Android, iOS, 새 플랫폼 구현이 꽂히고, 새 문서 형식은 when 분기를 포함해 일곱 곳을 고쳐야 하는 애니메이션](@/assets/images/solid-in-teddreader-ocp.gif)
+
+> OCP 가 지켜지는 곳은 플랫폼 접점의 `PdfMetadataReader`이고, 문서 형식을 늘리는 쪽은 구현 추가가 아니라 기존 코드 수정으로 풀립니다.
 
 ## LSP: 바꿔 끼워도 호출하는 쪽이 모르는 구현
 
 Martin 이 1996년 DIP 칼럼 서두에서 요약한 LSP 의 조건은, 하위 타입의 함수가 기반 타입이 요구한 것 이상을 요구하지 않고 약속한 것 이하를 약속하지 않는다는 것입니다. 그렇지 않으면 호출하는 쪽이 실제 타입을 확인해야 하고, 그것이 OCP 위반으로 이어진다고 설명합니다.
 
-`DocumentFileSource`는 문서의 바이트에 닿는 방법을 추상화한 인터페이스이고 구현이 둘입니다. Android 의 `AndroidDocumentFileSource`는 `file://`이면 파일로, 그 밖에는 `ContentResolver`로 읽습니다. iOS 의 `IosDocumentFileSource`는 샌드박스 경로를 Okio 로 읽습니다. 인터페이스의 KDoc 은 `readBytes`가 문서에 더 이상 닿을 수 없을 때, 예를 들어 Android 에서 SAF 권한이 취소됐거나 파일이 옮겨지거나 지워졌을 때 `IllegalStateException`을 던진다고 적습니다. iOS 구현은 경로를 찾지 못하면 `error()`로 이 계약을 지킵니다. Android 구현은 경로나 스트림이 `null`일 때만 `error()`를 부르고, 파일이 사라진 `file://`이면 `File.readBytes()`가, 열 수 없는 `content://`이면 `ContentResolver.openInputStream`이 각자의 예외(`FileNotFoundException`, 권한이 없으면 `SecurityException`)를 그대로 올립니다. `DocumentRepositoryImpl`은 이 호출을 `suspendRunCatching`으로 감싸 취소 외의 모든 예외를 실패로 받기 때문에, 예외 타입이 달라도 지금은 동작에 차이가 없습니다.
+`DocumentFileSource`는 문서의 바이트에 닿는 방법을 추상화한 인터페이스이고 구현이 둘입니다. Android 의 `AndroidDocumentFileSource`는 `file://`이면 파일로, 그 밖에는 `ContentResolver`로 읽습니다. iOS 의 `IosDocumentFileSource`는 샌드박스 경로를 Okio 로 읽습니다. 인터페이스의 KDoc 은 `readBytes`가 문서에 더 이상 닿을 수 없을 때, 예를 들어 Android 에서 SAF 권한이 취소됐거나 파일이 옮겨지거나 지워졌을 때 `IllegalStateException`을 던진다고 적습니다. iOS 구현은 경로를 찾지 못하면 `error()`로 이 계약을 지키지만, Android 구현은 접근에 실패했을 때 `IllegalStateException` 외의 예외도 올립니다.
 
 ```kotlin
 // core/data/.../storage/DocumentFileSource.kt (계약)
@@ -109,7 +117,11 @@ val path = resolveExistingPath(location) ?: error("Cannot open document: ${locat
 
 Kotlin 의 `error()`는 `IllegalStateException`을 던집니다. `materialize`와 `deleteMaterialized`에는 아무것도 하지 않는 기본 구현이 인터페이스에 있고, 두 플랫폼 구현이 둘 다 덮어씁니다. KDoc 은 이 기본값을 앱 소유 사본을 만들지 않는 파일 소스를 위한 무동작이라고 적습니다. 같은 이유로 `DocumentRepository`의 일부 메서드도 기본 구현이 있고, KDoc 은 그 기본값이 "할 일 없음"과 "이 문서가 아님"을 오류 대신 `isComplete = true`로 돌려주는 응답이라고 설명합니다.
 
-다만 `DocumentFileSource`를 쓰는 테스트는 저장소 테스트에 들어가는 가짜 소스 일곱 개(`FakeDocumentFileSource`, `PartialFailingDocumentFileSource`, `MultiLocationDocumentFileSource`, `BatchCrudDocumentFileSource`, `AndroidFakeDocumentFileSource`, `CopyGatedFileSource`, `InMemoryFileSource`)와, 원자 복사와 경로 규칙을 확인하는 `DocumentFileSourceTest`입니다. `AndroidDocumentFileSource`와 `IosDocumentFileSource`를 직접 검사하는 테스트는 없습니다. 위에서 본 예외 타입 차이도 테스트에 잡히지 않습니다.
+다만 `DocumentFileSource`를 쓰는 테스트는 저장소 테스트에 들어가는 가짜 소스 일곱 개(`FakeDocumentFileSource`, `PartialFailingDocumentFileSource`, `MultiLocationDocumentFileSource`, `BatchCrudDocumentFileSource`, `AndroidFakeDocumentFileSource`, `CopyGatedFileSource`, `InMemoryFileSource`)와, 원자 복사와 경로 규칙을 확인하는 `DocumentFileSourceTest`입니다. 위에서 본 예외 타입 차이는 테스트에 잡히지 않습니다.
+
+![DocumentFileSource 구현이 던지는 예외가 계약 안과 밖으로 갈리고, suspendRunCatching 이 모두 실패로 받으며, 실제 구현 테스트는 없는 애니메이션](@/assets/images/solid-in-teddreader-lsp.gif)
+
+> 예외 타입 차이가 가려진 것은 호출하는 쪽이 모두 실패로 받기 때문이지, 구현이 계약을 지키기 때문은 아닙니다.
 
 ## ISP: 클라이언트마다 따로 좁게
 
@@ -126,7 +138,11 @@ ISP 는 Martin 이 1996년 C++ Report 칼럼에서 "클라이언트는 자신이
 
 `SearchRepository`의 KDoc 은 쓰기를 일부러 넣지 않았다고 이유까지 적어 두었습니다. 검색이 읽는 테이블이 문서를 가져올 때 한 번만 기록되는 곳과 같아서, 두 번째 쓰기 경로가 있으면 저장된 문서를 덮어쓸 수 있기 때문입니다. 문서 정보 화면의 `DocumentInfoViewModel`은 `GetDocumentInfoUseCase`와 `ReadingStatsRepository`만 받으므로, 소스에서 북마크나 설정 저장소를 참조하지 않습니다. 다만 저장소 인터페이스가 모두 `core:domain` 한 모듈에 있고 유스 케이스가 `DocumentRepository`를 받으므로, 빌드 단위로는 여전히 함께 묶입니다.
 
-비껴간 곳은 `DocumentRepository`입니다. 이 인터페이스에는 멤버 24개가 있습니다. 목록 구독, 표지, 임베디드 이미지와 글꼴, 페이지 창, 가져오기, 폴더 관리, 페이지 나누기 이어 가기까지입니다. `HomeViewModel`은 이 중 `observeRecentDocuments`, `getDocumentCover`, `setDocumentsBookmarked`, `setDocumentsFolder`, `renameFolder`, `clearFolder`, `deleteDocuments` 일곱 개만 씁니다. 대신 24개 중 16개에 기본 구현이 있어서 `DocumentInfoViewModelTest`의 `FakeDocumentRepository`는 기본 구현이 없는 8개만 덮어쓰면 되지만, 인터페이스 자체는 분리되지 않았습니다.
+비껴간 곳은 `DocumentRepository`입니다. 이 인터페이스에는 멤버 24개가 있습니다. 목록 구독, 표지, 임베디드 이미지와 글꼴, 페이지 창, 가져오기, 폴더 관리, 페이지 나누기 이어 가기까지입니다. `HomeViewModel`은 이 중 일곱 개만 씁니다. 그중 16개에 기본 구현이 있어 `DocumentInfoViewModelTest`의 `FakeDocumentRepository`가 덮어쓸 멤버는 줄었지만, 인터페이스는 분리되지 않았습니다.
+
+![관심사별 좁은 저장소 인터페이스, 멤버 24개 중 기본 구현 16개인 DocumentRepository, HomeViewModel 이 쓰는 7개와 가짜가 덮어쓰는 8개 애니메이션](@/assets/images/solid-in-teddreader-isp.gif)
+
+> 좁은 인터페이스는 `DocumentInfoViewModel`의 의존 범위를 좁혔지만, `DocumentRepository`를 쓰는 쪽은 여전히 안 쓰는 멤버까지 함께 의존합니다.
 
 ## DIP: 의존성의 방향
 
@@ -134,7 +150,9 @@ Martin 의 1996년 DIP 칼럼은 원칙을 A, B 두 항목으로 씁니다. "A. 
 
 TeddReader 에서 이 방향은 모듈 의존성으로 드러납니다. 문서 정보 기능을 예로 그리면 아래와 같습니다. 화살표는 `build-logic`의 컨벤션 플러그인이 연결하는 의존성 중 이 설명에 필요한 것만 골라 그렸습니다. `app:reader`가 `core:domain`, `core:room`, `core:datastore`에도 직접 의존하는 선과 `core:data → core:datastore`는 생략했습니다.
 
-![app:reader 가 feature:document-info:impl 과 core:data 를 조립하고, 기능 구현은 core:domain 에 의존하고, core:data 는 core:domain 의 인터페이스를 구현하면서 core:room 에 의존하는 그림](@/assets/images/solid-in-teddreader-dip.png)
+![app:reader 가 feature:document-info:impl 과 core:data 를 조립하고, 둘 다 core:domain 에 의존하며 core:data 는 core:room 에 의존하는 모듈 의존 방향 애니메이션](@/assets/images/solid-in-teddreader-dip.gif)
+
+> `feature:document-info:impl`의 의존은 `core:domain`에서 끝나고, Room 을 쓰는 `core:data`는 이 모듈의 의존 경로에 없습니다.
 
 `teddreader.feature.impl` 플러그인은 `implementation(project(":core:domain"))`을 넣고 `:core:data`는 넣지 않습니다. 저장소 쪽 `teddreader.core.data` 플러그인은 반대로 `api(project(":core:domain"))`을 넣습니다. 높은 수준의 정책인 기능과 낮은 수준의 세부인 Room 접근이 둘 다 `core:domain`의 추상에 의존하고, 구현이 추상 쪽으로 화살표를 돌립니다.
 

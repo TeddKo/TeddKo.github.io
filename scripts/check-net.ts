@@ -9,6 +9,24 @@ import { MAP } from "../src/viz/net/acaMapping.ts";
 import { crossing, GOOGLE_LAYER, CLEAN_LAYER } from "../src/viz/net/acaDepInversion.ts";
 import { MAPPINGS, MODELS, REACH } from "../src/viz/net/acaModelMapping.ts";
 import { REACHES } from "../src/viz/net/acaModuleWall.ts";
+import { viz as s2Limits, VERSIONS } from "../src/viz/net/s2wmLimits.ts";
+import { viz as s2Doze } from "../src/viz/net/s2wmDoze.ts";
+import { viz as s2Bg } from "../src/viz/net/s2wmBgService.ts";
+import { viz as s2Exact } from "../src/viz/net/s2wmExactAlarm.ts";
+import { viz as s2Work } from "../src/viz/net/s2wmWork.ts";
+import { viz as s2Choice, BUCKETS, TASKS } from "../src/viz/net/s2wmChoice.ts";
+import { HASH, SLOT } from "../src/viz/net/hashtBucketIndex.ts";
+import { TREEIFY, MIN_CAP, UNTREEIFY, DEPTH, EDGES, MOVED } from "../src/viz/net/hashtTreeify.ts";
+import { slotOf, ID_A, ID_B, FROM, TO } from "../src/viz/net/hashtMutableKey.ts";
+import { KEYS as CH_KEYS, AFTER, COLLIDED } from "../src/viz/net/hashtChaining.ts";
+import { KEYS as PR_KEYS, PROBES, FINAL, WIPED, CLUSTER } from "../src/viz/net/hashtProbing.ts";
+import { KEYS as RS_KEYS, NEW, THRESH, MOVES } from "../src/viz/net/hashtResize.ts";
+import { events as stackEvents } from "../src/viz/net/stqStack.ts";
+import { events as queueEvents } from "../src/viz/net/stqCircular.ts";
+import { simulate as driftSim } from "../src/viz/net/stqDrift.ts";
+import { trace as bracketTrace } from "../src/viz/net/stqBrackets.ts";
+import { simulate as undoSim, OPS as UNDO_OPS } from "../src/viz/net/stqUndo.ts";
+import { trace as bfsTrace } from "../src/viz/net/stqBfs.ts";
 
 {
   const peak = (p: "rr" | "lc") => simulate(p)[8].peaks;
@@ -732,4 +750,455 @@ import { REACHES } from "../src/viz/net/acaModuleWall.ts";
   assert.equal(collides(["t1", "c1"]), false);
   assert.equal(collides(["t1", "c1", "", ""]), true);
   assert.equal(collides(["t1", "t1"]), true);
+}
+
+{
+  assert.deepEqual(
+    VERSIONS.map((v) => [v.v, v.api]),
+    [["6.0", 23], ["8.0", 26], ["12", 31], ["13", 33], ["14", 34], ["15", 35]]
+  );
+  for (const v of [s2Limits, s2Doze, s2Bg, s2Exact, s2Work, s2Choice]) {
+    const scenes = v.scenes();
+    assert.ok(scenes.length >= 4 && scenes.length <= 7);
+    for (const s of scenes) {
+      assert.equal(s.steps?.[s.steps.length - 1], s.svg);
+      assert.ok(!s.svg.includes("NaN"));
+    }
+  }
+  assert.ok(s2Doze.scenes()[4].svg.includes("앱당 9분"));
+  assert.ok(s2Bg.scenes()[2].svg.includes("5초"));
+  assert.ok(s2Limits.scenes()[5].svg.includes("타입마다 6시간"));
+  assert.deepEqual(TASKS.map((t) => BUCKETS[t.to].name), ["코루틴", "AlarmManager", "포그라운드 서비스", "WorkManager"]);
+}
+
+{
+  const { SAR } = await import("../src/viz/net/bioidStrength.ts");
+  assert.deepEqual([SAR.class3, SAR.class2], [7, 20]);
+}
+
+{
+  const { USABLE_AFTER_NEW_FINGERPRINT: u } = await import("../src/viz/net/bioidIosFlags.ts");
+  assert.deepEqual([u[".biometryCurrentSet"], u[".biometryAny"]], [false, true]);
+}
+
+{
+  const { RUNS, viz } = await import("../src/viz/net/duiWeb.ts");
+  assert.deepEqual(RUNS, [2, 1, 0]);
+  const last = viz.scenes().at(-1)!.caption;
+  assert.match(last, /React 2개, Vue 1개, Svelte 와 SolidJS 는 0개/);
+}
+
+{
+  const imp = await import("../src/viz/net/rnfcImpeller.ts");
+  const bridge = await import("../src/viz/net/rnfcBridge.ts");
+  assert.equal(imp.costs(true)[imp.STALL_AT], imp.STALL_COST);
+  assert.equal(imp.total(imp.costs(false)), imp.CELLS);
+  assert.ok(imp.total(imp.costs(true)) > imp.total(imp.costs(false)));
+  assert.equal(imp.ROUTES.find(r => r.from === "API 29 이상")?.to, "Impeller");
+  assert.equal(imp.ROUTES.find(r => r.from === "API 29 미만")?.to, "예전 OpenGL 렌더러");
+  assert.equal(imp.ROUTES.find(r => r.from === "Vulkan 없는 기기")?.to, "예전 OpenGL 렌더러");
+  assert.ok(bridge.replyX(bridge.LEGACY_PATH) > bridge.FRAME_X);
+  assert.ok(bridge.replyX(bridge.JSI_PATH) < bridge.FRAME_X);
+}
+
+{
+  const { depsOf } = await import("../src/viz/net/fsfmPackages.ts");
+  assert.deepEqual(depsOf("app").sort(), ["core_data", "core_designsystem", "router", "shared_common"]);
+  assert.deepEqual(depsOf("core_domain"), ["shared_common"]);
+  assert.deepEqual(depsOf("core_data").sort(), ["core_database", "core_domain", "core_network"]);
+  assert.ok(depsOf("feature_search").includes("core_data"));
+  assert.ok(!depsOf("feature_root").includes("core_data"));
+  assert.deepEqual(depsOf("feature_root").sort(), ["core_domain", "shared_ui"]);
+}
+
+{
+  const { inDegree } = await import("../src/viz/net/fsfmPackages.ts");
+  assert.equal(inDegree("core_domain"), 4);
+  assert.equal(inDegree("shared_ui"), 3);
+  assert.equal(inDegree("core_data"), 3);
+}
+
+{
+  const { EDGES } = await import("../src/viz/net/fsfmPackages.ts");
+  const { LEVELS } = await import("../src/viz/net/fsfmBuild.ts");
+  const lv = (n: string) => LEVELS.findIndex((l) => l.includes(n));
+  assert.equal(LEVELS.flat().length, 12);
+  for (const e of EDGES)
+    if (e.from !== "router" && lv(e.from) >= 0 && lv(e.to) >= 0) assert.ok(lv(e.to) < lv(e.from), e.from + " -> " + e.to);
+}
+
+{
+  const { DEPS } = await import("../src/viz/net/solidtrDip.ts");
+  assert.ok(DEPS.every(([a]) => a !== "dom"));
+  assert.ok(!DEPS.some(([a, b]) => a === "impl" && b === "data"));
+  assert.ok(DEPS.some(([a, b]) => a === "impl" && b === "dom"));
+  assert.ok(DEPS.some(([a, b]) => a === "data" && b === "dom"));
+}
+
+{
+  const { COLLAB, MUTEX, MUTEX_NAMES, REASONS, DUP_RULES } = await import("../src/viz/net/solidtrSrp.ts");
+  assert.equal(Object.values(COLLAB).reduce((a, b) => a + b, 0), 11);
+  assert.equal(MUTEX, 6);
+  assert.equal(MUTEX_NAMES.length, 6);
+  assert.equal(REASONS.length, 3);
+  assert.equal(DUP_RULES.length, 3);
+}
+
+{
+  const { FORMATS, TOUCHES } = await import("../src/viz/net/solidtrOcp.ts");
+  assert.equal(FORMATS.length, 6);
+  assert.equal(TOUCHES.length, 7);
+  assert.ok(TOUCHES.includes("정보 화면 레이블 when"));
+}
+
+{
+  const { ROWS, FAKES, inContract } = await import("../src/viz/net/solidtrLsp.ts");
+  assert.deepEqual(ROWS.map((r) => r.err), ["ISE", "ISE", "FNF", "SEC"]);
+  assert.deepEqual(ROWS.map((r) => inContract(r.err)), [true, true, false, false]);
+  assert.equal(FAKES, 7);
+}
+
+{
+  const { NARROW, TOTAL, DEFAULTS, USED, USED_IDX, hasDefault } = await import("../src/viz/net/solidtrIsp.ts");
+  assert.deepEqual(NARROW.map((n) => n[1]), [1, 3, 4, 4]);
+  assert.equal(TOTAL, 24);
+  assert.equal(DEFAULTS, 16);
+  assert.equal(TOTAL - DEFAULTS, 8);
+  assert.equal(USED.length, 7);
+  assert.equal(USED_IDX.length, 7);
+  assert.equal(USED_IDX.filter((i) => !hasDefault(i)).length, 1);
+}
+
+{
+  const pl = await import("../src/viz/net/trcmpPipeline.ts");
+  const rc = await import("../src/viz/net/trcmpRecompose.ts");
+  const st = await import("../src/viz/net/trcmpStability.ts");
+  assert.equal(pl.pageOf(pl.EDGES_SMALL, pl.PIN_X), 1);
+  assert.equal(pl.pageOf(pl.EDGES_LARGE, pl.PIN_X), 2);
+  assert.equal(pl.EDGES_SMALL.map(e => e.length - 1).join(), "3,2");
+  assert.equal(pl.EDGES_LARGE.map(e => e.length - 1).join(), "4,3");
+  assert.ok(rc.viz.scenes()[2].svg.includes("composition " + rc.THRESHOLD_HITS + "회"));
+  assert.ok(rc.viz.scenes()[2].svg.includes("draw 14회"));
+  const ss = st.viz.scenes();
+  assert.deepEqual(
+    ss.map(s => [s.svg.includes("composition 2회"), s.svg.includes("건너뜀")]),
+    [[true, false], [false, true], [true, false], [false, true]]
+  );
+  for (const m of ["trcmpModules", "trcmpExpectActual", "trcmpPipeline", "trcmpStateFlow", "trcmpRecompose", "trcmpStability"]) {
+    const { viz } = await import("../src/viz/net/" + m + ".ts");
+    const sc = viz.scenes();
+    assert.ok(sc.length >= 4 && sc.length <= 7);
+    assert.ok(sc.every((s: { steps?: string[]; svg: string }) => s.steps && s.steps[s.steps.length - 1] === s.svg));
+  }
+}
+
+{
+  const { partOk } = await import("../src/viz/net/dfrzCodegen.ts");
+  assert.deepEqual(
+    [partOk("person.dart", "person"), partOk("user.dart", "person")],
+    [true, false]
+  );
+}
+
+{
+  const { copyWith, equal, sameFields } = await import("../src/viz/net/dfrzCopy.ts");
+  const a = { firstName: "Ted", lastName: "Ko", age: 30 };
+  const b = copyWith(a, { age: 31 });
+  assert.equal(a.age, 30);
+  assert.deepEqual(sameFields(a, b), [true, true, false]);
+  assert.deepEqual([equal(a, b), equal(a, copyWith(a, {}))], [false, true]);
+}
+
+{
+  const { setAssistantName } = await import("../src/viz/net/dfrzDeepCopy.ts");
+  const co = { name: "C", director: { name: "D", assistant: { name: "A" } } };
+  const up = setAssistantName(co, "John");
+  assert.equal(up?.director.assistant?.name, "John");
+  assert.equal(co.director.assistant.name, "A");
+  assert.equal(setAssistantName({ ...co, director: { name: "D", assistant: null } }, "John"), null);
+}
+
+{
+  const { TYPES, missingArms } = await import("../src/viz/net/dfrzUnion.ts");
+  assert.deepEqual(missingArms(TYPES, TYPES), []);
+  assert.deepEqual(missingArms([...TYPES, "Empty"], TYPES), ["Empty"]);
+}
+
+{
+  const { SUBTYPES, missing, viz } = await import("../src/viz/net/dsealCheck.ts");
+  assert.deepEqual(SUBTYPES, ["Circle", "Square", "Triangle"]);
+  assert.deepEqual(missing(["Circle", "Square", "Triangle"]), []);
+  assert.deepEqual(missing(["Circle", "Square"]), ["Triangle"]);
+  const s = viz.scenes();
+  assert.ok(s[2].svg.includes("컴파일 통과") && !s[2].svg.includes("컴파일 오류"));
+  assert.ok(s[3].svg.includes("컴파일 오류") && !s[3].svg.includes("컴파일 통과"));
+}
+
+{
+  const { unhandled, checking, viz } = await import("../src/viz/net/dsealWildcard.ts");
+  const all = ["Circle", "Square", "Triangle", "Pentagon"] as const;
+  assert.deepEqual(unhandled([...all], ["Circle", "Square", "_"]), []);
+  assert.deepEqual(unhandled([...all], ["Circle", "Square", "Triangle"]), ["Pentagon"]);
+  assert.equal(checking(["Circle", "_"]), false);
+  const s = viz.scenes();
+  assert.ok(s[0].svg.includes("OFF") && s[0].svg.includes("컴파일 통과"));
+  assert.ok(s[2].svg.includes("컴파일 오류") && s[2].svg.includes("ON"));
+  assert.ok(s[3].svg.includes("컴파일 통과") && s[3].svg.includes("ON"));
+}
+
+{
+  const { route, uncoveredTypes, CASES, viz } = await import("../src/viz/net/dsealGuard.ts");
+  assert.deepEqual(
+    [{ kind: "Ok", value: 150 }, { kind: "Ok", value: 50 }, { kind: "Err" }].map((v) => route(v as any, CASES)),
+    [0, 1, 2]
+  );
+  assert.equal(route({ kind: "Ok", value: 50 }, [CASES[0], CASES[2]]), -1);
+  assert.deepEqual(uncoveredTypes(CASES), []);
+  assert.deepEqual(uncoveredTypes([CASES[0], CASES[2]]), ["Ok"]);
+  assert.deepEqual(uncoveredTypes([CASES[1], CASES[2]]), []);
+  const s = viz.scenes();
+  assert.ok(s[2].svg.includes("컴파일 통과"));
+  assert.ok(s[3].svg.includes("컴파일 오류"));
+}
+
+{
+  const { uncovered, CASES, viz } = await import("../src/viz/net/dsealRecord.ts");
+  assert.deepEqual(uncovered(CASES), []);
+  assert.deepEqual(uncovered([CASES[0], [CASES[1][0]]]), [["Ok", "Err"]]);
+  const s = viz.scenes();
+  assert.ok(s[3].svg.includes("4 / 4"));
+  assert.ok(s[4].svg.includes("3 / 4") && s[4].svg.includes("컴파일 오류"));
+}
+
+{
+  const { verdict } = await import("../src/viz/net/dsealModifier.ts");
+  assert.equal(verdict("base", "implements", false), "wall");
+  assert.equal(verdict("base", "extends", false), "subtype");
+  assert.equal(verdict("base", "extends", true), "ok");
+  assert.equal(verdict("interface", "extends", false), "wall");
+  assert.equal(verdict("interface", "implements", false), "ok");
+}
+
+{
+  const { MERGES, PB_PER_DAY, CHECKOUTS_PER_DAY, WORKING_COPY_GB } = await import("../src/viz/net/scionGitLoad.ts");
+  assert.equal(MERGES.sep / MERGES.dot, 12);
+  assert.equal(MERGES.may / MERGES.dot, 1);
+  assert.equal(CHECKOUTS_PER_DAY, 25_000_000);
+  assert.equal(WORKING_COPY_GB, 25);
+  assert.ok(PB_PER_DAY >= 600);
+}
+
+{
+  const { plan, HAVE, WANT_BLOBS } = await import("../src/viz/net/scionFetch.ts");
+  assert.deepEqual(HAVE, ["A", "a1"]);
+  const p = plan(HAVE, WANT_BLOBS);
+  assert.deepEqual(p.trees, ["root", "B", "C"]);
+  assert.deepEqual(p.blobs, ["b1", "c1"]);
+}
+
+{
+  const { route } = await import("../src/viz/net/scionTiers.ts");
+  assert.deepEqual(route(0), [0]);
+  assert.deepEqual(route(1), [0, 1]);
+  assert.deepEqual(route(3), [0, 1, 2, 3]);
+}
+
+{
+  const { CHAIN, DERIVED } = await import("../src/viz/net/scionChangeset.ts");
+  assert.deepEqual(CHAIN, ["C1", "C2", "C3", "C4"]);
+  assert.equal(DERIVED.length, 5);
+}
+
+{
+  const { FILES, CONE, sparseWritten } = await import("../src/viz/net/scionPartial.ts");
+  assert.equal(FILES.length, 12);
+  assert.deepEqual(sparseWritten(FILES, CONE), ["feature-a/f1", "feature-a/f2", "feature-a/f3"]);
+}
+
+{
+  assert.deepEqual([HASH, SLOT], [3105, 1]);
+}
+
+{
+  assert.deepEqual(CH_KEYS, [12, 5, 20, 13, 7, 28]);
+  assert.deepEqual(AFTER[AFTER.length - 1][4], [12, 20, 28]);
+  assert.deepEqual(COLLIDED, [false, false, true, true, false, true]);
+}
+
+{
+  assert.deepEqual(PR_KEYS, [12, 5, 20, 13, 7, 28]);
+  assert.deepEqual(PROBES[2], [4, 5, 6]);
+  assert.deepEqual(PROBES[5], [4, 5, 6, 7, 0, 1]);
+  assert.deepEqual(FINAL, [7, 28, null, null, 12, 5, 20, 13]);
+  assert.equal(WIPED[6], null);
+  assert.equal(CLUSTER, 6);
+}
+
+{
+  assert.deepEqual([TREEIFY, MIN_CAP, UNTREEIFY], [8, 64, 6]);
+  assert.equal(DEPTH.length - MOVED.length, UNTREEIFY);
+  assert.equal(EDGES.length, DEPTH.length - 1);
+}
+
+{
+  assert.deepEqual([slotOf(ID_A), slotOf(ID_B)], [(1 ^ (1 >>> 16)) & 15, (2 ^ (2 >>> 16)) & 15]);
+  assert.deepEqual([FROM, TO], [1, 2]);
+}
+
+{
+  assert.deepEqual(RS_KEYS, [8, 5, 12, 3]);
+  assert.deepEqual(THRESH, [3, 6]);
+  assert.equal(NEW.length, 8);
+  assert.deepEqual(MOVES.filter((m) => m.key === 8 || m.key === 12).map((m) => m.to), [0, 4]);
+}
+
+{
+  const { heapify, INPUT } = await import("../src/viz/net/heapqHeapify.ts");
+  assert.deepEqual(heapify(INPUT).out, [1, 2, 3, 7, 9, 8, 4]);
+  assert.equal(heapify(INPUT).moves.length, 4);
+}
+
+{
+  const { topK, STREAM, K } = await import("../src/viz/net/heapqTopk.ts");
+  const r = topK(STREAM, K);
+  assert.deepEqual([...r.heap].sort((a, b) => b - a), [9, 8, 7]);
+  assert.deepEqual(r.log.map(l => l.evicted), [null, null, null, 2, 4, 3]);
+}
+
+{
+  const { TREE, parent, left, right, height } = await import("../src/viz/net/heapqArrayIndex.ts");
+  assert.deepEqual([parent(1), left(1), right(1)], [0, 3, 4]);
+  assert.equal(height(TREE.length), 2);
+}
+
+{
+  const { hopsTo, ARRAY_STEPS } = await import("../src/viz/net/llistIndex.ts");
+  assert.equal(hopsTo(3), 3);
+  assert.equal(ARRAY_STEPS, 1);
+}
+
+{
+  const { SINGLY_VISITS, DOUBLY_VISITS } = await import("../src/viz/net/llistTypes.ts");
+  assert.equal(SINGLY_VISITS, 2);
+  assert.equal(DOUBLY_VISITS, 0);
+}
+
+{
+  const { ORDER, WRONG } = await import("../src/viz/net/llistInsert.ts");
+  assert.deepEqual(ORDER, [10, 20, 30, 40]);
+  assert.deepEqual(WRONG, [10, 20, 30]);
+}
+
+{
+  const { HEAD_END, FINAL } = await import("../src/viz/net/llistReverse.ts");
+  assert.equal(HEAD_END, 4);
+  assert.deepEqual(FINAL, [0, 1, 2, 3]);
+}
+
+{
+  const { MEET_ROUND, MEET_NODE, ENTRY_NODE, CHIPS } = await import("../src/viz/net/llistCycle.ts");
+  assert.equal(MEET_ROUND, 6);
+  assert.equal(MEET_NODE, 7);
+  assert.equal(ENTRY_NODE, 3);
+  assert.deepEqual(CHIPS, { a: 2, b: 4, L: 6 });
+  assert.equal((CHIPS.a + CHIPS.b) % CHIPS.L, 0);
+}
+
+{
+  const { ARRAY_MISSES, LIST_MISSES } = await import("../src/viz/net/llistCache.ts");
+  assert.equal(ARRAY_MISSES, 2);
+  assert.equal(LIST_MISSES, 8);
+}
+
+{
+  const { LOOP_STEPS, ITER_STEPS, ITER_LEFT, stepsOf } = await import("../src/viz/net/llistGetLoop.ts");
+  assert.equal(stepsOf(3), 3);
+  assert.equal(stepsOf(6), 1);
+  assert.equal(LOOP_STEPS, 12);
+  assert.equal(ITER_STEPS, 7);
+  assert.deepEqual(ITER_LEFT, [1, 3]);
+}
+
+{
+  const ev = stackEvents();
+  assert.deepEqual(ev.map((e) => e.kind + e.v), ["push4", "push7", "push2", "pop2", "push9", "pop9", "pop7"]);
+  const q = queueEvents();
+  assert.equal(q.length, 10);
+  assert.deepEqual(q[q.length - 1].head, [2, 2]);
+  assert.equal(q[q.length - 1].size, 6);
+  const d = driftSim();
+  assert.equal(d[2].moves, 6);
+  assert.equal(d[5].full, true);
+  assert.equal(d[4].tail, 6);
+}
+
+{
+  assert.equal(bracketTrace("{[()]}").ok, true);
+  const bad = bracketTrace("([)]");
+  assert.equal(bad.ok, false);
+  assert.deepEqual(bad.events[bad.events.length - 1], { kind: "fail", i: 2, ch: ")", top: "[", open: 1 });
+  const u = undoSim(UNDO_OPS);
+  assert.deepEqual(u[2].after, { undo: ["A", "B", "C"], redo: [] });
+  assert.deepEqual(u[4].after, { undo: ["A"], redo: ["C", "B"] });
+  assert.deepEqual(u[5].after, { undo: ["A", "D"], redo: [] });
+  const b = bfsTrace();
+  assert.deepEqual(b.filter((e) => e.kind === "deq").map((e) => e.n), [1, 2, 3, 4]);
+  assert.equal(b.filter((e) => e.kind === "enq" && e.n === 4).length, 1);
+  assert.equal(b.filter((e) => e.kind === "skip").length, 1);
+}
+
+{
+  const T = await import("../src/viz/net/treesTerms.ts");
+  assert.equal(T.height("A"), 3);
+  assert.equal(T.depth("G"), 3);
+  assert.deepEqual(["A", "B", "C", "D", "E", "F", "G"].map(T.degree), [2, 2, 1, 0, 1, 0, 0]);
+  assert.equal(T.treeDegree(), 2);
+}
+
+{
+  const { slotOf } = await import("../src/viz/net/treesBstInsert.ts");
+  assert.deepEqual(slotOf([8], 3), [8, 0]);
+  assert.deepEqual(slotOf([8, 3, 10, 1, 6, 14], 4), [6, 0]);
+}
+
+{
+  const { neighbors } = await import("../src/viz/net/treesDelete.ts");
+  assert.deepEqual(neighbors(3), { pred: 1, succ: 4 });
+}
+
+{
+  const { visits } = await import("../src/viz/net/treesTraversal.ts");
+  assert.deepEqual(visits("pre"), [8, 3, 1, 6, 4, 10, 14]);
+  assert.deepEqual(visits("in"), [1, 3, 4, 6, 8, 10, 14]);
+  assert.deepEqual(visits("post"), [1, 4, 6, 3, 14, 10, 8]);
+}
+
+{
+  const T = await import("../src/viz/net/treesDelete.ts");
+  const { afterRemove, removed } = T;
+  const a = afterRemove(3);
+  assert.deepEqual(a.kids[8], [4, 10]);
+  assert.deepEqual(a.kids[4], [1, 6]);
+  assert.deepEqual(removed(3), [1, 4, 6, 8, 10, 14]);
+  assert.deepEqual(afterRemove(10).kids[8], [3, 14]);
+  assert.equal(afterRemove(4).kids[6][0], null);
+}
+
+{
+  const { order } = await import("../src/viz/ds/traversalFrames.ts");
+  const { KEYS, buildTree } = await import("../src/viz/ds/bstInsertFrames.ts");
+  const { visits } = await import("../src/viz/net/treesTraversal.ts");
+  const { levelRun } = await import("../src/viz/net/treesLevel.ts");
+  for (const k of ["pre", "in", "post"] as const) assert.deepEqual(visits(k), order(k, buildTree(KEYS), 8));
+  assert.deepEqual(levelRun().out, order("level", buildTree(KEYS), 8));
+  assert.deepEqual(levelRun().queues[3], [1, 6, 14]);
+}
+
+{
+  const { heightOf, pathOf, ASC, MID } = await import("../src/viz/net/treesSkew.ts");
+  assert.equal(heightOf(ASC), 6);
+  assert.equal(heightOf(MID), 2);
+  assert.equal(heightOf([]), -1);
+  assert.equal(pathOf(ASC, 7).length, 7);
+  assert.equal(pathOf(MID, 7).length, 3);
 }

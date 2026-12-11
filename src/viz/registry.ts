@@ -58,18 +58,18 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "search-binary": () => import("./search/Binary.svelte"),
   "search-bfs": () => import("./search/Bfs.svelte"),
   "search-dfs": () => import("./search/Dfs.svelte"),
-  "hash-chaining": () => import("./ds/HashChaining.svelte"),
-  "hash-probing": () => import("./ds/HashProbing.svelte"),
-  "hash-resize": () => import("./ds/HashResize.svelte"),
-  "heap-insert": () => import("./ds/HeapInsert.svelte"),
-  "heap-poll": () => import("./ds/HeapPoll.svelte"),
-  "stack-push-pop": () => import("./ds/StackPushPop.svelte"),
-  "queue-circular": () => import("./ds/QueueCircular.svelte"),
-  "linked-list-insert": () => import("./ds/LinkedInsert.svelte"),
-  "linked-list-reverse": () => import("./ds/LinkedReverse.svelte"),
-  "linked-list-cycle": () => import("./ds/LinkedCycle.svelte"),
-  "tree-bst-insert": () => import("./ds/TreeBstInsert.svelte"),
-  "tree-traversals": () => import("./ds/TreeTraversals.svelte"),
+  "hash-chaining": () => import("./net/HashtChaining.svelte"),
+  "hash-probing": () => import("./net/HashtProbing.svelte"),
+  "hash-resize": () => import("./net/HashtResize.svelte"),
+  "heap-insert": () => import("./net/HeapqInsert.svelte"),
+  "heap-poll": () => import("./net/HeapqPoll.svelte"),
+  "stack-push-pop": () => import("./net/StqStack.svelte"),
+  "queue-circular": () => import("./net/StqCircular.svelte"),
+  "linked-list-insert": () => import("./net/LlistInsert.svelte"),
+  "linked-list-reverse": () => import("./net/LlistReverse.svelte"),
+  "linked-list-cycle": () => import("./net/LlistCycle.svelte"),
+  "tree-bst-insert": () => import("./net/TreesBstInsert.svelte"),
+  "tree-traversals": () => import("./net/TreesTraversal.svelte"),
   "process-state": () => import("./process/ProcessState.svelte"),
   "process-race-condition": () => import("./process/RaceCondition.svelte"),
   "memory-stack-frames": () => import("./memory/StackFrames.svelte"),
@@ -327,4 +327,104 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "server-driven-ui-tree": () => import("./net/SduiTree.svelte"),
   "server-driven-ui-key": () => import("./net/SduiKey.svelte"),
   "server-driven-ui-cache": () => import("./net/SduiCache.svelte"),
+  "service-to-workmanager-alarmmanager-limits": () =>
+    import("./net/S2wmLimits.svelte"),
+  "service-to-workmanager-alarmmanager-doze": () =>
+    import("./net/S2wmDoze.svelte"),
+  "service-to-workmanager-alarmmanager-bg-service": () =>
+    import("./net/S2wmBgService.svelte"),
+  "service-to-workmanager-alarmmanager-exact-alarm": () =>
+    import("./net/S2wmExactAlarm.svelte"),
+  "service-to-workmanager-alarmmanager-workmanager": () =>
+    import("./net/S2wmWork.svelte"),
+  "service-to-workmanager-alarmmanager-choice": () =>
+    import("./net/S2wmChoice.svelte"),
+  "android-biometric-ios-faceid-boolean": () =>
+    import("./net/BioidBoolean.svelte"),
+  "android-biometric-ios-faceid-strength": () =>
+    import("./net/BioidStrength.svelte"),
+  "android-biometric-ios-faceid-key-invalidation": () =>
+    import("./net/BioidKeyInvalidate.svelte"),
+  "android-biometric-ios-faceid-server-verify": () =>
+    import("./net/BioidServerVerify.svelte"),
+  "android-biometric-ios-faceid-ios-flags": () =>
+    import("./net/BioidIosFlags.svelte"),
+  "declarative-ui-imperative-vs-declarative": () =>
+    import("./net/DuiImperative.svelte"),
+  "declarative-ui-pipeline": () => import("./net/DuiPipeline.svelte"),
+  "declarative-ui-web-update": () => import("./net/DuiWeb.svelte"),
+  "declarative-ui-mobile-scope": () => import("./net/DuiMobile.svelte"),
+  "declarative-ui-render-path": () => import("./net/DuiRender.svelte"),
+  "declarative-ui-list-identity": () => import("./net/DuiIdentity.svelte"),
+  "react-native-flutter-cmp-rendering": () => import("./net/RnfcRender.svelte"),
+  "react-native-flutter-cmp-bridge": () => import("./net/RnfcBridge.svelte"),
+  "react-native-flutter-cmp-impeller": () =>
+    import("./net/RnfcImpeller.svelte"),
+  "react-native-flutter-cmp-native-call": () =>
+    import("./net/RnfcInterop.svelte"),
+  "react-native-flutter-cmp-share-scope": () =>
+    import("./net/RnfcShare.svelte"),
+  "flutter-search-favorites-build-order": () =>
+    import("./net/FsfmBuild.svelte"),
+  "flutter-search-favorites-packages": () =>
+    import("./net/FsfmPackages.svelte"),
+  "flutter-search-favorites-search-flow": () =>
+    import("./net/FsfmSearch.svelte"),
+  "flutter-search-favorites-favorite-stream": () =>
+    import("./net/FsfmFavStream.svelte"),
+  "flutter-search-favorites-drift-upsert": () =>
+    import("./net/FsfmUpsert.svelte"),
+  "flutter-search-favorites-home-widget": () =>
+    import("./net/FsfmWidget.svelte"),
+  "solid-in-teddreader-dip": () => import("./net/SolidtrDip.svelte"),
+  "solid-in-teddreader-srp": () => import("./net/SolidtrSrp.svelte"),
+  "solid-in-teddreader-ocp": () => import("./net/SolidtrOcp.svelte"),
+  "solid-in-teddreader-lsp": () => import("./net/SolidtrLsp.svelte"),
+  "solid-in-teddreader-isp": () => import("./net/SolidtrIsp.svelte"),
+  "teddreader-compose-multiplatform-modules": () =>
+    import("./net/TrcmpModules.svelte"),
+  "teddreader-compose-multiplatform-expect-actual": () =>
+    import("./net/TrcmpExpectActual.svelte"),
+  "teddreader-compose-multiplatform-pipeline": () =>
+    import("./net/TrcmpPipeline.svelte"),
+  "teddreader-compose-multiplatform-state-flow": () =>
+    import("./net/TrcmpStateFlow.svelte"),
+  "teddreader-compose-multiplatform-recompose": () =>
+    import("./net/TrcmpRecompose.svelte"),
+  "teddreader-compose-multiplatform-stability": () =>
+    import("./net/TrcmpStability.svelte"),
+  "dart-freezed-codegen-flow": () => import("./net/DfrzCodegen.svelte"),
+  "dart-freezed-copy-equality": () => import("./net/DfrzCopy.svelte"),
+  "dart-freezed-deep-copywith": () => import("./net/DfrzDeepCopy.svelte"),
+  "dart-freezed-union-sealed": () => import("./net/DfrzUnion.svelte"),
+  "dart-sealed-check": () => import("./net/DsealCheck.svelte"),
+  "dart-sealed-wildcard": () => import("./net/DsealWildcard.svelte"),
+  "dart-sealed-guard": () => import("./net/DsealGuard.svelte"),
+  "dart-sealed-record": () => import("./net/DsealRecord.svelte"),
+  "dart-sealed-modifier": () => import("./net/DsealModifier.svelte"),
+  "anthropic-scion-git-load": () => import("./net/ScionGitLoad.svelte"),
+  "anthropic-scion-changeset": () => import("./net/ScionChangeset.svelte"),
+  "anthropic-scion-fetch": () => import("./net/ScionFetch.svelte"),
+  "anthropic-scion-tiers": () => import("./net/ScionTiers.svelte"),
+  "anthropic-scion-partial-sparse": () => import("./net/ScionPartial.svelte"),
+  "hash-table-bucket-index": () => import("./net/HashtBucketIndex.svelte"),
+  "hash-table-mutable-key": () => import("./net/HashtMutableKey.svelte"),
+  "hash-table-treeify": () => import("./net/HashtTreeify.svelte"),
+  "heap-priority-queue-array-index": () =>
+    import("./net/HeapqArrayIndex.svelte"),
+  "heap-priority-queue-heapify": () => import("./net/HeapqHeapify.svelte"),
+  "heap-priority-queue-topk": () => import("./net/HeapqTopk.svelte"),
+  "linked-list-index": () => import("./net/LlistIndex.svelte"),
+  "linked-list-types": () => import("./net/LlistTypes.svelte"),
+  "linked-list-cache": () => import("./net/LlistCache.svelte"),
+  "linked-list-get-loop": () => import("./net/LlistGetLoop.svelte"),
+  "stack-and-queue-array-head": () => import("./net/StqDrift.svelte"),
+  "stack-and-queue-brackets": () => import("./net/StqBrackets.svelte"),
+  "stack-and-queue-undo-redo": () => import("./net/StqUndo.svelte"),
+  "stack-and-queue-bfs": () => import("./net/StqBfs.svelte"),
+  "tree-binary-kinds": () => import("./net/TreesKinds.svelte"),
+  "tree-terms": () => import("./net/TreesTerms.svelte"),
+  "tree-bst-delete": () => import("./net/TreesDelete.svelte"),
+  "tree-level-order": () => import("./net/TreesLevel.svelte"),
+  "tree-skewed": () => import("./net/TreesSkew.svelte"),
 };
