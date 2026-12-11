@@ -16,17 +16,19 @@ Vercel 을 Firebase 나 Supabase 와 같은 줄에 놓고 "백엔드 서비스"�
 
 ## Git push 가 곧 배포입니다
 
-Vercel 을 쓰는 가장 큰 이유는 배포 흐름이 짧다는 점입니다. 저장소를 연결해 두면 production 브랜치(보통 `main`)에 push 할 때마다 production 배포가 일어나고, 그 외 브랜치에 push 하거나 PR 을 열면 preview 배포가 만들어집니다. 배포마다 URL 이 따로 생기는데, 브랜치의 최신 상태를 가리키는 URL 과 특정 커밋에 고정된 URL 두 종류입니다. PR 코멘트에 링크가 달리니 리뷰어는 로컬에서 브랜치를 받을 필요 없이 바로 화면을 봅니다.
+Vercel 을 쓰는 가장 큰 이유는 배포 흐름이 짧다는 점입니다. 저장소를 연결해 두면 push 와 PR 이 곧 배포가 됩니다. 배포 URL 은 브랜치의 최신 상태를 가리키는 것과 특정 커밋에 고정된 것, 두 종류입니다. PR 코멘트에 링크가 달리니 리뷰어는 로컬에서 브랜치를 받을 필요 없이 바로 화면을 봅니다.
 
-![Git push 가 빌드와 배포 생성을 거쳐 production 또는 preview 배포가 되는 흐름과, 요청이 Routing Middleware 와 CDN, Fluid compute 를 쓰는 Vercel Functions 를 거쳐 Blob, Global Config, Marketplace storage 로 이어지는 흐름을 그린 그림](@/assets/images/vercel-frontend-cloud-flow.png)
+![production 브랜치 push 와 그 외 브랜치 push 및 PR 이 빌드를 거쳐 배포 URL 이 되고, 브랜치 URL 은 최신 배포로 옮겨 가며 빌드가 코드를 CDN 과 함수로 나누는 모습](@/assets/images/vercel-frontend-cloud-deploy.gif)
 
-한 가지 알아 둘 점은 새 프로젝트의 **첫 배포는 어느 브랜치에서 하든 production 으로 처리된다**는 것입니다. 첫 배포가 실패해도 그렇게 셉니다. 이후부터는 위 규칙이 적용됩니다. 환경은 Local, Preview, Production 이 기본이고 Pro 이상에서는 `staging` 같은 커스텀 환경을 더 만들 수 있습니다.
+> production 브랜치(보통 `main`)에 push 하면 production 배포, 그 외 브랜치에 push 하거나 PR 을 열면 preview 배포가 만들어집니다.
+
+한 가지 알아 둘 점은 새 프로젝트의 **첫 배포는 어느 브랜치에서 하든 production 으로 처리된다**는 것입니다. 첫 배포가 실패해도 그렇게 셉니다. 이후부터는 production 브랜치와 그 외 브랜치의 구분이 적용됩니다. 환경은 Local, Preview, Production 이 기본이고 Pro 이상에서는 `staging` 같은 커스텀 환경을 더 만들 수 있습니다.
 
 로컬 개발은 CLI 로 이어집니다. `vercel link` 로 프로젝트를 연결하고 `vercel env pull` 을 하면 환경 변수가 `.env.local` 로 내려옵니다.
 
 ## 프레임워크를 읽고 인프라를 만듭니다
 
-Vercel 이 내세우는 개념이 framework-defined infrastructure 입니다. 인프라 설정 파일을 따로 쓰는 대신 프레임워크 코드에서 필요한 인프라를 추론한다는 뜻입니다. Route Handler 를 하나 만들면 함수가 되고, 정적 페이지는 CDN 에 올라가고, ISR 설정이 있으면 재생성 캐시가 붙습니다.
+Vercel 이 내세우는 개념이 framework-defined infrastructure 입니다. 인프라 설정 파일을 따로 쓰는 대신 프레임워크 코드에서 필요한 인프라를 추론한다는 뜻입니다.
 
 Next.js 가 가장 매끄러운 건 사실입니다. 같은 회사가 만들기 때문입니다. 그래도 공식 문서의 지원 매트릭스에는 SvelteKit, Nuxt, TanStack, Astro, Remix, Vite 가 함께 올라와 있고, 기능별 지원 여부가 프레임워크마다 다릅니다. 예를 들어 ISR 은 Next.js, SvelteKit, Nuxt, Astro 는 되고 TanStack 과 Remix 는 안 됩니다. Skew Protection 도 Remix 는 지원하지 않는 것으로 표에 나옵니다. "아무 프레임워크나 똑같이 된다"기보다 "대부분 올라가지만 기능은 프레임워크에 따라 다르다"가 정확합니다.
 
@@ -47,13 +49,21 @@ export async function GET(request: Request) {
 
 프레임워크 없이 쓸 때도 표준 `Request` 와 `Response` 를 받는 `fetch` 핸들러 하나를 default export 하면 됩니다. 문서는 엔드포인트마다 파일을 쪼개지 말고 관련 라우트를 한 함수에 모으라고 권합니다. 인스턴스 재사용이 그쪽에 유리하기 때문입니다.
 
-이 재사용이 Fluid compute 의 핵심입니다. 기존 서버리스는 호출 하나에 인스턴스 하나를 붙였는데, Fluid compute 는 **한 인스턴스가 동시에 여러 호출을 처리**하도록 합니다. Node.js 와 Python 런타임에서 쓸 수 있습니다. 외부 API 를 기다리는 시간이 긴 AI 앱 같은 I/O 중심 워크로드에서 비용과 콜드 스타트가 같이 줄어드는 구조입니다. 응답을 보낸 뒤에도 `waitUntil` 로 로깅 같은 후처리를 이어갈 수 있고, 한 요청에서 난 예외가 같은 인스턴스의 다른 요청을 죽이지 않게 격리합니다.
+이 재사용이 Fluid compute 의 핵심입니다. Fluid compute 는 **한 인스턴스가 동시에 여러 호출을 처리**합니다. Node.js 와 Python 런타임에서 쓸 수 있습니다. 외부 API 를 기다리는 시간이 긴 AI 앱 같은 I/O 중심 워크로드에서 비용과 콜드 스타트가 같이 줄어드는 구조입니다.
+
+![기존 서버리스는 호출마다 인스턴스가 생기고 Fluid compute 는 한 인스턴스가 호출 세 개를 동시에 처리하며 API 대기, 예외, 응답 뒤 waitUntil 후처리가 이어지는 모습](@/assets/images/vercel-frontend-cloud-fluid.gif)
+
+> 한 요청에서 난 예외는 같은 인스턴스의 다른 요청을 죽이지 않게 격리되고, 응답을 보낸 뒤의 로깅 같은 후처리는 `waitUntil` 로 이어갈 수 있습니다.
 
 Fluid compute 는 **2025년 4월 23일부터 신규 프로젝트에 기본 활성화**되어 있습니다. 기존 프로젝트는 대시보드의 Functions 설정이나 `vercel.json` 의 `"fluid": true` 로 켭니다. 실행 시간 기본값은 모든 플랜에서 300초이고, 최대치는 Hobby 300초, Pro 와 Enterprise 800초입니다. 30분까지 늘리는 옵션은 아직 베타입니다. 그 이상으로 오래 도는 작업은 함수가 아니라 Vercel Workflows 를 쓰라는 안내가 붙어 있습니다.
 
 ## Edge 에서 Routing Middleware 로
 
 예전에 "Edge Middleware" 라고 부르던 자리는 지금 문서에서 **Routing Middleware** 입니다. 요청이 처리되기 전, 캐시보다 앞에서 실행되는 코드이고 리다이렉트, 리라이트, 헤더 추가, A/B 테스트 분기 같은 일에 씁니다. 모든 플랜에서 쓸 수 있습니다.
+
+![vercel.json 규칙은 CDN 에서 리다이렉트하고 세션 토큰 검증은 Routing Middleware 에서 하며 정적 요청은 CDN 캐시에서 응답받고 동적 요청은 함수로 내려가는 모습](@/assets/images/vercel-frontend-cloud-request.gif)
+
+> 리다이렉트는 CDN 의 `vercel.json` 규칙이, 세션 토큰 검증은 미들웨어 코드가 맡습니다.
 
 달라진 점이 있습니다. TypeScript 와 JavaScript 로 쓴 Routing Middleware 는 기본이 **Node.js 런타임**이고 Bun 도 선택할 수 있으며, 요금도 Fluid compute 방식으로 계산됩니다. 이름은 Edge 였지만 이제 꼭 엣지 런타임에서 도는 코드는 아닙니다. Python 도 지원합니다. 프레임워크가 자체 미들웨어 규약을 가진 경우(Next.js, Astro)에는 그 규약을 따릅니다. Next.js 16 부터는 `middleware.ts` 대신 프로젝트 루트의 `proxy.ts` 를 씁니다.
 
@@ -79,7 +89,11 @@ Fluid compute 는 **2025년 4월 23일부터 신규 프로젝트에 기본 활�
 
 - **Blob**: 이미지, 영상, 생성된 파일 같은 큰 객체. 공개와 비공개 스토어가 있습니다.
 - **Global Config**: 기능 플래그나 리다이렉트 목록처럼 자주 읽고 거의 안 바뀌는 설정. 대부분의 조회가 1ms 미만이고 99% 가 10ms 안에 끝난다고 문서에 적혀 있습니다. 쓰기는 초 단위입니다.
-- **Marketplace storage**: Postgres, Redis 계열 KV, NoSQL, 벡터 DB 는 Neon, Upstash, Supabase 같은 외부 제공사가 맡고, Vercel 은 자격 증명을 환경 변수로 주입해 줍니다.
+- **Marketplace storage**: Postgres, Redis 계열 KV, NoSQL, 벡터 DB 를 Neon, Upstash, Supabase 같은 외부 제공사가 맡습니다.
+
+![함수가 Blob 과 Global Config 를 쓰고 Marketplace storage 의 자격 증명이 환경 변수로 들어오며 함수가 외부 제공사 데이터베이스에 연결하는 모습](@/assets/images/vercel-frontend-cloud-storage.gif)
+
+> Vercel 은 자격 증명을 환경 변수로 주입합니다.
 
 ```bash
 vercel install neon
