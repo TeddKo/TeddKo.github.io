@@ -376,4 +376,35 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
     import("./net/FsfmUpsert.svelte"),
   "flutter-search-favorites-home-widget": () =>
     import("./net/FsfmWidget.svelte"),
+  "solid-in-teddreader-dip": () => import("./net/SolidtrDip.svelte"),
+  "solid-in-teddreader-srp": () => import("./net/SolidtrSrp.svelte"),
+  "solid-in-teddreader-ocp": () => import("./net/SolidtrOcp.svelte"),
+  "solid-in-teddreader-lsp": () => import("./net/SolidtrLsp.svelte"),
+  "solid-in-teddreader-isp": () => import("./net/SolidtrIsp.svelte"),
+  "teddreader-compose-multiplatform-modules": () =>
+    import("./net/TrcmpModules.svelte"),
+  "teddreader-compose-multiplatform-expect-actual": () =>
+    import("./net/TrcmpExpectActual.svelte"),
+  "teddreader-compose-multiplatform-pipeline": () =>
+    import("./net/TrcmpPipeline.svelte"),
+  "teddreader-compose-multiplatform-state-flow": () =>
+    import("./net/TrcmpStateFlow.svelte"),
+  "teddreader-compose-multiplatform-recompose": () =>
+    import("./net/TrcmpRecompose.svelte"),
+  "teddreader-compose-multiplatform-stability": () =>
+    import("./net/TrcmpStability.svelte"),
+  "dart-freezed-codegen-flow": () => import("./net/DfrzCodegen.svelte"),
+  "dart-freezed-copy-equality": () => import("./net/DfrzCopy.svelte"),
+  "dart-freezed-deep-copywith": () => import("./net/DfrzDeepCopy.svelte"),
+  "dart-freezed-union-sealed": () => import("./net/DfrzUnion.svelte"),
+  "dart-sealed-check": () => import("./net/DsealCheck.svelte"),
+  "dart-sealed-wildcard": () => import("./net/DsealWildcard.svelte"),
+  "dart-sealed-guard": () => import("./net/DsealGuard.svelte"),
+  "dart-sealed-record": () => import("./net/DsealRecord.svelte"),
+  "dart-sealed-modifier": () => import("./net/DsealModifier.svelte"),
+  "anthropic-scion-git-load": () => import("./net/ScionGitLoad.svelte"),
+  "anthropic-scion-changeset": () => import("./net/ScionChangeset.svelte"),
+  "anthropic-scion-fetch": () => import("./net/ScionFetch.svelte"),
+  "anthropic-scion-tiers": () => import("./net/ScionTiers.svelte"),
+  "anthropic-scion-partial-sparse": () => import("./net/ScionPartial.svelte"),
 };

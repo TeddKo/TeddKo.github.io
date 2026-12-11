@@ -34,11 +34,11 @@ include(":feature:home:api")
 include(":feature:home:impl")
 ```
 
-![androidApp 과 iosApp 이 app:reader 로 들어가고, 앱 조립 모듈이 기능 구현과 저장소 구현을 거느리고, 기능 구현은 UI·기능 API·도메인 계약에, 저장소 구현은 도메인 계약에 의존하며 모두 core:common 으로 모이는 모듈 의존 그래프](@/assets/images/teddreader-modules.png)
+![androidApp 과 iOS 앱이 app:reader 로 들어가 core:common 까지 내려가는 모듈 골격, feature 에서 core:data 로 직접 거는 의존이 빌드 실패로 막히는 그림](@/assets/images/teddreader-compose-multiplatform-modules.gif)
 
-화살표는 `build-logic`의 컨벤션 플러그인이 실제로 연결하는 의존성을 따라 그렸습니다. 읽는 법은 간단합니다. 아래쪽 `core:common`은 아무것도 의존하지 않고 위로 올라갈수록 조립하는 쪽입니다.
+> 어떤 `feature` 모듈도 `core:data`를 모르고, `feature:*:impl`은 다른 기능의 `impl`에 닿지 않습니다.
 
-이 구조에는 두 가지 성질이 있습니다. 하나는 어떤 `feature` 모듈도 `core:data`를 모른다는 점입니다. 화면은 필요한 것을 `core:domain`의 인터페이스로 받습니다. 구현은 `app:reader`가 그래프에 올려 줍니다. 다른 하나는 `feature:*:impl`이 다른 기능의 `impl`에 닿지 않는다는 점입니다. 컨벤션 플러그인이 그 의존성을 넣어 주지 않으므로, 누군가 `project(...)` 의존을 직접 추가하지 않는 한 위반하려면 클래스패스에 없는 클래스를 import 해야 합니다.
+그림의 화살표는 `build-logic`의 컨벤션 플러그인이 실제로 연결하는 의존성을 따릅니다. 컨벤션 플러그인이 `feature:*:impl`에 다른 기능의 `impl` 의존성을 넣어 주지 않으므로, 누군가 `project(...)` 의존을 직접 추가하지 않는 한 위반하려면 클래스패스에 없는 클래스를 import 해야 합니다.
 
 기능 모듈의 `api`는 `HomeRoute`나 `LibraryRoute(folderId)` 같은 내비게이션 키만 담습니다.
 
@@ -97,9 +97,11 @@ kotlin {
 
 공유 코드는 `commonMain`에 있습니다. 화면, ViewModel, 저장소 구현, 파서, 페이지 나누기 엔진 모두 여기입니다. `androidMain`과 `iosMain`으로 내려가는 곳은 플랫폼이 정말로 다른 지점으로 한정했습니다.
 
-![commonMain 의 expect 선언 세 개가 androidMain 과 iosMain 의 actual 로 갈라지고, androidApp 의 MainActivity 와 iosApp 의 ContentView 가 같은 TeddReaderApp 으로 들어오는 그림](@/assets/images/teddreader-shared-vs-platform.png)
+![Android 빌드와 iOS 빌드의 expect 호출이 각자 actual 로 이어지고, 텍스트 측정 디스패처가 iOS 에서는 Main 인 이유를 보여 주는 그림](@/assets/images/teddreader-compose-multiplatform-expect-actual.gif)
 
-가장 작은 예가 접히는 기기의 힌지 정보입니다. Android 는 `WindowInfoTracker`로 접힘 feature 를 읽습니다. iOS 는 폴더블 기기가 없어서 `null`을 돌려줍니다.
+> 빌드 타깃마다 `expect` 선언에 맞는 `actual` 하나가 쓰입니다.
+
+가장 작은 예가 접히는 기기의 힌지 정보입니다. Android 는 `WindowInfoTracker`를 쓰고, iOS 에 폴더블 기기가 없다는 점이 `null`의 이유입니다.
 
 ```kotlin
 // core/ui/src/commonMain/.../system/DisplayFold.kt
@@ -142,19 +144,23 @@ Google Drive 선택기만은 네이티브 로그인 UI 가 Kotlin 밖에 있어�
 
 ## 문서가 페이지가 되는 길
 
-리더의 핵심은 UI 보다 파이프라인에 있습니다. 가져온 파일은 형식별 파서를 지나 `ReaderSection`이라는 평평한 텍스트와 블록 범위가 됩니다. `TextPageLayoutEngine`이 그것을 페이지로 나눕니다.
+리더의 핵심은 UI 보다 파이프라인에 있습니다. `ReaderSection`은 형식별 파서가 만든 평평한 텍스트와 블록 범위입니다. `TextPageLayoutEngine`이 실제 Compose 줄 상자를 측정해 그것을 페이지로 나눕니다.
 
-![파일 가져오기, 형식 판별, 파서, ReaderSection, TextPageLayoutEngine, 실제 Compose 줄 상자 측정, 페이지, 텍스트 앵커로 이어지는 파이프라인](@/assets/images/teddreader-pipeline.png)
+![가져온 파일이 파서를 거쳐 ReaderSection 이 되고 페이지 엔진이 페이지로 나눈 뒤, 글꼴을 키워도 텍스트 앵커가 같은 위치에 남는 과정](@/assets/images/teddreader-compose-multiplatform-pipeline.gif)
 
-읽던 위치는 페이지 번호 없이 섹션 안의 문자 오프셋(텍스트 앵커)으로 저장하므로 글꼴을 바꿔 페이지가 전부 다시 나뉘어도 같은 문장으로 돌아옵니다. `ReaderViewModel`에는 `anchorOffset`이라는 필드가 있습니다. 재분할이 끝나면 `reloadPages`가 이 오프셋을 새 페이지 인덱스로 풀어 줍니다.
+> 읽던 위치는 페이지 번호 없이 섹션 안의 문자 오프셋(텍스트 앵커)으로 저장하므로 글꼴을 바꿔 페이지가 전부 다시 나뉘어도 같은 문장으로 돌아옵니다.
 
-페이지 경계가 정해지는 곳은 `TextPageLayoutEngine` 하나이고 불변식이 하나 있습니다. 한 페이지는 두 섹션에 걸치지 않습니다. EPUB 의 spine 아이템 하나가 곧 섹션이라, 챕터 제목이 항상 새 페이지 맨 위에 옵니다. 검색, 책갈피, 읽던 위치가 모두 같은 평면 문자열을 기준으로 삼는 것도 이 구조 덕분입니다.
+텍스트 앵커는 `ReaderViewModel`의 `anchorOffset`이고, 인덱스 계산은 `reloadPages`가 맡습니다.
+
+페이지 경계가 정해지는 곳은 `TextPageLayoutEngine` 하나이고 불변식이 하나 있습니다. 한 페이지는 두 섹션에 걸치지 않습니다. EPUB 의 spine 아이템 하나가 곧 섹션이라, 챕터 제목이 항상 새 페이지 맨 위에 옵니다.
 
 ## 상태는 한 방향으로만 흐릅니다
 
 화면 상태는 ViewModel 이 가진 `MutableStateFlow`에서 나옵니다. `ReaderViewModel`은 `core:domain`의 저장소 인터페이스 네 개와 `OpenReaderDocumentUseCase`를 생성자로 받습니다.
 
-![Room 과 DataStore 에서 core:data 의 저장소 구현을 거쳐 core:domain 인터페이스로, 그리고 ReaderViewModel 의 StateFlow 에서 화면으로 내려오고 사용자 동작이 다시 ViewModel 로 올라가는 상태 흐름](@/assets/images/teddreader-state-flow.png)
+![Room·DataStore 의 값이 core:data, core:domain 을 거쳐 ViewModel 의 uiState 와 StateFlow 로 화면에 흐르고, 이전 책의 결과가 열린 문서 확인에서 걸러지는 과정](@/assets/images/teddreader-compose-multiplatform-state-flow.gif)
+
+> 상태는 ViewModel 에서 화면으로 흐르고 사용자 동작은 화면에서 ViewModel 로 돌아갑니다. 확인을 지키는 함수에서는 이전 문서의 결과가 열린 문서 확인에서 걸러집니다.
 
 ```kotlin
 // feature/reader/impl/.../ReaderViewModel.kt
@@ -246,6 +252,10 @@ com.tedd.teddreader.core.common.model.*
 
 파일 주석에는 전제 조건이 적혀 있습니다. 해당 패키지의 타입은 `val`만 가진 data/value/enum 클래스여야 하고 `ByteArray`나 가변 컬렉션 필드를 가지면 안 됩니다. 이 전제를 깨면 값이 바뀌어도 재구성이 생략됩니다. 또 이 파일의 내용은 Kotlin 컴파일 태스크의 입력으로 추적되지 않으므로 고친 뒤에는 `--rerun-tasks`나 `clean`이 필요하다는 경고도 있습니다. 그래서 이 경고를 파일 맨 위에 적어 두었습니다.
 
+![같은 값 A 가 다시 들어올 때 unstable 모델은 재구성하고, 안정 선언 모델은 건너뛰며, 전제를 깨면 값이 바뀌어도 건너뛰는 그림](@/assets/images/teddreader-compose-multiplatform-stability.gif)
+
+> 안정 타입으로 선언하면 같은 값은 건너뛰지만, 전제를 깨면 바뀐 값도 건너뜁니다.
+
 다음은 `teddreader.kmp.compose`에서 이 파일을 컴파일러에 연결하고, `-Pteddreader.composeReports`를 줬을 때만 컴파일러 리포트를 내도록 한 부분입니다.
 
 ```kotlin
@@ -263,7 +273,11 @@ composeCompiler {
 
 평소 빌드에는 영향이 없습니다. 안정성이 퇴행했는지 보고 싶을 때만 옵션을 줍니다.
 
-그다음은 README 에 적힌 단계 규율입니다. 프레임마다 바뀌는 값(페이저 오프셋, turn 진행률, 핀치 배율)은 composition 에서 읽지 않고 `() -> T` 람다로 넘겨 `graphicsLayer {}`나 `drawWithCache {}` 안에서 읽습니다. 방향이나 임계값 통과 같은 이산 값만 `derivedStateOf`로 composition 에 올립니다. 그래야 드래그 중에 재구성 없이 layout 과 draw 단계만 다시 돕니다.
+그다음은 README 에 적힌 단계 규율입니다. 프레임마다 바뀌는 값(페이저 오프셋, turn 진행률, 핀치 배율)은 composition 에서 읽지 않고 `() -> T` 람다로 넘겨 `graphicsLayer {}`나 `drawWithCache {}` 안에서 읽습니다. 방향이나 임계값 통과 같은 이산 값만 `derivedStateOf`로 composition 에 올립니다.
+
+![프레임마다 바뀌는 값을 composition 에서 읽을 때와 람다로 읽을 때의 단계별 실행, 임계값 통과와 프레임 값 셋의 흐름](@/assets/images/teddreader-compose-multiplatform-recompose.gif)
+
+> 람다로 읽으면 드래그 중에 재구성 없이 layout 과 draw 단계만 다시 돕니다.
 
 마지막은 `baselineprofile` 모듈입니다. `com.android.test` 플러그인과 AndroidX Baseline Profile 플러그인을 쓰며 `useConnectedDevices = true`로 연결된 기기에서 실제 앱을 구동해 프로필을 만듭니다. 앱은 생성된 텍스트 파일만 쓰고 이 모듈 코드는 링크하지 않습니다. 재생성은 `./gradlew :androidApp:generateBaselineProfile`로 하며 rooted 에뮬레이터나 userdebug 기기가 필요하다고 모듈 주석에 적혀 있습니다.
 

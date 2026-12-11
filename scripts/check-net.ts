@@ -814,3 +814,191 @@ import { viz as s2Choice, BUCKETS, TASKS } from "../src/viz/net/s2wmChoice.ts";
   for (const e of EDGES)
     if (e.from !== "router" && lv(e.from) >= 0 && lv(e.to) >= 0) assert.ok(lv(e.to) < lv(e.from), e.from + " -> " + e.to);
 }
+
+{
+  const { DEPS } = await import("../src/viz/net/solidtrDip.ts");
+  assert.ok(DEPS.every(([a]) => a !== "dom"));
+  assert.ok(!DEPS.some(([a, b]) => a === "impl" && b === "data"));
+  assert.ok(DEPS.some(([a, b]) => a === "impl" && b === "dom"));
+  assert.ok(DEPS.some(([a, b]) => a === "data" && b === "dom"));
+}
+
+{
+  const { COLLAB, MUTEX, MUTEX_NAMES, REASONS, DUP_RULES } = await import("../src/viz/net/solidtrSrp.ts");
+  assert.equal(Object.values(COLLAB).reduce((a, b) => a + b, 0), 11);
+  assert.equal(MUTEX, 6);
+  assert.equal(MUTEX_NAMES.length, 6);
+  assert.equal(REASONS.length, 3);
+  assert.equal(DUP_RULES.length, 3);
+}
+
+{
+  const { FORMATS, TOUCHES } = await import("../src/viz/net/solidtrOcp.ts");
+  assert.equal(FORMATS.length, 6);
+  assert.equal(TOUCHES.length, 7);
+  assert.ok(TOUCHES.includes("정보 화면 레이블 when"));
+}
+
+{
+  const { ROWS, FAKES, inContract } = await import("../src/viz/net/solidtrLsp.ts");
+  assert.deepEqual(ROWS.map((r) => r.err), ["ISE", "ISE", "FNF", "SEC"]);
+  assert.deepEqual(ROWS.map((r) => inContract(r.err)), [true, true, false, false]);
+  assert.equal(FAKES, 7);
+}
+
+{
+  const { NARROW, TOTAL, DEFAULTS, USED, USED_IDX, hasDefault } = await import("../src/viz/net/solidtrIsp.ts");
+  assert.deepEqual(NARROW.map((n) => n[1]), [1, 3, 4, 4]);
+  assert.equal(TOTAL, 24);
+  assert.equal(DEFAULTS, 16);
+  assert.equal(TOTAL - DEFAULTS, 8);
+  assert.equal(USED.length, 7);
+  assert.equal(USED_IDX.length, 7);
+  assert.equal(USED_IDX.filter((i) => !hasDefault(i)).length, 1);
+}
+
+{
+  const pl = await import("../src/viz/net/trcmpPipeline.ts");
+  const rc = await import("../src/viz/net/trcmpRecompose.ts");
+  const st = await import("../src/viz/net/trcmpStability.ts");
+  assert.equal(pl.pageOf(pl.EDGES_SMALL, pl.PIN_X), 1);
+  assert.equal(pl.pageOf(pl.EDGES_LARGE, pl.PIN_X), 2);
+  assert.equal(pl.EDGES_SMALL.map(e => e.length - 1).join(), "3,2");
+  assert.equal(pl.EDGES_LARGE.map(e => e.length - 1).join(), "4,3");
+  assert.ok(rc.viz.scenes()[2].svg.includes("composition " + rc.THRESHOLD_HITS + "회"));
+  assert.ok(rc.viz.scenes()[2].svg.includes("draw 14회"));
+  const ss = st.viz.scenes();
+  assert.deepEqual(
+    ss.map(s => [s.svg.includes("composition 2회"), s.svg.includes("건너뜀")]),
+    [[true, false], [false, true], [true, false], [false, true]]
+  );
+  for (const m of ["trcmpModules", "trcmpExpectActual", "trcmpPipeline", "trcmpStateFlow", "trcmpRecompose", "trcmpStability"]) {
+    const { viz } = await import("../src/viz/net/" + m + ".ts");
+    const sc = viz.scenes();
+    assert.ok(sc.length >= 4 && sc.length <= 7);
+    assert.ok(sc.every((s: { steps?: string[]; svg: string }) => s.steps && s.steps[s.steps.length - 1] === s.svg));
+  }
+}
+
+{
+  const { partOk } = await import("../src/viz/net/dfrzCodegen.ts");
+  assert.deepEqual(
+    [partOk("person.dart", "person"), partOk("user.dart", "person")],
+    [true, false]
+  );
+}
+
+{
+  const { copyWith, equal, sameFields } = await import("../src/viz/net/dfrzCopy.ts");
+  const a = { firstName: "Ted", lastName: "Ko", age: 30 };
+  const b = copyWith(a, { age: 31 });
+  assert.equal(a.age, 30);
+  assert.deepEqual(sameFields(a, b), [true, true, false]);
+  assert.deepEqual([equal(a, b), equal(a, copyWith(a, {}))], [false, true]);
+}
+
+{
+  const { setAssistantName } = await import("../src/viz/net/dfrzDeepCopy.ts");
+  const co = { name: "C", director: { name: "D", assistant: { name: "A" } } };
+  const up = setAssistantName(co, "John");
+  assert.equal(up?.director.assistant?.name, "John");
+  assert.equal(co.director.assistant.name, "A");
+  assert.equal(setAssistantName({ ...co, director: { name: "D", assistant: null } }, "John"), null);
+}
+
+{
+  const { TYPES, missingArms } = await import("../src/viz/net/dfrzUnion.ts");
+  assert.deepEqual(missingArms(TYPES, TYPES), []);
+  assert.deepEqual(missingArms([...TYPES, "Empty"], TYPES), ["Empty"]);
+}
+
+{
+  const { SUBTYPES, missing, viz } = await import("../src/viz/net/dsealCheck.ts");
+  assert.deepEqual(SUBTYPES, ["Circle", "Square", "Triangle"]);
+  assert.deepEqual(missing(["Circle", "Square", "Triangle"]), []);
+  assert.deepEqual(missing(["Circle", "Square"]), ["Triangle"]);
+  const s = viz.scenes();
+  assert.ok(s[2].svg.includes("컴파일 통과") && !s[2].svg.includes("컴파일 오류"));
+  assert.ok(s[3].svg.includes("컴파일 오류") && !s[3].svg.includes("컴파일 통과"));
+}
+
+{
+  const { unhandled, checking, viz } = await import("../src/viz/net/dsealWildcard.ts");
+  const all = ["Circle", "Square", "Triangle", "Pentagon"] as const;
+  assert.deepEqual(unhandled([...all], ["Circle", "Square", "_"]), []);
+  assert.deepEqual(unhandled([...all], ["Circle", "Square", "Triangle"]), ["Pentagon"]);
+  assert.equal(checking(["Circle", "_"]), false);
+  const s = viz.scenes();
+  assert.ok(s[0].svg.includes("OFF") && s[0].svg.includes("컴파일 통과"));
+  assert.ok(s[2].svg.includes("컴파일 오류") && s[2].svg.includes("ON"));
+  assert.ok(s[3].svg.includes("컴파일 통과") && s[3].svg.includes("ON"));
+}
+
+{
+  const { route, uncoveredTypes, CASES, viz } = await import("../src/viz/net/dsealGuard.ts");
+  assert.deepEqual(
+    [{ kind: "Ok", value: 150 }, { kind: "Ok", value: 50 }, { kind: "Err" }].map((v) => route(v as any, CASES)),
+    [0, 1, 2]
+  );
+  assert.equal(route({ kind: "Ok", value: 50 }, [CASES[0], CASES[2]]), -1);
+  assert.deepEqual(uncoveredTypes(CASES), []);
+  assert.deepEqual(uncoveredTypes([CASES[0], CASES[2]]), ["Ok"]);
+  assert.deepEqual(uncoveredTypes([CASES[1], CASES[2]]), []);
+  const s = viz.scenes();
+  assert.ok(s[2].svg.includes("컴파일 통과"));
+  assert.ok(s[3].svg.includes("컴파일 오류"));
+}
+
+{
+  const { uncovered, CASES, viz } = await import("../src/viz/net/dsealRecord.ts");
+  assert.deepEqual(uncovered(CASES), []);
+  assert.deepEqual(uncovered([CASES[0], [CASES[1][0]]]), [["Ok", "Err"]]);
+  const s = viz.scenes();
+  assert.ok(s[3].svg.includes("4 / 4"));
+  assert.ok(s[4].svg.includes("3 / 4") && s[4].svg.includes("컴파일 오류"));
+}
+
+{
+  const { verdict } = await import("../src/viz/net/dsealModifier.ts");
+  assert.equal(verdict("base", "implements", false), "wall");
+  assert.equal(verdict("base", "extends", false), "subtype");
+  assert.equal(verdict("base", "extends", true), "ok");
+  assert.equal(verdict("interface", "extends", false), "wall");
+  assert.equal(verdict("interface", "implements", false), "ok");
+}
+
+{
+  const { MERGES, PB_PER_DAY, CHECKOUTS_PER_DAY, WORKING_COPY_GB } = await import("../src/viz/net/scionGitLoad.ts");
+  assert.equal(MERGES.sep / MERGES.dot, 12);
+  assert.equal(MERGES.may / MERGES.dot, 1);
+  assert.equal(CHECKOUTS_PER_DAY, 25_000_000);
+  assert.equal(WORKING_COPY_GB, 25);
+  assert.ok(PB_PER_DAY >= 600);
+}
+
+{
+  const { plan, HAVE, WANT_BLOBS } = await import("../src/viz/net/scionFetch.ts");
+  assert.deepEqual(HAVE, ["A", "a1"]);
+  const p = plan(HAVE, WANT_BLOBS);
+  assert.deepEqual(p.trees, ["root", "B", "C"]);
+  assert.deepEqual(p.blobs, ["b1", "c1"]);
+}
+
+{
+  const { route } = await import("../src/viz/net/scionTiers.ts");
+  assert.deepEqual(route(0), [0]);
+  assert.deepEqual(route(1), [0, 1]);
+  assert.deepEqual(route(3), [0, 1, 2, 3]);
+}
+
+{
+  const { CHAIN, DERIVED } = await import("../src/viz/net/scionChangeset.ts");
+  assert.deepEqual(CHAIN, ["C1", "C2", "C3", "C4"]);
+  assert.equal(DERIVED.length, 5);
+}
+
+{
+  const { FILES, CONE, sparseWritten } = await import("../src/viz/net/scionPartial.ts");
+  assert.equal(FILES.length, 12);
+  assert.deepEqual(sparseWritten(FILES, CONE), ["feature-a/f1", "feature-a/f2", "feature-a/f3"]);
+}
