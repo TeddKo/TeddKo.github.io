@@ -194,6 +194,8 @@
     min-height: 2.8em;
     color: var(--viz-muted);
     line-height: 1.4;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
   .bar {
     display: flex;

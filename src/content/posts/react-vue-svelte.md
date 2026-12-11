@@ -18,7 +18,16 @@ tags:
 
 ## 렌더링 모델
 
+![같은 클릭 한 번이 React, Vue, Svelte, Angular, SolidJS 에서 다시 실행되는 범위와 비교 단계를 거쳐 실제 DOM 노드 하나를 고치는 과정](@/assets/images/react-vue-svelte-rendering.gif)
+
+> Svelte, Angular, SolidJS 는 가상 DOM 이 없어서 비교 단계 없이 DOM 을 고치고, Vue 는 가상 DOM 을 쓰되 동적 노드만 비교합니다.
+> Vue 의 컴파일러가 템플릿에서 정적인 부분을 가려내기 때문입니다.
+
 React 는 컴포넌트 함수를 다시 실행해 UI 설명을 만들고, 이전 결과와 비교해 DOM 을 고치는 가상 DOM 방식입니다. 상태가 바뀌면 해당 컴포넌트가 다시 렌더링되고 자식까지 딸려 실행될 수 있어서, 불필요한 렌더링을 줄이는 일이 오래된 숙제였습니다. React Compiler 가 이걸 빌드 단계에서 자동으로 메모이제이션해 줍니다.
+
+![React Compiler 가 없으면 Label 과 Icon 이 함께 다시 실행되고, 컴파일러가 있으면 Icon 은 건너뛰고 Label 만 DOM 에서 고쳐지는 과정](@/assets/images/react-vue-svelte-compiler.gif)
+
+> 건너뛴 자식은 컴파일러가 넣어 둔 자동 메모이제이션 덕분입니다.
 
 Vue 3 도 기본은 가상 DOM 이지만, 컴파일러가 템플릿을 분석해 정적인 부분을 건너뛰고 반응형 시스템이 의존하는 값만 추적합니다. 지금 안정 버전인 3.5 가 이 구조입니다. 3.6 에서는 가상 DOM 없이 DOM 을 직접 갱신하는 Vapor 모드가 다듬어지고 있지만 아직 안정 릴리스가 아닙니다.
 
@@ -26,9 +35,11 @@ Svelte 는 컴파일러가 중심입니다. 컴포넌트를 빌드할 때 DOM �
 
 Angular 는 가상 DOM 을 쓰지 않고 컴파일된 템플릿이 변경 감지를 거쳐 DOM 을 고칩니다. 예전에는 zone.js 가 비동기 작업마다 변경 감지를 일으켰지만, Angular 21 부터는 zoneless 가 기본이고 signals 가 바뀐 곳을 알려 주는 쪽으로 옮겨 왔습니다. 22 에서는 `changeDetection` 을 지정하지 않은 컴포넌트가 기본적으로 `OnPush` 로 동작합니다.
 
-SolidJS 는 가상 DOM 이 없고 signals 를 DOM 업데이트에 직접 연결합니다. 컴포넌트 함수는 처음 한 번만 실행되고, 이후에는 signal 을 읽는 표현식만 다시 계산되어 해당 DOM 노드를 고칩니다. 컴포넌트 단위 재실행이라는 개념 자체가 없다는 점이 React 와 가장 크게 다릅니다.
+![Angular 에서 zone.js 가 비동기 작업마다 변경 감지를 일으키는 방식과 zoneless 에서 signal 이 바뀔 때만 변경 감지를 예약하는 방식](@/assets/images/react-vue-svelte-zoneless.gif)
 
-![React 는 컴포넌트를 다시 실행해 가상 DOM 을 비교하고, Vue 는 템플릿 컴파일 결과를 바탕으로 의존하는 값만 추적한 뒤 가상 DOM 으로 갱신하며, Svelte 는 컴파일러가 만든 코드로 DOM 을 직접 고치고, Angular 는 signal 이 변경 감지를 일으켜 DOM 을 갱신하고, SolidJS 는 signal 이 바뀐 DOM 노드만 직접 갱신하는 과정을 나란히 그린 그림](@/assets/images/react-vue-svelte-rendering.png)
+> 변경 감지를 일으키는 계기가 모든 비동기 작업에서 signal 변경으로 좁혀졌습니다.
+
+SolidJS 는 가상 DOM 이 없고 signals 를 DOM 업데이트에 직접 연결합니다. 컴포넌트 함수는 처음 한 번만 실행되고, 이후에는 signal 을 읽는 표현식만 다시 계산되어 해당 DOM 노드를 고칩니다. 컴포넌트 단위 재실행이라는 개념 자체가 없다는 점이 React 와 가장 크게 다릅니다.
 
 ## 반응성과 상태 관리
 
@@ -90,6 +101,10 @@ export function Counter() {
   return <button onClick={() => setCount(count() + 1)}>{count()}</button>;
 }
 ```
+
+![React 는 새 값으로 교체하고 Vue 와 Svelte 는 값을 직접 바꿔 추적하며 Angular 와 SolidJS 는 읽는 쪽을 기록해 갱신 대상을 알아내는 과정](@/assets/images/react-vue-svelte-reactivity.gif)
+
+> signal 방식은 값을 바꾸는 순간이 아니라 읽는 순간에 의존 관계를 기록합니다.
 
 React 는 불변 값을 새로 넣는 `setCount` 호출로 갱신을 알리고, Vue 와 Svelte 는 값을 직접 바꾸면 추적 시스템이 갱신 대상을 압니다. Angular 와 SolidJS 는 읽는 쪽이 `count()` 를 호출하는 순간 의존 관계가 기록되는 signal 방식이라 구조가 닮았습니다. 다만 Solid 는 `count()` 를 JSX 안에서 읽는 표현식이 그대로 갱신 단위가 되고, Angular 는 템플릿이 그 역할을 합니다. 코드는 Svelte 가 가장 짧지만, `$state` 는 일반 자바스크립트 문법이 아니라 컴파일러가 해석하는 표시라는 점은 알아 둘 필요가 있습니다.
 

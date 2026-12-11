@@ -30,15 +30,25 @@ Livewire 는 3 에서 4 로 넘어오면서 모양이 꽤 바뀌었습니다. 4 
 
 서버가 화면을 맡는 방식은 겉보기엔 비슷해도 "상호작용이 일어났을 때 서버가 무엇을 기억하고 있느냐"에서 갈립니다. 이 한 가지에서 전송 방식, 확장 비용, 연결이 끊겼을 때의 동작이 거의 다 따라 나옵니다.
 
-![Blade 전체 페이지, Livewire 와 Live Components, Hotwire Turbo, Phoenix LiveView, Blazor Server 와 WebAssembly, Inertia 브리지가 각각 상태를 어디에 두고 무엇을 주고받는지 한 표로 정리한 그림입니다.](@/assets/images/laravel-and-server-driven-ui-models.png)
+가장 놀라운 쪽은 Livewire 입니다. 서버가 컴포넌트를 메모리에 들고 있을 것 같지만 그렇지 않습니다. 렌더링이 끝나면 컴포넌트의 공개 프로퍼티를 JSON 스냅샷으로 만들어 HTML 에 `wire:snapshot` 속성으로 심어 두고, 서버는 요청마다 컴포넌트를 새로 만들어 프로퍼티를 채웁니다. 그래서 서버 프로세스는 요청이 끝나면 아무것도 붙들고 있지 않고, 로드 밸런서 뒤에 서버를 몇 대 두든 상관없다는 게 이 방식의 큰 장점입니다.
 
-가장 놀라운 쪽은 Livewire 입니다. 서버가 컴포넌트를 메모리에 들고 있을 것 같지만 그렇지 않습니다. 렌더링이 끝나면 컴포넌트의 공개 프로퍼티를 JSON 스냅샷으로 만들어 HTML 에 `wire:snapshot` 속성으로 심어 두고, 사용자가 버튼을 누르면 브라우저가 호출할 메서드와 그 스냅샷을 함께 보냅니다. 서버는 요청마다 컴포넌트를 새로 만들어 프로퍼티를 채우고, 메서드를 실행하고, 다시 렌더링해서 새 스냅샷과 HTML 을 돌려줍니다. 상태는 서버가 아니라 브라우저와 서버 사이를 오가는 셈이라 서버 프로세스는 요청이 끝나면 아무것도 붙들고 있지 않습니다. 로드 밸런서 뒤에 서버를 몇 대 두든 상관없다는 게 이 방식의 큰 장점입니다.
+![Livewire 가 공개 프로퍼티를 스냅샷으로 HTML 에 실어 보내고 요청마다 서버 S1, S2 가 컴포넌트를 새로 만들어 값을 올리는 과정](@/assets/images/laravel-and-server-driven-ui-livewire-snapshot.gif)
 
-Phoenix LiveView 는 정반대입니다. 페이지는 일반 HTTP 요청으로 처음 그려지고, 브라우저가 연결을 올리면 서버에 사용자마다 LiveView 프로세스가 하나 뜹니다. 문서의 표현대로 소켓 assigns 는 서버 쪽에 유지되는 값이고, 이벤트가 오면 프로세스가 상태를 바꾸고 달라진 부분만 diff 로 밀어 보냅니다. 요청마다 상태를 복원하는 비용이 없고 서버가 먼저 화면을 밀어 줄 수도 있지만, 접속자 수만큼 프로세스와 메모리를 서버가 들고 있어야 합니다. Elixir 는 가벼운 프로세스를 수없이 띄우도록 설계된 런타임이라 이 방식과 궁합이 좋습니다. 같은 구조를 PHP 의 요청-응답 모델로 흉내 내려면 얘기가 달라집니다.
+> 상태는 서버가 아니라 브라우저와 서버 사이를 오가는 스냅샷에 있습니다.
 
-Blazor Server 는 LiveView 와 같은 쪽입니다. 컴포넌트는 서버에서 실행되고 UI 갱신, 이벤트 처리, JS 호출이 SignalR 연결(WebSockets)로 오갑니다. 클라이언트마다 서버에 쌓이는 상태가 circuit 이고, 브라우저 탭을 하나 더 열면 circuit 이 하나 더 생깁니다. Microsoft 문서는 이 모델의 한계를 숨기지 않습니다. 상호작용마다 네트워크를 한 번 거치니 지연이 늘고, 연결이 끊기면 인터랙션이 멈추고, 사용자가 많으면 서버가 연결과 상태를 감당해야 하며, CDN 에서 정적으로 서빙하는 식의 배포는 안 됩니다.
+Hotwire 는 서버에 화면 전용 상태를 두지 않는 쪽입니다. Turbo Drive 는 같은 도메인의 링크 클릭과 폼 제출을 가로채 응답으로 `<body>` 를 갈아끼우고, Turbo Frames 는 `<turbo-frame>` 으로 감싼 영역만, Turbo Streams 는 여러 곳을 부분 갱신합니다. 모든 게 HTML 조각이고 상태는 DB 와 세션에 있어서 가장 평범한 서버 앱에 가깝고, 실시간이 필요할 때만 Streams 를 WebSocket 이나 SSE 에 올립니다.
 
-Hotwire 는 둘과 다른 길을 갑니다. Turbo Drive 는 같은 도메인의 링크 클릭과 폼 제출을 가로채 응답으로 `<body>` 를 갈아끼우고, Turbo Frames 는 `<turbo-frame>` 으로 감싼 영역만, Turbo Streams 는 `append`, `replace`, `remove` 같은 동작으로 여러 곳을 갱신합니다. 서버에는 화면 전용 상태가 없습니다. 모든 게 HTML 조각이고 상태는 DB 와 세션에 있습니다. 그래서 가장 평범한 서버 앱에 가깝고, 실시간이 필요할 때만 Streams 를 WebSocket 이나 SSE 에 올립니다.
+![Blade 전체 페이지, Turbo Frames 조각, Turbo Streams 메시지, Inertia props 가 도착할 때 브라우저에서 바뀌는 범위가 달라지는 모습](@/assets/images/laravel-and-server-driven-ui-http-pieces.gif)
+
+> HTML 페이지, 프레임 조각, 스트림 메시지, props 로 갱신 범위만 달라질 뿐 서버에는 화면 상태가 남지 않습니다.
+
+Phoenix LiveView 는 정반대입니다. 문서의 표현대로 소켓 assigns 는 서버 쪽에 유지되는 값이고, 연결마다 서버에 LiveView 프로세스가 하나 있습니다. 요청마다 상태를 복원하는 비용이 없고 서버가 먼저 화면을 밀어 줄 수도 있지만, 접속자 수만큼 프로세스와 메모리를 서버가 들고 있어야 합니다. Elixir 는 가벼운 프로세스를 수없이 띄우도록 설계된 런타임이라 이 방식과 궁합이 좋습니다. 같은 구조를 PHP 의 요청-응답 모델로 흉내 내려면 얘기가 달라집니다.
+
+Blazor Server 는 LiveView 와 같은 쪽입니다. 컴포넌트는 서버에서 실행되고 UI 갱신, 이벤트 처리, JS 호출이 SignalR 연결(WebSockets)로 오갑니다. 클라이언트마다 서버에 쌓이는 상태가 circuit 입니다. Microsoft 문서는 이 모델의 한계를 숨기지 않습니다. 상호작용마다 네트워크를 한 번 거치니 지연이 늘고, 연결이 끊기면 인터랙션이 멈추고, 사용자가 많으면 서버가 연결과 상태를 감당해야 하며, CDN 에서 정적으로 서빙하는 식의 배포는 안 됩니다.
+
+![Phoenix LiveView 프로세스와 Blazor Server circuit 이 연결과 탭마다 서버에 생기고 연결이 끊기면 이벤트가 멈추는 과정](@/assets/images/laravel-and-server-driven-ui-connected.gif)
+
+> 두 모델은 연결마다 서버에 상태를 두므로 연결이 끊기면 화면이 멈춥니다.
 
 ## 같은 카운터를 네 번 만들어 보면
 
@@ -64,7 +74,7 @@ new class extends Component {
 </div>
 ```
 
-`$count` 는 평범한 PHP 프로퍼티입니다. 버튼을 누르면 앞에서 본 스냅샷이 서버로 올라가 `increment()` 가 돌고 숫자만 바뀐 HTML 이 돌아옵니다. Phoenix LiveView 는 같은 일을 프로세스 안의 assigns 로 합니다.
+`$count` 는 평범한 PHP 프로퍼티이고 `increment()` 는 버튼을 누를 때 서버에서 돕니다. Phoenix LiveView 는 같은 일을 프로세스 안의 assigns 로 합니다.
 
 ```elixir
 defmodule MyAppWeb.CounterLive do
@@ -101,7 +111,11 @@ Blazor 는 C# 코드가 Razor 안에 들어가고, 렌더 모드 한 줄이 상�
 }
 ```
 
-`InteractiveServer` 를 `InteractiveWebAssembly` 로 바꾸면 똑같은 컴포넌트가 브라우저의 .NET 런타임에서 돌고 서버 왕복이 사라집니다. .NET 8 부터의 Blazor Web App 은 컴포넌트마다 렌더 모드를 고릅니다. 상호작용 없는 Static Server, Interactive Server, Interactive WebAssembly, 그리고 처음에는 서버로 돌다가 Blazor 번들이 내려받아진 뒤의 방문부터 클라이언트로 돌리는 Interactive Auto 가 있습니다. 같은 컴포넌트 코드를 두고 서버에서 돌릴지 브라우저에서 돌릴지 나중에 정할 수 있다는 점이 Blazor 의 가장 큰 특징입니다.
+`InteractiveServer` 를 `InteractiveWebAssembly` 로 바꾸면 똑같은 컴포넌트가 브라우저의 .NET 런타임에서 돌고 서버 왕복이 사라집니다. .NET 8 부터의 Blazor Web App 은 컴포넌트마다 렌더 모드를 고릅니다. 렌더 모드에는 상호작용 없는 Static Server, Interactive Server, Interactive WebAssembly, 그리고 처음에는 서버로 돌다가 번들을 내려받은 뒤의 방문부터 클라이언트로 도는 Interactive Auto 가 있습니다. 같은 컴포넌트 코드를 두고 서버에서 돌릴지 브라우저에서 돌릴지 나중에 정할 수 있다는 점이 Blazor 의 가장 큰 특징입니다.
+
+![Blazor 의 Static Server, Interactive Server, WebAssembly, Auto 모드에서 컴포넌트가 서버나 브라우저에서 도는 위치 차이](@/assets/images/laravel-and-server-driven-ui-blazor-modes.gif)
+
+> 렌더 모드에 따라 같은 컴포넌트가 도는 곳이 서버와 브라우저로 갈리고, Auto 는 번들을 받기 전후로 그 곳이 바뀝니다.
 
 Hotwire 에서는 서버 상태 카운터가 따로 필요하지 않습니다. 클릭만으로 끝나는 동작은 Stimulus 가 브라우저에서 처리하고, 서버에 저장해야 하는 변화는 폼이나 링크로 Turbo 가 처리하는 식으로 나눕니다.
 
@@ -134,7 +148,11 @@ export default class extends Controller {
 </turbo-frame>
 ```
 
-네 예제를 나란히 놓고 보면 Hotwire 만 카운터를 서버로 보내지 않는다는 점이 눈에 띕니다. 나머지 셋은 숫자 하나를 올리려고 서버를 다녀옵니다. 그래서 카운터 같은 순수 클라이언트 동작에는 서버 주도 방식이 어울리지 않습니다. 드롭다운을 열고 닫는 데까지 왕복을 만들면 안 되고, 이런 곳에는 Alpine.js 나 Stimulus 같은 작은 클라이언트 코드를 섞는 것이 일반적입니다.
+![카운터 클릭과 드롭다운 토글에서 Livewire, Phoenix LiveView, Blazor Server 는 서버를 다녀오고 Hotwire 는 브라우저에서 끝나며 저장은 Turbo Frame 으로 처리하는 모습](@/assets/images/laravel-and-server-driven-ui-counter-trips.gif)
+
+> 카운터 클릭에서 서버 왕복이 없는 쪽은 Hotwire 뿐입니다.
+
+그래서 카운터 같은 순수 클라이언트 동작에는 서버 주도 방식이 어울리지 않습니다. 드롭다운을 열고 닫는 데까지 왕복을 만들면 안 되고, 이런 곳에는 Alpine.js 나 Stimulus 같은 작은 클라이언트 코드를 섞는 것이 일반적입니다.
 
 ## PHP 계열의 다른 선택지
 
