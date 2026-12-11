@@ -63,7 +63,7 @@ ${font("gsc-700.woff2", "Google Sans Code", "700")}
 html,body{margin:0;display:flow-root;background:#fff;width:${PAGE_W}px;font-family:var(--font-app);color:#1d1d1f}
 h1{margin:18px 0 0;text-align:center;font-size:18px;font-weight:700;line-height:1.4}
 .panel{margin:14px 10px 0;border:1px solid #d2d2d7;border-radius:8px;padding:10px}
-.cap{margin:14px 20px;text-align:center;font-size:14px;font-weight:600;line-height:1.45;min-height:calc(2 * 1.45em)}
+.cap{margin:14px 20px;text-align:center;font-size:14px;font-weight:600;line-height:1.45;min-height:calc(2 * 1.45em);word-break:keep-all;overflow-wrap:anywhere}
 ${css}
 </style></head><body><h1>${esc(viz.title)}</h1>
 <div class="panel"><svg class="net-svg" viewBox="0 0 ${viz.W} ${viz.H}">${DEFS}${s.svg}</svg></div>
