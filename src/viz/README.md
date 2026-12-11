@@ -18,7 +18,7 @@ and its prose is untouched; the GIF `<img>` remains in the DOM as a fallback.
    `--viz-rule` idle, `--viz-ink`). Never hardcode colors, so dark mode works.
 3. **Registry** (`src/viz/registry.ts`): one line, the GIF basename without
    hash or extension:
-   `"sort-quick": () => import("./sort/Quick.svelte"),`
+   `"sort-quick": () => import("./net/SortgQuick.svelte"),`
 
 That is all. `src/scripts/viz.ts` (loaded by `PostLayout.astro`) finds
 `#article img` whose src starts with `/<basename>.`, lazy-loads the component

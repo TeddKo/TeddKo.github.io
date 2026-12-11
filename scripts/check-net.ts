@@ -27,6 +27,17 @@ import { simulate as driftSim } from "../src/viz/net/stqDrift.ts";
 import { trace as bracketTrace } from "../src/viz/net/stqBrackets.ts";
 import { simulate as undoSim, OPS as UNDO_OPS } from "../src/viz/net/stqUndo.ts";
 import { trace as bfsTrace } from "../src/viz/net/stqBfs.ts";
+import { linearFrames } from "../src/viz/search/linearFrames.ts";
+import { MISS } from "../src/viz/net/srchLinear.ts";
+import { probes } from "../src/viz/net/srchBinary.ts";
+import { bound, BA, BT } from "../src/viz/net/srchBounds.ts";
+import { events as srchBfsEvents } from "../src/viz/net/srchBfs.ts";
+import { events as srchDfsEvents } from "../src/viz/net/srchDfs.ts";
+import { ADDR, VPN, OFFSET, PFN, PADDR } from "../src/viz/net/vmpgTranslation.ts";
+import { BITS, TABLE_BYTES, WALK } from "../src/viz/net/vmpgMultilevel.ts";
+import { step, GROUPS } from "../src/viz/net/vmpgLru.ts";
+import { PROCS, KILL_ORDER } from "../src/viz/net/vmpgLmkd.ts";
+import { fifoFaults, optFaults, REFS } from "../src/viz/vm/lruFrames.ts";
 
 {
   const peak = (p: "rr" | "lc") => simulate(p)[8].peaks;
@@ -1201,4 +1212,217 @@ import { trace as bfsTrace } from "../src/viz/net/stqBfs.ts";
   assert.equal(heightOf([]), -1);
   assert.equal(pathOf(ASC, 7).length, 7);
   assert.equal(pathOf(MID, 7).length, 3);
+}
+
+{
+  const hit = linearFrames();
+  assert.equal(hit.length, 9);
+  assert.equal(hit.at(-1)!.found, 8);
+  const miss = linearFrames(undefined, MISS);
+  assert.equal(miss.length, 16);
+  assert.ok(miss.every(f => f.found === -1));
+}
+
+{
+  const P = probes();
+  assert.deepEqual(P.map(p => p.mid), [7, 11, 9, 10]);
+  assert.deepEqual(P.map(p => p.hi - p.lo + 1), [16, 8, 3, 1]);
+  assert.equal(P[3].op, "=");
+}
+
+{
+  const lo = bound(BA, BT, false).result;
+  const up = bound(BA, BT, true).result;
+  assert.deepEqual([lo, up], [1, 4]);
+  assert.equal(up - lo, BA.filter(x => x === BT).length);
+}
+
+{
+  const e = srchBfsEvents();
+  assert.ok(e[5].rest.includes(7));
+  assert.deepEqual(e.map(x => x.cur), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(e.map(x => x.fresh), [[1, 2], [3, 4], [5, 6], [], [7], [], [], []]);
+}
+
+{
+  const e = srchDfsEvents();
+  assert.deepEqual(e.filter(x => x.kind === "push").map(x => x.node), [0, 1, 3, 4, 7, 5, 2, 6]);
+  assert.equal(Math.max(...e.map(x => x.stack.length)), 8);
+  assert.equal(e.filter(x => x.kind === "pop").length, 8);
+}
+
+{
+  const last = (m: { frames: () => { compares: number; swaps: number; values: number[] }[] }) => m.frames().at(-1)!;
+  const bub = await import("../src/viz/net/sortgBubble.ts");
+  const sel = await import("../src/viz/net/sortgSelection.ts");
+  const ins = await import("../src/viz/net/sortgInsertion.ts");
+  const mrg = await import("../src/viz/net/sortgMerge.ts");
+  const qck = await import("../src/viz/net/sortgQuick.ts");
+  const hp = await import("../src/viz/net/sortgHeap.ts");
+  const stb = await import("../src/viz/net/sortgStable.ts");
+  const kit = await import("../src/viz/net/sortgKit.ts");
+  assert.deepEqual(kit.INPUT6, [6, 2, 4, 1, 5, 3]);
+  for (const m of [bub, sel, ins, qck, hp]) assert.deepEqual(last(m).values, [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual([last(bub).compares, last(bub).swaps], [14, 9]);
+  assert.deepEqual([last(sel).compares, last(sel).swaps], [15, 3]);
+  assert.deepEqual([last(qck).compares, last(qck).swaps], [9, 5]);
+  assert.deepEqual([last(hp).compares, last(hp).swaps], [14, 9]);
+  assert.deepEqual(ins.summary(), { compares: 12, shifts: 9, keys: 5 });
+  const ms = mrg.merges();
+  assert.deepEqual(
+    [ms.reduce((s, m) => s + m.picks.filter(p => p.compare).length, 0), ms.reduce((s, m) => s + m.picks.length, 0)],
+    [10, 16]
+  );
+  assert.deepEqual(ms.map(m => m.level), [1, 2, 1, 2, 3]);
+  /** 글의 Kotlin 코드를 그대로 옮긴 참조 계산(병합은 mid = size / 2, 퀵은 실제로 자리가 바뀐 교환만 센다). */
+  const refMerge = (a: number[], st = { c: 0, w: 0 }): number[] => {
+    if (a.length <= 1) return a;
+    const mid = Math.floor(a.length / 2);
+    const left = refMerge(a.slice(0, mid), st);
+    const right = refMerge(a.slice(mid), st);
+    const out: number[] = [];
+    let i = 0;
+    let j = 0;
+    while (i < left.length && j < right.length) {
+      st.c++;
+      out.push(left[i] <= right[j] ? left[i++] : right[j++]);
+    }
+    while (i < left.length) out.push(left[i++]);
+    while (j < right.length) out.push(right[j++]);
+    st.w += out.length;
+    return out;
+  };
+  const mst = { c: 0, w: 0 };
+  refMerge([...kit.INPUT6], mst);
+  assert.deepEqual([mst.c, mst.w], [10, 16]);
+  assert.deepEqual(
+    ms.map(m => [m.left, m.right]),
+    [
+      [[2], [4]],
+      [[6], [2, 4]],
+      [[5], [3]],
+      [[1], [3, 5]],
+      [[2, 4, 6], [1, 3, 5]],
+    ]
+  );
+  const refQuick = (a: number[], lo = 0, hi = a.length - 1, st = { c: 0, m: 0 }) => {
+    if (lo >= hi) return st;
+    const pivot = a[hi];
+    let i = lo;
+    const swap = (x: number, y: number) => {
+      if (x !== y) st.m++;
+      [a[x], a[y]] = [a[y], a[x]];
+    };
+    for (let j = lo; j < hi; j++) {
+      st.c++;
+      if (a[j] < pivot) swap(i++, j);
+    }
+    swap(i, hi);
+    refQuick(a, lo, i - 1, st);
+    refQuick(a, i + 1, hi, st);
+    return st;
+  };
+  const qst = refQuick([...kit.INPUT6]);
+  assert.deepEqual([last(qck).compares, last(qck).swaps], [qst.c, qst.m]);
+  assert.deepEqual(stb.scan(stb.IDS), [0, 0, 2]);
+  assert.deepEqual(stb.selectionOnce(stb.IDS).out, ["2", "5b", "5a"]);
+  assert.deepEqual(stb.insertionLast(stb.IDS).out, ["2", "5a", "5b"]);
+  for (const v of [bub, sel, ins, mrg, qck, hp, stb]) assert.ok(v.viz.scenes().length >= (v === stb ? 4 : 3));
+}
+
+{
+  const addr = await import("../src/viz/net/memlAddress.ts");
+  const stack = await import("../src/viz/net/memlStack.ts");
+  const frag = await import("../src/viz/net/memlFrag.ts");
+  const leak = await import("../src/viz/net/memlLeak.ts");
+  assert.equal(addr.GROW.힙, "높은 주소");
+  assert.equal(addr.GROW.스택, "낮은 주소");
+  assert.deepEqual([stack.fact(1), stack.fact(2), stack.fact(3)], [1, 2, 6]);
+  const after = frag.ALLOC.filter(b => b.k !== "B" && b.k !== "D");
+  const runs = frag.freeRuns(after);
+  assert.deepEqual(runs.map(r => r.n), [2, 2, 3]);
+  assert.equal(runs.reduce((a, r) => a + r.n, 0), 7);
+  assert.ok(Math.max(...runs.map(r => r.n)) < frag.REQUEST);
+  assert.deepEqual(frag.freeRuns([{ k: "A", s: 0, n: 3 }, { k: "C", s: 3, n: 3 }, { k: "E", s: 6, n: 3 }]).map(r => r.n), [7]);
+  assert.deepEqual(leak.reachable(), ["A", "B", "C", "D"]);
+}
+
+{
+  const { viz: ps, CENTER } = await import("../src/viz/net/proctState.ts");
+  const { stateFrames } = await import("../src/viz/process/stateFrames.ts");
+  const f = stateFrames();
+  assert.equal(ps.scenes().length, 5);
+  assert.ok(!f.some((x, i) => i > 0 && f[i - 1].state === "waiting" && x.state === "running"));
+  assert.ok(f.some((x, i) => i > 0 && f[i - 1].state === "waiting" && x.state === "ready"));
+  assert.deepEqual(Object.keys(CENTER).sort(), ["new", "ready", "running", "terminated", "waiting"]);
+}
+
+{
+  const { RACE, SERIAL, viz } = await import("../src/viz/net/proctRace.ts");
+  assert.equal(RACE.at(-1)!.counter, 1);
+  assert.deepEqual([RACE[1].reg.A, RACE[2].reg.B], [0, 0]);
+  assert.equal(SERIAL.at(-1), 2);
+  assert.equal(viz.scenes().length, 5);
+}
+
+{
+  const { SHARED, OWN, viz } = await import("../src/viz/net/proctShared.ts");
+  assert.deepEqual(SHARED, ["코드", "데이터/BSS", "열린 파일", "힙"]);
+  assert.deepEqual(OWN, ["스택", "레지스터 + PC"]);
+  assert.equal(viz.scenes().length, 5);
+}
+
+{
+  const { REGS, CACHE_CELLS, TLB_CELLS, viz } = await import("../src/viz/net/proctSwitch.ts");
+  assert.equal(REGS, 4);
+  assert.equal(CACHE_CELLS, 6);
+  assert.equal(TLB_CELLS, 6);
+  assert.equal(viz.scenes().length, 5);
+}
+
+{
+  const { CYCLE, viz } = await import("../src/viz/net/proctDeadlock.ts");
+  assert.equal(viz.scenes().length, 5);
+  assert.deepEqual(CYCLE[0], CYCLE.at(-1));
+  assert.equal(CYCLE.length, 13);
+}
+
+{
+  const { PERMITS, THREADS, viz } = await import("../src/viz/net/proctSemaphore.ts");
+  assert.equal(PERMITS, 3);
+  assert.equal(THREADS.length, 5);
+  assert.equal(viz.scenes().length, 4);
+}
+
+{
+  const { ANR_SECONDS, EVENTS, viz } = await import("../src/viz/net/proctAndroid.ts");
+  assert.equal(ANR_SECONDS, 5);
+  assert.equal(EVENTS.length, 3);
+  assert.equal(viz.scenes().length, 4);
+}
+
+{
+  assert.equal(ADDR, 0x00403a10);
+  assert.deepEqual([VPN, OFFSET, PFN, PADDR], [0x403, 0xa10, 0x1f2, 0x1f2a10]);
+}
+
+{
+  assert.deepEqual(BITS, [9, 9, 9, 9, 12]);
+  assert.equal(BITS.reduce((a, b) => a + b, 0), 48);
+  assert.equal(TABLE_BYTES, 4096);
+  assert.equal(WALK.length, 4);
+}
+
+{
+  assert.equal(GROUPS.at(-1)![1], REFS.length);
+  assert.equal(step(REFS.length - 1).faults, 12);
+  assert.equal(fifoFaults(), 15);
+  assert.equal(optFaults(), 9);
+  assert.equal(step(2).victim, null);
+  assert.equal(step(3).victim, 7);
+}
+
+{
+  assert.deepEqual(PROCS.map(p => p[1]), ["음수", "0", "900 이상", "900 이상"]);
+  assert.deepEqual(KILL_ORDER, ["캐시 앱 A", "캐시 앱 B"]);
 }
