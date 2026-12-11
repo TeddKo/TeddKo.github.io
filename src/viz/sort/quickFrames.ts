@@ -61,8 +61,10 @@ export function quickFrames(input: number[] = INPUT): SortFrame[] {
         i++;
       }
     }
-    [a[i], a[hi]] = [a[hi], a[i]];
-    swaps++;
+    if (i !== hi) {
+      [a[i], a[hi]] = [a[hi], a[i]];
+      swaps++;
+    }
     push(
       [
         [i, "swap"],
