@@ -165,7 +165,7 @@ Flutter 는 platform channel 이나 FFI 로 네이티브 코드를 부르고, �
 
 CMP 에서는 `expect`/`actual` 로 플랫폼 코드를 부르는 방식이 기본입니다. Android 쪽은 Kotlin 이라 별도 변환이 필요 없고, iOS 쪽은 Kotlin/Native 가 C 와 Objective-C 와 연결되며 Swift 와의 연결이 위에서 말한 Swift export 로 개선 중입니다.
 
-![React Native 는 TurboModules, Flutter 는 platform channel 과 FFI, Compose Multiplatform 은 expect 와 actual 로 네이티브를 부르고, 뷰를 끼워 넣는 경로와 Kotlin 에서 Swift 로 가는 경로도 다르다](@/assets/images/react-native-flutter-cmp-native-call.gif)
+![React Native 는 TurboModules, Flutter 는 platform channel 과 FFI, Compose Multiplatform 은 expect 와 actual 로 네이티브를 부르고, 뷰 삽입과 Kotlin 에서 Swift 호출 경로도 다르다](@/assets/images/react-native-flutter-cmp-native-call.gif)
 
 > Flutter 는 platform view 에서 한 번 더 머물고, Compose Multiplatform 은 expect 한 곳에서 Android 와 iOS 로 갈라집니다.
 
