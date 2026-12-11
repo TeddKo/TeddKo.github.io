@@ -29,6 +29,10 @@ modifier 의 상속·구현 제약은 대부분 클래스가 정의된 라이브
 
 `interface` 는 반대로 인터페이스로만 쓰이게 합니다. 바깥에서 상속할 수 없으니 클래스 안의 `this` 호출이 항상 같은 라이브러리의 구현에 도달합니다. 생성을 막고 싶으면 `abstract interface class` 로 선언하며 이 조합이 다른 언어의 순수 인터페이스에 해당합니다.
 
+![base Vehicle 은 바깥 implements 와 modifier 없는 하위 클래스의 extends 가 막히고 base 가 하위 클래스로 이어지며, interface 는 바깥 extends 가 막혀 this 호출이 라이브러리 구현에 닿는다](@/assets/images/dart-sealed-modifier.gif)
+
+> `base` 는 바깥 implements 와 modifier 없는 extends 가 막히고, `interface` 는 바깥 extends 가 막힙니다.
+
 ```dart
 base class Vehicle {
   void moveForward(int meters) {}
@@ -45,7 +49,10 @@ abstract interface class Repository {
 
 `sealed` 클래스는 같은 라이브러리 안에서만 상속하거나 구현할 수 있습니다. 직접 하위 타입이 전부 한 라이브러리에 있으므로 컴파일러가 목록을 알고 이 목록이 완전성 검사의 근거가 됩니다. sealed 클래스는 암묵적으로 abstract 여서 직접 생성할 수 없고 하위 클래스만 생성할 수 있습니다.
 
-![sealed class Shape 의 직접 하위 타입 Circle, Square, Triangle 이 한 라이브러리 안에 있고 Triangle 케이스가 빠진 switch 는 컴파일 오류가 난다](@/assets/images/dart-sealed-hierarchy.png)
+![sealed Shape 의 하위 타입 Circle, Square, Triangle 이 한 라이브러리에 모이고 바깥 extends·implements 는 막히며 Triangle 케이스가 빠진 switch 는 컴파일 오류가 난다](@/assets/images/dart-sealed-check.gif)
+
+> switch 가 `Shape` 의 하위 타입 세 개 가운데 하나라도 빠뜨리면 컴파일러가 처리되지 않은 타입을 가리키며 오류를 냅니다.
+> `The type 'Shape' isn't exhaustively matched … doesn't match the pattern 'Triangle()'.`
 
 ```dart
 import 'dart:math';
@@ -74,7 +81,11 @@ double area(Shape shape) => switch (shape) {
 };
 ```
 
-세 하위 타입 가운데 하나라도 빠지면 컴파일러가 처리되지 않은 타입을 가리키며 오류를 냅니다. `default` 나 `_` 를 붙이면 오류는 사라지지만 그 순간부터 완전성 검사도 함께 꺼집니다. 나중에 `Shape` 에 `Pentagon` 이 추가되어도 `_` 가 삼켜버려 어디에서도 경고가 나오지 않습니다. 완전성 검사를 받으려면 하위 타입을 하나씩 모두 적어야 합니다.
+`default` 나 `_` 를 붙이면 오류는 사라지지만 그 순간부터 완전성 검사도 함께 꺼집니다. 완전성 검사를 받으려면 하위 타입을 하나씩 모두 적어야 합니다.
+
+![switch 에 _ 를 두면 완전성 검사가 꺼지고 Triangle 과 새 하위 타입 Pentagon 이 _ 로 삼켜지며, 하위 타입을 나열하면 Pentagon 케이스가 없어 컴파일 오류가 난다](@/assets/images/dart-sealed-wildcard.gif)
+
+> 나중에 `Shape` 에 `Pentagon` 이 추가되어도 `_` 가 삼켜 버려 어디에서도 경고가 나오지 않습니다.
 
 목록의 단위는 직접 하위 타입입니다. 하위 타입을 다시 `sealed` 로 선언하면 계층이 한 단계 더 깊어지며 그 안에서도 같은 검사가 적용됩니다.
 
@@ -102,7 +113,9 @@ String describe(Result<int> r) => switch (r) {
 };
 ```
 
-`Ok` 에는 가드 있는 케이스와 없는 케이스가 모두 있어서 `Ok` 전체를 커버하는 것은 두 번째 줄입니다. 가드 있는 케이스만 남기면 `Ok` 가 미처리로 판정됩니다.
+![Ok 150 은 가드 케이스를 통과하고 Ok 50 은 가드에서 떨어져 두 번째 Ok 케이스로 가며, 가드 없는 Ok 케이스를 지우면 Ok 타입이 처리되지 않아 컴파일 오류가 난다](@/assets/images/dart-sealed-guard.gif)
+
+> `Ok` 에는 가드 있는 케이스와 없는 케이스가 모두 있어서 `Ok` 전체를 커버하는 것은 두 번째 줄입니다. 가드 있는 케이스만 남기면 `Ok` 가 미처리로 판정됩니다.
 
 records 와 섞으면 두 값을 한꺼번에 검사할 수 있습니다. 괄호로 묶은 `(a, b)` 가 record 이고 패턴도 같은 모양으로 씁니다. 완전성 검사는 record 각 위치의 조합 전체를 따져 봅니다.
 
@@ -113,7 +126,11 @@ String combine(Result<int> a, Result<int> b) => switch ((a, b)) {
 };
 ```
 
-`(Ok, Ok)`, `(Err, 아무거나)`, `(아무거나, Err)` 세 케이스로 네 가지 조합이 모두 덮입니다. 컴파일러가 이 계산을 대신하므로 조합이 늘어나도 빠진 경우를 손으로 세지 않아도 됩니다. switch 문에서도 enum 과 sealed 타입을 검사 대상으로 삼으면 완전해야 하며 같은 규칙을 따릅니다.
+![Result 두 값의 네 조합 칸을 (Ok, Ok) 케이스와 (Err, _) || (_, Err) 케이스가 차례로 덮고 || (_, Err) 패턴을 지우면 (Ok, Err) 칸이 비어 컴파일 오류가 난다](@/assets/images/dart-sealed-record.gif)
+
+> `(Ok, Ok)`, `(Err, 아무거나)`, `(아무거나, Err)` 세 케이스로 네 가지 조합이 모두 덮이고, 컴파일러가 이 계산을 대신하므로 조합이 늘어나도 빠진 경우를 손으로 세지 않아도 됩니다.
+
+switch 문에서도 enum 과 sealed 타입을 검사 대상으로 삼으면 완전해야 하며 같은 규칙을 따릅니다.
 
 ## sealed 대신 고를 수 있는 것
 

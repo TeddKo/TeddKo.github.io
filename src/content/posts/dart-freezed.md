@@ -56,6 +56,10 @@ print(a == a.copyWith());          // true: 필드가 모두 같으면 동등
 print(b);                          // Person(firstName: Ted, lastName: Ko, age: 31)
 ```
 
+![Person a 에서 copyWith(age: 31) 로 b 를 만들고 ==로 필드별 비교, toString 으로 문자열을 만드는 과정](@/assets/images/dart-freezed-copy-equality.gif)
+
+> `copyWith` 는 바꾼 필드만 새 값이고 원본 `a` 는 그대로이며, 인자 없이 부르면 `a` 와 동등한 복사본이 나옵니다.
+
 3.0 은 선언 형식에서 breaking change 가 있었습니다. changelog 에는 freezed 클래스가 `abstract` 이거나 `sealed` 이거나, 직접 `_$MyClass` 를 구현해야 한다고 적혀 있습니다. 2.x 에서 `class Person with _$Person` 으로 쓰던 코드는 3.0 으로 올릴 때 `abstract class` 로 바꿔야 합니다. `with _$MyClass` 를 빠뜨린 경우에는 3.0.2 부터 생성 단계에서 오류가 납니다.
 
 3.0 은 factory 생성자 없이 일반 클래스 모양으로도 쓸 수 있는 mixed mode 와 상속, const 가 아닌 기본값 지원도 추가했습니다. 위처럼 factory 로 쓰는 방식은 그대로 유효합니다.
@@ -83,7 +87,11 @@ abstract class Company with _$Company {
 final updated = company.copyWith.director.assistant?.call(name: 'John');
 ```
 
-위 호출은 `Company` 부터 `Director`, `Assistant` 를 각각 복사해서 이어 붙인 새 `Company` 를 돌려줍니다. `assistant` 는 nullable 이라 `?.call` 로 호출하고 값이 null 이면 결과도 null 입니다. 깊은 copyWith 는 3.0.2 의 changelog 에 여러 버그를 고쳤다는 항목이 있습니다.
+![Company 안의 Assistant name 만 John 으로 바꾼 새 Company 가 만들어지고 assistant 가 null 이면 null 이 되는 과정](@/assets/images/dart-freezed-deep-copywith.gif)
+
+> `Company` 부터 `Director`, `Assistant` 를 각각 복사해 이어 붙인 새 `Company` 가 결과입니다.
+
+`assistant` 는 nullable 이라 `?.call` 로 호출하고 값이 null 이면 결과도 null 입니다. 깊은 copyWith 는 3.0.2 의 changelog 에 여러 버그를 고쳤다는 항목이 있습니다.
 
 ## union 과 sealed
 
@@ -104,7 +112,11 @@ String label(LoadState state) => switch (state) {
 };
 ```
 
-결과는 [Dart 3 class modifier 와 sealed](/posts/dart-sealed/) 에서 본 것과 같은 구조입니다. `LoadState` 는 sealed 이므로 switch 표현식은 세 하위 타입을 모두 다뤄야 컴파일됩니다. 새 케이스를 추가하면 분기를 빠뜨린 곳이 컴파일 오류로 드러납니다.
+결과는 [Dart 3 class modifier 와 sealed](/posts/dart-sealed/) 에서 본 것과 같은 구조입니다. `LoadState` 는 sealed 이므로 switch 표현식은 세 하위 타입을 모두 다뤄야 컴파일됩니다.
+
+![sealed LoadState 의 하위 타입이 switch 분기로 들어가고 Empty 를 추가하면 분기가 없어 오류가 되며 JSON 은 runtimeType 으로 하위 타입을 찾는 과정](@/assets/images/dart-freezed-union-sealed.gif)
+
+> 새 케이스를 추가하면 분기를 빠뜨린 곳이 컴파일 오류로 드러납니다.
 
 2.x 에서는 이 분기를 `when`, `map` 이라는 생성 메서드로 했습니다. 3.0 에서는 `map`/`when` 과 그 변형이 제거되었습니다. changelog 는 Dart 에 패턴 매칭이 들어온 뒤로 사용을 권장하지 않던 메서드였다고 설명합니다. 3.0 으로 올릴 때는 `state.when(loading: ..., data: ..., failure: ...)` 호출을 위와 같은 switch 표현식이나 `if (state case Data(:final value))` 로 바꿔야 합니다.
 
@@ -131,7 +143,9 @@ dev_dependencies:
 
 생성 코드는 build_runner 가 만듭니다. 소스를 분석하는 각 빌더(여기서는 freezed 와 json_serializable)가 어노테이션이 붙은 클래스를 찾아 새 파일을 씁니다.
 
-![원본 person.dart 를 build_runner 가 읽고 freezed 와 json_serializable 빌더를 거쳐 person.freezed.dart 와 person.g.dart 를 만드는 흐름](@/assets/images/dart-freezed-codegen-flow.png)
+![person.dart 를 build_runner 가 읽어 freezed, json_serializable 빌더로 person.freezed.dart 와 person.g.dart 를 만들고 part 로 원본에 묶는 흐름](@/assets/images/dart-freezed-codegen-flow.gif)
+
+> `person.dart` 한 파일에서 `person.freezed.dart` 와 `person.g.dart` 두 파일이 만들어집니다.
 
 ```bash
 dart run build_runner build -d
