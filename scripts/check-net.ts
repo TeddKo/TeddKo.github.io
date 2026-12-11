@@ -1426,3 +1426,119 @@ import { fifoFaults, optFaults, REFS } from "../src/viz/vm/lruFrames.ts";
   assert.deepEqual(PROCS.map(p => p[1]), ["음수", "0", "900 이상", "900 이상"]);
   assert.deepEqual(KILL_ORDER, ["캐시 앱 A", "캐시 앱 B"]);
 }
+
+{
+  const a = await import("../src/viz/net/gsjAutoRebase.ts");
+  const o = await import("../src/viz/net/gsjOpLog.ts");
+  const c = await import("../src/viz/net/gsjConflict.ts");
+  const s = await import("../src/viz/net/gsjStacks.ts");
+  assert.deepEqual(a.CHANGE, ["a", "b", "c", "d"]);
+  assert.deepEqual(a.COMMIT_AFTER.map((v, i) => v !== a.COMMIT_BEFORE[i]), [false, true, true, true]);
+  assert.equal(o.REBASE_MOVES, o.REFS.length);
+  const lastSvg = c.viz.scenes().at(-1)!.svg;
+  assert.equal(c.GIT_STOPS.length, c.MOVED.length);
+  assert.equal(c.JJ_CONFLICTS.length, c.MOVED.length);
+  assert.equal(c.GIT_STOPS.filter(Boolean).length, 1);
+  assert.ok(c.JJ_CONFLICTS.every(Boolean));
+  assert.ok(!lastSvg.includes("충돌 해결 "));
+  assert.deepEqual(s.PR_RANGE, [[1, 1], [1, 2], [1, 3]]);
+  assert.equal(s.PRS.length, s.BRANCHES.length - 1);
+}
+
+{
+  const gr = await import("../src/viz/net/gmvrGraph.ts");
+  const ri = await import("../src/viz/net/gmvrRebaseI.ts");
+  const ur = await import("../src/viz/net/gmvrUpdateRefs.ts");
+  const cf = await import("../src/viz/net/gmvrConflict.ts");
+  const ls = await import("../src/viz/net/gmvrLease.ts");
+  const rv = await import("../src/viz/net/gmvrRevert.ts");
+  assert.equal(gr.PARENTS.M.length, 2);
+  assert.equal(gr.PARENTS.S.length, 1);
+  assert.deepEqual(gr.PARENTS["A'"], ["D"]);
+  assert.deepEqual(gr.PARENTS["B'"], ["A'"]);
+  assert.equal(ri.FOLDS.fixup, true);
+  assert.equal(ri.FOLDS.squash, true);
+  assert.equal(ri.FOLDS.pick, false);
+  assert.equal(ri.FOLDS.reword, false);
+  assert.deepEqual(ur.MOVED.rebase, ["c"]);
+  assert.deepEqual(ur.MOVED.updateRefs, ["a", "b", "c"]);
+  assert.deepEqual([ur.PARENTS.a2, ur.PARENTS.b2, ur.PARENTS.c2], [["N"], ["a2"], ["b2"]]);
+  assert.equal(cf.manualConflicts("merge"), 1);
+  assert.equal(cf.manualConflicts("squash"), 1);
+  assert.equal(cf.manualConflicts("rebase"), cf.COMMITS);
+  assert.equal(cf.manualConflicts("rerere"), 1); // 시험 merge 에서 푼 한 번만 직접 푼다
+  assert.deepEqual(rv.PARENTS.M, ["C", "f2"]);
+  assert.deepEqual(rv.REMERGE, ["f3"]);
+  assert.ok(ls.lease("Q", "Q"));
+  assert.ok(!ls.lease("T", "Q"));
+  assert.ok(ls.lease("T", "T"));
+  assert.ok(!ls.includes("T", ["Q", "L"]));
+  assert.ok(ls.includes("Q", ["Q", "L"]));
+  for (const m of [gr, ri, ur, cf, ls, rv]) {
+    const sc = m.viz.scenes();
+    assert.ok(sc.length >= 4 && sc.length <= 7);
+    for (const s of sc) assert.equal(s.steps![s.steps!.length - 1], s.svg);
+  }
+}
+
+{
+  const b = await import("../src/viz/net/gflBranches.ts");
+  const h = await import("../src/viz/net/gflHotfix.ts");
+  const t = await import("../src/viz/net/gflTimeline.ts");
+  assert.deepEqual(b.ROUTES["feature/login"], { from: "develop", to: ["develop"] });
+  assert.deepEqual(b.ROUTES["release/1.0"], { from: "develop", to: ["main", "develop"] });
+  assert.deepEqual(b.ROUTES["hotfix/1.0.1"], { from: "main", to: ["main", "develop"] });
+  assert.deepEqual(h.LEFT_MERGE, { newMainCommits: 1, unreleasedInAncestors: 2 });
+  assert.deepEqual(t.MERGE_TARGETS, ["d1", "m1", "d2", "m2", "d3"]);
+}
+
+{
+  const sn = await import("../src/viz/net/lsduSnapshot.ts");
+  const ct = await import("../src/viz/net/lsduCounter.ts");
+  assert.deepEqual(sn.RUN.map(r => r.server), [0, 1]);
+  assert.ok(sn.RUN.every(r => r.to === r.from + 1));
+  assert.equal(sn.RUN[1].from, sn.RUN[0].to);
+  assert.equal(sn.RUN[0].from, 0);
+  assert.deepEqual(ct.LANES.map(l => l.trips), [true, true, true, false]);
+}
+
+{
+  const names = ["rvsCompare", "rvsCompiler", "rvsZoneless", "rvsReactivity"];
+  for (const n of names) {
+    const { viz } = await import(`../src/viz/net/${n}.ts`);
+    const sc = viz.scenes();
+    assert.ok(sc.length >= 4 && sc.length <= 7);
+    for (const s of sc) {
+      assert.ok(s.steps && s.steps.length > 1);
+      assert.equal(s.steps[s.steps.length - 1], s.svg);
+    }
+  }
+}
+
+{
+  const d = await import("../src/viz/net/vfcDeploy.ts");
+  assert.equal(d.SRC.filter(s => s.kind === "prod").length, 1);
+  assert.deepEqual(d.urlsAt(1), { prod: [1], prev: [] });
+  assert.deepEqual(d.urlsAt(d.SRC.length), { prod: [1], prev: [2] });
+  assert.deepEqual([d.BRANCH.from, d.BRANCH.to], [2, 3]);
+}
+
+{
+  const mf = await import("../src/viz/net/spaMpaFlow.ts");
+  const rt = await import("../src/viz/net/spaRouter.ts");
+  const fp = await import("../src/viz/net/spaFirstPaint.ts");
+  assert.deepEqual(mf.STATE.mpaAfter, [0, 0]);
+  assert.deepEqual(mf.STATE.spaAfter, mf.STATE.before);
+  const r = rt.route();
+  assert.equal(r.afterPush.len, 2);
+  assert.equal(r.afterPush.cur, 1);
+  assert.equal(r.afterBack.len, 2);
+  assert.equal(r.afterBack.cur, 0);
+  const end = (s: { x: number; w: number }[]) => s[s.length - 1].x + s[s.length - 1].w;
+  assert.equal(fp.SPA_SEGS[1].w, fp.SSR_SEGS[1].w);
+  assert.equal(end(fp.SPA_SEGS), fp.SPA_SHOWN);
+  assert.equal(fp.SSR_SEGS[0].x + fp.SSR_SEGS[0].w, fp.SSR_SHOWN);
+  assert.equal(end(fp.SSR_SEGS), fp.SSR_LIVE);
+  assert.equal(fp.SSR_LIVE, fp.SPA_SHOWN);
+  assert.ok(fp.SSR_SHOWN < fp.SSR_LIVE);
+}

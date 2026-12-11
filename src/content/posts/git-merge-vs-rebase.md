@@ -64,7 +64,9 @@ squash merge 는 `git merge --squash feature` 후 `git commit` 입니다. 문서
 * 0000000 O
 ```
 
-![같은 출발 상태에서 merge 는 부모가 둘인 M 커밋을 만들고, rebase 는 A 와 B 를 D 위에 A' 와 B' 로 다시 만들어 한 줄로 이으며, squash merge 는 A 와 B 의 변경을 합친 커밋 S 하나만 main 에 붙인다](@/assets/images/git-merge-vs-rebase-graph.png)
+![같은 출발 상태에서 merge 는 부모가 둘인 M 커밋, rebase 는 A', B' 로 다시 만든 한 줄, squash merge 는 커밋 S 하나가 생기는 모습](@/assets/images/git-merge-vs-rebase-graph.gif)
+
+> 같은 A, B 의 변경이라도 merge 는 합류 지점을, rebase 는 새 해시의 한 줄을, squash 는 커밋 하나를 history 에 남깁니다.
 
 ## fast-forward 와 --no-ff
 
@@ -96,7 +98,11 @@ git commit --fixup=a1a1a1a
 git rebase -i --autosquash main
 ```
 
-`fixup! 로그인 화면 추가` 같은 제목의 커밋이 생기고, `--autosquash` 는 이런 커밋을 대상 커밋 바로 뒤로 옮겨서 `fixup` 으로 바꿔 줍니다. `rebase.autoSquash` 를 `true` 로 두면 `-i` 에서 기본 동작이 됩니다. 리뷰어가 보는 중간 커밋을 지저분하게 만들지 않고 수정을 얹을 수 있어서 편합니다.
+`rebase.autoSquash` 를 `true` 로 두면 `-i` 에서 기본 동작이 됩니다.
+
+![rebase -i 에서 pick, fixup, reword 가 적용되는 모습과 fixup! 커밋이 autosquash 로 대상 a1a1a1a 뒤로 옮겨져 합쳐지는 과정](@/assets/images/git-merge-vs-rebase-interactive.gif)
+
+> 리뷰 반영 커밋을 fixup! 으로 쌓아 두었다가 autosquash 로 합치면, 리뷰어가 보는 중간 커밋이 지저분해지지 않습니다.
 
 ## 스택 PR 과 --update-refs
 
@@ -109,7 +115,11 @@ git switch c
 git rebase -i --update-refs main
 ```
 
-todo 목록에 `update-ref refs/heads/a`, `update-ref refs/heads/b` 같은 줄이 끼어 나오고, 끝나면 세 브랜치가 모두 새 main 위로 옮겨 가 있습니다. `rebase.updateRefs` 를 `true` 로 두면 기본값이 됩니다. 스택 구조로 일하는 입장에서는 이 옵션을 알고 나서 손이 훨씬 덜 갑니다. 다만 브랜치를 옮기고 나면 각각 원격에 force push 해야 한다는 점은 그대로입니다.
+todo 목록에 `update-ref refs/heads/a`, `update-ref refs/heads/b` 같은 줄이 끼어 나옵니다. `rebase.updateRefs` 를 `true` 로 두면 기본값이 됩니다. 스택 구조로 일하는 입장에서는 이 옵션을 알고 나서 손이 훨씬 덜 갑니다.
+
+![스택 PR 에서 c 만 rebase 하면 a, b 가 옛 커밋에 남고 --update-refs 는 a, b, c 를 함께 옮기며, 옮긴 브랜치는 각각 force push 하는 과정](@/assets/images/git-merge-vs-rebase-update-refs.gif)
+
+> 한 번의 `rebase -i --update-refs` 로 스택 전체가 같이 옮겨 가서, 브랜치마다 `rebase --onto` 를 돌릴 일이 줄어듭니다.
 
 ## pull 도 merge 이거나 rebase 입니다
 
@@ -124,7 +134,7 @@ git config --global pull.rebase true
 
 ## 충돌은 어떻게 다른가
 
-merge 는 양쪽 끝점만 비교해서 한 번에 충돌을 보여 줍니다. 최종 결과만 맞으면 됩니다. rebase 는 커밋을 하나씩 다시 적용하기 때문에, 같은 줄을 여러 커밋이 건드렸다면 **같은 지점의 충돌을 커밋마다 반복해서** 만날 수 있습니다. 커밋이 열 개인 브랜치에서 한 파일이 계속 부딪히면 꽤 지칩니다.
+merge 는 양쪽 끝점만 비교하니 최종 결과만 맞으면 됩니다. rebase 는 커밋을 하나씩 다시 적용하기 때문에, 같은 줄을 여러 커밋이 건드렸다면 **같은 지점의 충돌을 커밋마다 반복해서** 만날 수 있습니다. 커밋이 열 개인 브랜치에서 한 파일이 계속 부딪히면 꽤 지칩니다.
 
 그럴 때를 위해 `rerere`(reuse recorded resolution)가 있습니다. 충돌을 해결한 방식을 기록해 두었다가 같은 충돌이 다시 나오면 자동으로 적용해 줍니다.
 
@@ -134,7 +144,9 @@ git config rerere.enabled true
 
 켜 두면 `merge`, `commit`, `rebase` 가 알아서 호출합니다. 적용 결과는 작업 트리에만 반영되고 인덱스는 건드리지 않아서, `git diff` 로 확인하고 `git add` 해야 합니다. 문서가 드는 대표 사례는 긴 topic 브랜치에서 최신 main 으로 시험 삼아 merge 해 충돌을 풀어 둔 뒤 그 merge 를 버리고, 나중에 같은 충돌을 rebase 에서 다시 만나는 경우입니다. 오래 사는 브랜치를 rebase 로 따라가게 한다면 켜 둘 가치가 있습니다.
 
-squash 쪽이 편한 이유도 여기서 보입니다. 열 커밋이 아니라 합쳐진 결과 하나만 기준 브랜치와 맞추면 되니 충돌을 한 번만 풉니다.
+![같은 줄을 여러 커밋이 고쳤을 때 merge 와 squash 는 충돌을 한 번, rebase 는 커밋마다 다시 만날 수 있고, rerere 는 시험 merge 에서 푼 충돌을 나중 rebase 에 자동 적용하는 과정](@/assets/images/git-merge-vs-rebase-conflict.gif)
+
+> squash 쪽이 편한 이유는 여러 커밋이 아니라 합쳐진 결과 하나만 기준 브랜치와 맞추면 되기 때문입니다.
 
 ## 황금률: 공유한 history 는 다시 쓰지 않는다
 
@@ -161,6 +173,10 @@ git config --global push.useForceIfIncludes true
 
 `push.useForceIfIncludes` 를 켜 두면 매번 붙이지 않아도 됩니다. 문서에 따르면 `--force-with-lease=<ref>:<expect>` 처럼 기대값을 직접 준 경우에는 이 옵션이 아무 일도 하지 않습니다.
 
+![force push 의 --force-with-lease 가 원격 끝과 내 기록을 비교해 덮어쓰거나 거절하고, 자동 fetch 로 뚫리는 경우를 --force-if-includes 가 reflog 로 막는 과정](@/assets/images/git-merge-vs-rebase-force-lease.gif)
+
+> 기록과 같다는 사실만으로는 부족해서, 로컬 reflog 로 통합 여부까지 봐야 자동 fetch 가 만든 구멍이 막힙니다.
+
 ## bisect, blame, revert
 
 rebase 로 정리한 선형 history 는 커밋 하나가 곧 변경 하나라서 `git bisect` 로 범인을 좁히기 쉽고, 결함이 있는 커밋만 `git revert` 하면 됩니다. 다만 rebase 로 쌓은 커밋 중간이 빌드되지 않는 상태라면 bisect 가 엉뚱한 곳에서 멈춥니다. 커밋마다 빌드가 되도록 정리하는 습관이 같이 가야 합니다.
@@ -172,6 +188,10 @@ git revert -m 1 e5e5e5e
 ```
 
 부모 번호는 1 부터 시작하고, 보통은 합치기 전의 main 쪽인 1 을 줍니다. 문서에는 한 가지 더 중요한 경고가 있습니다. merge 를 revert 하면 그 merge 로 들어온 변경을 앞으로 원하지 않는다고 선언하는 셈이라, 이후 같은 브랜치를 다시 merge 해도 되돌린 merge 의 조상이 아닌 커밋의 변경만 들어옵니다. 고친 뒤 다시 합치려면 revert 자체를 revert 하는 식으로 풀어야 해서, 처음 겪으면 꽤 당황스럽습니다.
+
+![feature 를 merge 한 M 을 revert 하면 f1, f2 변경이 빠지고, 고쳐서 다시 merge 해도 f3 만 들어오며, revert 를 revert 해서 푸는 과정](@/assets/images/git-merge-vs-rebase-revert.gif)
+
+> 되돌린 merge 의 변경은 다시 합쳐도 저절로 돌아오지 않아서, revert 의 revert 가 필요해집니다.
 
 squash merge 는 반대로 revert 가 제일 쉽습니다. 커밋 하나만 되돌리면 PR 전체가 사라집니다. 그 대신 `git blame` 으로 한 줄의 이력을 따라가면 "feature 작업 전체"라는 큰 커밋에 닿고, 세부 의도를 알아내려면 PR 설명을 열어야 합니다. 커밋 메시지에 PR 번호와 요약을 잘 남기는 팀이면 크게 문제되지 않습니다.
 

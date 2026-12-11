@@ -188,7 +188,6 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
   "server-monorepo-speed": () => import("./net/SmonoSpeed.svelte"),
   "server-monorepo-affected": () => import("./net/SmonoAffected.svelte"),
   "server-monorepo-codeowners": () => import("./net/SmonoCodeowners.svelte"),
-  "gitflow-timeline": () => import("./git/GitFlow.svelte"),
   "apache-kafka-partition-log": () => import("./net/KafkaLog.svelte"),
   "apache-kafka-acks": () => import("./net/KafkaAcks.svelte"),
   "apache-kafka-consumer-group": () => import("./net/KafkaGroup.svelte"),
@@ -444,4 +443,48 @@ export const registry: Record<string, () => Promise<{ default: Component }>> = {
     import("./net/VmpgMultilevel.svelte"),
   "virtual-memory-and-paging-fault": () => import("./net/VmpgFault.svelte"),
   "virtual-memory-and-paging-lmkd": () => import("./net/VmpgLmkd.svelte"),
+  "git-alternatives-sapling-jujutsu-working-copy": () =>
+    import("./net/GsjWorkingCopy.svelte"),
+  "git-alternatives-sapling-jujutsu-auto-rebase": () =>
+    import("./net/GsjAutoRebase.svelte"),
+  "git-alternatives-sapling-jujutsu-operation-log": () =>
+    import("./net/GsjOpLog.svelte"),
+  "git-alternatives-sapling-jujutsu-conflict": () =>
+    import("./net/GsjConflict.svelte"),
+  "git-alternatives-sapling-jujutsu-stacks": () =>
+    import("./net/GsjStacks.svelte"),
+  "git-merge-vs-rebase-graph": () => import("./net/GmvrGraph.svelte"),
+  "git-merge-vs-rebase-interactive": () => import("./net/GmvrRebaseI.svelte"),
+  "git-merge-vs-rebase-update-refs": () =>
+    import("./net/GmvrUpdateRefs.svelte"),
+  "git-merge-vs-rebase-conflict": () => import("./net/GmvrConflict.svelte"),
+  "git-merge-vs-rebase-force-lease": () => import("./net/GmvrLease.svelte"),
+  "git-merge-vs-rebase-revert": () => import("./net/GmvrRevert.svelte"),
+  "gitflow-timeline": () => import("./net/GflTimeline.svelte"),
+  "gitflow-branches": () => import("./net/GflBranches.svelte"),
+  "gitflow-no-ff": () => import("./net/GflNoFf.svelte"),
+  "gitflow-release": () => import("./net/GflRelease.svelte"),
+  "gitflow-hotfix": () => import("./net/GflHotfix.svelte"),
+  "gitflow-flows": () => import("./net/GflFlows.svelte"),
+  "laravel-and-server-driven-ui-livewire-snapshot": () =>
+    import("./net/LsduSnapshot.svelte"),
+  "laravel-and-server-driven-ui-http-pieces": () =>
+    import("./net/LsduPieces.svelte"),
+  "laravel-and-server-driven-ui-connected": () =>
+    import("./net/LsduConnected.svelte"),
+  "laravel-and-server-driven-ui-counter-trips": () =>
+    import("./net/LsduCounter.svelte"),
+  "laravel-and-server-driven-ui-blazor-modes": () =>
+    import("./net/LsduBlazorModes.svelte"),
+  "react-vue-svelte-rendering": () => import("./net/RvsCompare.svelte"),
+  "react-vue-svelte-compiler": () => import("./net/RvsCompiler.svelte"),
+  "react-vue-svelte-zoneless": () => import("./net/RvsZoneless.svelte"),
+  "react-vue-svelte-reactivity": () => import("./net/RvsReactivity.svelte"),
+  "vercel-frontend-cloud-deploy": () => import("./net/VfcDeploy.svelte"),
+  "vercel-frontend-cloud-request": () => import("./net/VfcRequest.svelte"),
+  "vercel-frontend-cloud-fluid": () => import("./net/VfcFluid.svelte"),
+  "vercel-frontend-cloud-storage": () => import("./net/VfcStorage.svelte"),
+  "what-is-spa-flow": () => import("./net/SpaMpaFlow.svelte"),
+  "what-is-spa-router": () => import("./net/SpaRouter.svelte"),
+  "what-is-spa-first-paint": () => import("./net/SpaFirstPaint.svelte"),
 };

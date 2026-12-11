@@ -15,15 +15,21 @@ tags:
 
 그래서 git 을 대체하거나 그 위에 얹히는 도구들이 어떻게 같은 문제를 푸는지 정리해 봤습니다. 크게 둘로 나뉩니다. 저장소 모델 자체를 바꾼 **Jujutsu 와 Sapling**, 그리고 git 은 그대로 두고 스택 관리만 덧씌우는 **Graphite, ghstack, git-branchless** 입니다.
 
-## 같은 작업을 세 가지 방식으로 보면
+## git 의 모델에서 바뀌는 세 가지
 
 git 의 모델은 익숙합니다. 인덱스가 있고, 브랜치가 커밋을 가리키고, 지금 어느 브랜치에 있는지가 중요합니다. Jujutsu 는 여기서 세 가지를 바꿨습니다.
 
 - **작업 디렉터리가 곧 커밋입니다.** 파일을 고치면 대부분의 `jj` 명령이 그 변경을 자동으로 커밋으로 만들어 이전 working-copy 커밋을 대체합니다. 인덱스(staging area)는 없고 stash 도 필요가 없어집니다.
-- **change ID 가 커밋 ID 와 따로 있습니다.** 커밋을 재작성하면 해시(commit ID)는 새로 나오지만 change ID 는 보통 그대로입니다. rebase 하고 amend 해도 "이 변경"을 같은 이름으로 계속 가리킬 수 있습니다.
+- **change ID 가 커밋 ID 와 따로 있습니다.** change ID 는 보통 그대로이고, 커밋을 재작성하면 해시(commit ID)는 새로 나옵니다.
 - **하위 커밋을 고치면 자손이 자동으로 rebase 됩니다.** 브랜치(jj 에서는 bookmark)도, 작업 중인 커밋도 같이 따라갑니다.
 
-![git 은 인덱스와 브랜치가 커밋을 가리키는 구조이고, jj 는 작업 디렉터리 자체가 커밋이라 change ID 가 재작성 뒤에도 유지되고 자손이 자동으로 rebase 되며 operation log 가 모든 변경을 기록한다. 스택 도구는 브랜치와 PR 이 사슬로 이어진 구조를 git 위에서 관리한다](@/assets/images/git-alternatives-sapling-jujutsu-model.png)
+![git 은 변경이 작업 트리와 인덱스를 거쳐 새 커밋이 되고 이름표가 옮겨 가며, jj 는 인덱스 없이 변경이 작업 디렉터리 커밋 @ 에 담기고 commit ID 가 바뀐다](@/assets/images/git-alternatives-sapling-jujutsu-working-copy.gif)
+
+> `git add` 로 인덱스에 올리는 단계가 jj 에는 없습니다.
+
+![jj 에서 b 를 고치면 commit ID 만 새로 나오고 c 와 d 가 자동으로 다시 만들어지며, change ID 로 가리키면 새 b 를 따라간다](@/assets/images/git-alternatives-sapling-jujutsu-auto-rebase.gif)
+
+> commit ID 로 가리키면 옛 b 에 남고, change ID 로 가리키면 새 b 를 따라갑니다.
 
 jj 문서가 스스로 밝히는 영감의 출처가 재미있습니다. 인덱스 없음, revset, 익명 브랜치는 Mercurial 과 Sapling 에서, 충돌을 일급 객체로 다루는 건 Darcs 에서 가져왔다고 합니다. 자동 rebase 에 대해서는 `git rebase --update-refs` 와 `git rerere` 를 설계 차원에서 합쳐 놓은 것이라고 설명합니다. 제가 앞 글에서 손으로 하던 일을 기본 동작으로 넣은 셈입니다.
 
@@ -39,9 +45,17 @@ jj 문서가 스스로 밝히는 영감의 출처가 재미있습니다. 인덱�
 
 ### 충돌과 undo
 
-jj 에서는 **충돌이 커밋에 기록됩니다.** rebase 가 충돌을 만들어도 명령은 성공하고, 충돌 상태가 그 커밋에 남습니다. `git rebase --continue` 같은 중간 상태가 없습니다. 충돌 난 커밋을 체크아웃해 풀고 amend 하면 그 해결이 자손 커밋으로 전파됩니다. 문서가 `git rerere` 의 대부분 용도를 대신한다고 설명하는 이유입니다. 지금 풀기 싫으면 충돌을 둔 채 다른 일을 해도 됩니다. rebase 도중 같은 지점에서 커밋마다 충돌을 다시 푸는 지루함이 이 구조에서는 사라집니다.
+jj 에서는 **충돌이 커밋에 기록됩니다.** 그래서 `git rebase --continue` 같은 중간 상태가 없고, 문서는 충돌과 그 해결이 함께 rebase 되므로 이것이 `git rerere` 의 대부분 용도를 대신한다고 설명합니다. 지금 풀기 싫으면 충돌을 둔 채 다른 일을 해도 됩니다. rebase 도중 같은 지점에서 커밋마다 충돌을 다시 푸는 지루함이 이 구조에서는 사라집니다.
 
-undo 는 operation log 가 맡습니다. reflog 가 ref 하나씩의 이력이라면 operation log 는 모든 ref 의 변경을 한 번에 원자적으로 기록합니다. 그래서 `jj undo` 한 번으로 방금 한 명령 전체를 되돌리고, `jj redo` 로 다시 적용하며, `jj op revert` 로 최근이 아닌 operation 도 되돌릴 수 있습니다. git 에는 대응하는 명령이 없다고 jj 의 명령 대조표에도 적혀 있습니다. rebase 가 이상하게 끝났을 때 reflog 에서 해시를 찾아 `reset --hard` 하던 경험이 있다면 이 차이가 크게 다가옵니다.
+![main 위로 b, c, d 를 rebase 할 때 b 가 충돌하면 git 은 b' 에서 멈춰 풀고 c', d' 는 그대로 적용되며, jj 는 끝까지 옮겨 b, c, d 가 충돌로 표시되고 b 를 풀면 함께 풀린다](@/assets/images/git-alternatives-sapling-jujutsu-conflict.gif)
+
+> rebase 가 충돌을 만들어도 명령은 성공하고, 충돌 상태가 그 커밋에 남습니다. 충돌 난 커밋을 체크아웃해 풀고 amend 하면 그 충돌을 물려받은 자손 커밋의 충돌도 함께 풀립니다.
+
+undo 는 operation log 가 맡습니다. reflog 가 ref 하나씩의 이력이라면 operation log 는 모든 ref 의 변경을 한 번에 원자적으로 기록합니다. `jj undo` 와 `jj op revert` 는 git 에 대응하는 명령이 없다고 jj 의 명령 대조표에 적혀 있고, `jj op revert` 로는 최근이 아닌 operation 도 되돌릴 수 있습니다.
+
+![rebase 로 ref 세 개가 움직이면 reflog 는 ref 마다, operation log 는 하나로 기록하고, jj undo 와 redo 는 세 ref 를 함께 되돌리고 되살린다](@/assets/images/git-alternatives-sapling-jujutsu-operation-log.gif)
+
+> reflog 로는 ref 마다 따로 되돌려야 하던 일이 operation 하나를 되돌리는 일이 됩니다.
 
 ## Sapling
 
@@ -54,17 +68,20 @@ Git 저장소와 쓰는 방식은 두 가지입니다. `git clone` 으로 만든
 개념은 이렇습니다.
 
 - 작업 중인 커밋은 **smartlog**(`sl` 만 입력해도 나옵니다)로 한눈에 봅니다. 아직 push 하지 않은 커밋과 main 의 위치, 그 사이의 그래프를 보여 줍니다.
-- 스택 중간 커밋은 `rebase -i` 대신 그 커밋으로 `sl goto` 한 뒤 `sl amend`, `sl split`, `sl fold` 를 하면 됩니다. 위쪽 커밋은 자동으로 restack 됩니다. `sl absorb` 는 작업 중인 변경을 스택의 알맞은 커밋으로 흡수시킵니다.
-- 커밋을 amend 하거나 rebase 하면 새 커밋이 옛 커밋에서 왔다는 기록이 남습니다. 스택 아래쪽 커밋이 서버에서 rebase 되어 main 에 들어가도, Sapling 이 로컬 1번 커밋이 main 의 X 가 됐다는 걸 알고 나머지를 자동으로 얹어 줍니다.
+- 스택 중간 커밋은 `rebase -i` 대신 그 커밋으로 `sl goto` 한 뒤 `sl amend`, `sl split`, `sl fold` 를 하면 됩니다. `sl absorb` 는 작업 중인 변경을 스택의 알맞은 커밋으로 흡수시킵니다.
 - 되돌리기는 `sl uncommit`, `sl unamend`, `sl unhide`, `sl undo` 로 나뉘어 있습니다.
 
-GitHub 와는 `sl pr submit --stack` 으로 스택의 커밋마다 PR 을 만들거나 갱신합니다. 단, 각 PR 이 자기 커밋과 그 아래 모든 커밋을 포함하는 **겹치는** PR 이 됩니다. GitHub PR 화면에서는 이상하게 보이기 때문에 문서는 리뷰어가 ReviewStack(reviewstack.dev)을 쓰라고 권합니다. PR 주소의 도메인만 바꾸면 스택으로 보여 주는 도구입니다. 문서는 스스로 GitHub 의 PR UI 만큼 기능이 많거나 검증되지 않았다고 밝힙니다. 반대로 `sl push --to remote/branch` 로 브랜치만 올리고 GitHub 웹에서 PR 을 만드는 방법도 있는데, 그러면 브랜치당 PR 하나입니다.
+GitHub 에서는 스택의 커밋마다 **겹치는** PR 이 올라가 GitHub PR 화면에서는 이상하게 보이기 때문에 문서는 리뷰어가 ReviewStack(reviewstack.dev)을 쓰라고 권합니다. PR 주소의 도메인만 바꾸면 스택으로 보여 주는 도구입니다. 문서는 스스로 GitHub 의 PR UI 만큼 기능이 많거나 검증되지 않았다고 밝힙니다. 반대로 `sl push --to remote/branch` 로 브랜치만 올리고 GitHub 웹에서 PR 을 만드는 방법도 있는데, 그러면 브랜치당 PR 하나입니다.
 
 ## git 위에 얹는 스택 도구들
 
 저장소 모델을 바꾸는 게 부담스러우면 git 은 두고 스택 관리만 맡기는 선택지가 있습니다.
 
-**Graphite CLI(`gt`)** 는 브랜치 사이의 부모 관계를 기억하고 있다가 restack 합니다. `gt create` 로 현재 브랜치 위에 새 브랜치를 쌓고, `gt modify` 로 amend 하면 자손이 자동으로 restack 되며, `gt submit --stack` 이 스택 전체를 force push 하면서 PR 을 만들거나 갱신합니다. `gt sync` 는 trunk 를 당기고 머지된 브랜치를 정리하면서 restack 합니다. `gt undo` 도 있어서 Graphite 가 한 변경을 되돌릴 수 있습니다. 대상은 GitHub PR 이고, CLI 설치 뒤 인증 단계가 따로 있습니다. 내부는 평범한 git 브랜치라 팀원이 Graphite 를 쓰는지 몰라도 PR 은 정상으로 보입니다.
+**Graphite CLI(`gt`)** 는 브랜치 사이의 부모 관계를 기억하고 있다가 restack 합니다. 스택을 올릴 때는 force push 를 쓰고, `gt undo` 도 있어서 Graphite 가 한 변경을 되돌릴 수 있습니다. 대상은 GitHub PR 이고, CLI 설치 뒤 인증 단계가 따로 있습니다. 내부는 평범한 git 브랜치라 팀원이 Graphite 를 쓰는지 몰라도 PR 은 정상으로 보입니다.
+
+![Sapling 은 amend 뒤 2', 3' 이 새 커밋이 되고 겹치는 PR 이 ReviewStack 에서 나뉘며, Graphite 는 gt modify, gt submit --stack, gt sync 로 브랜치마다 PR 을 관리한다](@/assets/images/git-alternatives-sapling-jujutsu-stacks.gif)
+
+> Sapling 은 PR 이 겹치고 Graphite 는 브랜치마다 PR 이 하나라서, 아래를 고치면 둘 다 위가 다시 만들어져도 올라가는 모양이 다릅니다.
 
 **ghstack** 은 Python 도구로 커밋 하나당 PR 하나를 만듭니다. 스택 커밋을 준비하고 `ghstack` 을 실행하면 PR 이 생기고, 커밋을 고친 뒤 다시 실행하면 갱신됩니다. 중간 커밋 수정은 `git rebase -i` 로 합니다. 역시 GitHub 전용이고 `.ghstackrc` 에 토큰을 넣어야 합니다.
 
