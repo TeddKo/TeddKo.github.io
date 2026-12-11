@@ -15,6 +15,18 @@ import { viz as s2Bg } from "../src/viz/net/s2wmBgService.ts";
 import { viz as s2Exact } from "../src/viz/net/s2wmExactAlarm.ts";
 import { viz as s2Work } from "../src/viz/net/s2wmWork.ts";
 import { viz as s2Choice, BUCKETS, TASKS } from "../src/viz/net/s2wmChoice.ts";
+import { HASH, SLOT } from "../src/viz/net/hashtBucketIndex.ts";
+import { TREEIFY, MIN_CAP, UNTREEIFY, DEPTH, EDGES, MOVED } from "../src/viz/net/hashtTreeify.ts";
+import { slotOf, ID_A, ID_B, FROM, TO } from "../src/viz/net/hashtMutableKey.ts";
+import { KEYS as CH_KEYS, AFTER, COLLIDED } from "../src/viz/net/hashtChaining.ts";
+import { KEYS as PR_KEYS, PROBES, FINAL, WIPED, CLUSTER } from "../src/viz/net/hashtProbing.ts";
+import { KEYS as RS_KEYS, NEW, THRESH, MOVES } from "../src/viz/net/hashtResize.ts";
+import { events as stackEvents } from "../src/viz/net/stqStack.ts";
+import { events as queueEvents } from "../src/viz/net/stqCircular.ts";
+import { simulate as driftSim } from "../src/viz/net/stqDrift.ts";
+import { trace as bracketTrace } from "../src/viz/net/stqBrackets.ts";
+import { simulate as undoSim, OPS as UNDO_OPS } from "../src/viz/net/stqUndo.ts";
+import { trace as bfsTrace } from "../src/viz/net/stqBfs.ts";
 
 {
   const peak = (p: "rr" | "lc") => simulate(p)[8].peaks;
@@ -1001,4 +1013,192 @@ import { viz as s2Choice, BUCKETS, TASKS } from "../src/viz/net/s2wmChoice.ts";
   const { FILES, CONE, sparseWritten } = await import("../src/viz/net/scionPartial.ts");
   assert.equal(FILES.length, 12);
   assert.deepEqual(sparseWritten(FILES, CONE), ["feature-a/f1", "feature-a/f2", "feature-a/f3"]);
+}
+
+{
+  assert.deepEqual([HASH, SLOT], [3105, 1]);
+}
+
+{
+  assert.deepEqual(CH_KEYS, [12, 5, 20, 13, 7, 28]);
+  assert.deepEqual(AFTER[AFTER.length - 1][4], [12, 20, 28]);
+  assert.deepEqual(COLLIDED, [false, false, true, true, false, true]);
+}
+
+{
+  assert.deepEqual(PR_KEYS, [12, 5, 20, 13, 7, 28]);
+  assert.deepEqual(PROBES[2], [4, 5, 6]);
+  assert.deepEqual(PROBES[5], [4, 5, 6, 7, 0, 1]);
+  assert.deepEqual(FINAL, [7, 28, null, null, 12, 5, 20, 13]);
+  assert.equal(WIPED[6], null);
+  assert.equal(CLUSTER, 6);
+}
+
+{
+  assert.deepEqual([TREEIFY, MIN_CAP, UNTREEIFY], [8, 64, 6]);
+  assert.equal(DEPTH.length - MOVED.length, UNTREEIFY);
+  assert.equal(EDGES.length, DEPTH.length - 1);
+}
+
+{
+  assert.deepEqual([slotOf(ID_A), slotOf(ID_B)], [(1 ^ (1 >>> 16)) & 15, (2 ^ (2 >>> 16)) & 15]);
+  assert.deepEqual([FROM, TO], [1, 2]);
+}
+
+{
+  assert.deepEqual(RS_KEYS, [8, 5, 12, 3]);
+  assert.deepEqual(THRESH, [3, 6]);
+  assert.equal(NEW.length, 8);
+  assert.deepEqual(MOVES.filter((m) => m.key === 8 || m.key === 12).map((m) => m.to), [0, 4]);
+}
+
+{
+  const { heapify, INPUT } = await import("../src/viz/net/heapqHeapify.ts");
+  assert.deepEqual(heapify(INPUT).out, [1, 2, 3, 7, 9, 8, 4]);
+  assert.equal(heapify(INPUT).moves.length, 4);
+}
+
+{
+  const { topK, STREAM, K } = await import("../src/viz/net/heapqTopk.ts");
+  const r = topK(STREAM, K);
+  assert.deepEqual([...r.heap].sort((a, b) => b - a), [9, 8, 7]);
+  assert.deepEqual(r.log.map(l => l.evicted), [null, null, null, 2, 4, 3]);
+}
+
+{
+  const { TREE, parent, left, right, height } = await import("../src/viz/net/heapqArrayIndex.ts");
+  assert.deepEqual([parent(1), left(1), right(1)], [0, 3, 4]);
+  assert.equal(height(TREE.length), 2);
+}
+
+{
+  const { hopsTo, ARRAY_STEPS } = await import("../src/viz/net/llistIndex.ts");
+  assert.equal(hopsTo(3), 3);
+  assert.equal(ARRAY_STEPS, 1);
+}
+
+{
+  const { SINGLY_VISITS, DOUBLY_VISITS } = await import("../src/viz/net/llistTypes.ts");
+  assert.equal(SINGLY_VISITS, 2);
+  assert.equal(DOUBLY_VISITS, 0);
+}
+
+{
+  const { ORDER, WRONG } = await import("../src/viz/net/llistInsert.ts");
+  assert.deepEqual(ORDER, [10, 20, 30, 40]);
+  assert.deepEqual(WRONG, [10, 20, 30]);
+}
+
+{
+  const { HEAD_END, FINAL } = await import("../src/viz/net/llistReverse.ts");
+  assert.equal(HEAD_END, 4);
+  assert.deepEqual(FINAL, [0, 1, 2, 3]);
+}
+
+{
+  const { MEET_ROUND, MEET_NODE, ENTRY_NODE, CHIPS } = await import("../src/viz/net/llistCycle.ts");
+  assert.equal(MEET_ROUND, 6);
+  assert.equal(MEET_NODE, 7);
+  assert.equal(ENTRY_NODE, 3);
+  assert.deepEqual(CHIPS, { a: 2, b: 4, L: 6 });
+  assert.equal((CHIPS.a + CHIPS.b) % CHIPS.L, 0);
+}
+
+{
+  const { ARRAY_MISSES, LIST_MISSES } = await import("../src/viz/net/llistCache.ts");
+  assert.equal(ARRAY_MISSES, 2);
+  assert.equal(LIST_MISSES, 8);
+}
+
+{
+  const { LOOP_STEPS, ITER_STEPS, ITER_LEFT, stepsOf } = await import("../src/viz/net/llistGetLoop.ts");
+  assert.equal(stepsOf(3), 3);
+  assert.equal(stepsOf(6), 1);
+  assert.equal(LOOP_STEPS, 12);
+  assert.equal(ITER_STEPS, 7);
+  assert.deepEqual(ITER_LEFT, [1, 3]);
+}
+
+{
+  const ev = stackEvents();
+  assert.deepEqual(ev.map((e) => e.kind + e.v), ["push4", "push7", "push2", "pop2", "push9", "pop9", "pop7"]);
+  const q = queueEvents();
+  assert.equal(q.length, 10);
+  assert.deepEqual(q[q.length - 1].head, [2, 2]);
+  assert.equal(q[q.length - 1].size, 6);
+  const d = driftSim();
+  assert.equal(d[2].moves, 6);
+  assert.equal(d[5].full, true);
+  assert.equal(d[4].tail, 6);
+}
+
+{
+  assert.equal(bracketTrace("{[()]}").ok, true);
+  const bad = bracketTrace("([)]");
+  assert.equal(bad.ok, false);
+  assert.deepEqual(bad.events[bad.events.length - 1], { kind: "fail", i: 2, ch: ")", top: "[", open: 1 });
+  const u = undoSim(UNDO_OPS);
+  assert.deepEqual(u[2].after, { undo: ["A", "B", "C"], redo: [] });
+  assert.deepEqual(u[4].after, { undo: ["A"], redo: ["C", "B"] });
+  assert.deepEqual(u[5].after, { undo: ["A", "D"], redo: [] });
+  const b = bfsTrace();
+  assert.deepEqual(b.filter((e) => e.kind === "deq").map((e) => e.n), [1, 2, 3, 4]);
+  assert.equal(b.filter((e) => e.kind === "enq" && e.n === 4).length, 1);
+  assert.equal(b.filter((e) => e.kind === "skip").length, 1);
+}
+
+{
+  const T = await import("../src/viz/net/treesTerms.ts");
+  assert.equal(T.height("A"), 3);
+  assert.equal(T.depth("G"), 3);
+  assert.deepEqual(["A", "B", "C", "D", "E", "F", "G"].map(T.degree), [2, 2, 1, 0, 1, 0, 0]);
+  assert.equal(T.treeDegree(), 2);
+}
+
+{
+  const { slotOf } = await import("../src/viz/net/treesBstInsert.ts");
+  assert.deepEqual(slotOf([8], 3), [8, 0]);
+  assert.deepEqual(slotOf([8, 3, 10, 1, 6, 14], 4), [6, 0]);
+}
+
+{
+  const { neighbors } = await import("../src/viz/net/treesDelete.ts");
+  assert.deepEqual(neighbors(3), { pred: 1, succ: 4 });
+}
+
+{
+  const { visits } = await import("../src/viz/net/treesTraversal.ts");
+  assert.deepEqual(visits("pre"), [8, 3, 1, 6, 4, 10, 14]);
+  assert.deepEqual(visits("in"), [1, 3, 4, 6, 8, 10, 14]);
+  assert.deepEqual(visits("post"), [1, 4, 6, 3, 14, 10, 8]);
+}
+
+{
+  const T = await import("../src/viz/net/treesDelete.ts");
+  const { afterRemove, removed } = T;
+  const a = afterRemove(3);
+  assert.deepEqual(a.kids[8], [4, 10]);
+  assert.deepEqual(a.kids[4], [1, 6]);
+  assert.deepEqual(removed(3), [1, 4, 6, 8, 10, 14]);
+  assert.deepEqual(afterRemove(10).kids[8], [3, 14]);
+  assert.equal(afterRemove(4).kids[6][0], null);
+}
+
+{
+  const { order } = await import("../src/viz/ds/traversalFrames.ts");
+  const { KEYS, buildTree } = await import("../src/viz/ds/bstInsertFrames.ts");
+  const { visits } = await import("../src/viz/net/treesTraversal.ts");
+  const { levelRun } = await import("../src/viz/net/treesLevel.ts");
+  for (const k of ["pre", "in", "post"] as const) assert.deepEqual(visits(k), order(k, buildTree(KEYS), 8));
+  assert.deepEqual(levelRun().out, order("level", buildTree(KEYS), 8));
+  assert.deepEqual(levelRun().queues[3], [1, 6, 14]);
+}
+
+{
+  const { heightOf, pathOf, ASC, MID } = await import("../src/viz/net/treesSkew.ts");
+  assert.equal(heightOf(ASC), 6);
+  assert.equal(heightOf(MID), 2);
+  assert.equal(heightOf([]), -1);
+  assert.equal(pathOf(ASC, 7).length, 7);
+  assert.equal(pathOf(MID, 7).length, 3);
 }
