@@ -81,7 +81,7 @@ double area(Shape shape) => switch (shape) {
 };
 ```
 
-`default` 나 `_` 를 붙이면 오류는 사라지지만 그 순간부터 완전성 검사도 함께 꺼집니다. 완전성 검사를 받으려면 하위 타입을 하나씩 모두 적어야 합니다.
+`_` 케이스를 붙이면 오류는 사라지지만 그 순간부터 완전성 검사도 함께 꺼집니다. switch 표현식은 `default` 를 쓸 수 없어 `_` 로 대신하고, switch 문의 `default` 도 효과가 같습니다. 완전성 검사를 받으려면 하위 타입을 하나씩 모두 적어야 합니다.
 
 ![switch 에 _ 를 두면 완전성 검사가 꺼지고 Triangle 과 새 하위 타입 Pentagon 이 _ 로 삼켜지며, 하위 타입을 나열하면 Pentagon 케이스가 없어 컴파일 오류가 난다](@/assets/images/dart-sealed-wildcard.gif)
 
@@ -128,7 +128,7 @@ String combine(Result<int> a, Result<int> b) => switch ((a, b)) {
 
 ![Result 두 값의 네 조합 칸을 (Ok, Ok) 케이스와 (Err, _) || (_, Err) 케이스가 차례로 덮고 || (_, Err) 패턴을 지우면 (Ok, Err) 칸이 비어 컴파일 오류가 난다](@/assets/images/dart-sealed-record.gif)
 
-> `(Ok, Ok)`, `(Err, 아무거나)`, `(아무거나, Err)` 세 케이스로 네 가지 조합이 모두 덮이고, 컴파일러가 이 계산을 대신하므로 조합이 늘어나도 빠진 경우를 손으로 세지 않아도 됩니다.
+> `(Ok, Ok)` 와 `(Err, 아무거나) || (아무거나, Err)` 두 케이스로 네 가지 조합이 모두 덮이고, 컴파일러가 이 계산을 대신하므로 조합이 늘어나도 빠진 경우를 손으로 세지 않아도 됩니다.
 
 switch 문에서도 enum 과 sealed 타입을 검사 대상으로 삼으면 완전해야 하며 같은 규칙을 따릅니다.
 
