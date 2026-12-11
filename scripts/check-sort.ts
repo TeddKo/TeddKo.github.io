@@ -13,7 +13,7 @@ const sorted = Array.from({ length: 16 }, (_, i) => i + 1);
 const cases = [
   ["selection", selectionFrames, 120, 13],
   ["insertion", insertionFrames, 64, 53],
-  ["quick", quickFrames, 59, 31],
+  ["quick", quickFrames, 59, 29],
   ["merge", mergeFrames, 46, 64],
   ["heap", heapFrames, 81, 55],
 ] as const;

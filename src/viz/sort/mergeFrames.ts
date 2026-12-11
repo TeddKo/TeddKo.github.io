@@ -27,7 +27,7 @@ export function mergeFrames(input: number[] = INPUT): SortFrame[] {
 
   const sort = (lo: number, hi: number) => {
     if (lo >= hi) return;
-    const mid = (lo + hi) >> 1;
+    const mid = lo + ((hi - lo + 1) >> 1) - 1;
     sort(lo, mid);
     sort(mid + 1, hi);
     lo0 = lo;

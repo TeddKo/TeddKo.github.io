@@ -1,21 +1,12 @@
 export type Frame = { name: string; n?: number; r?: number | null };
 
 export type StackFrame = {
-  /** 강조할 코드 줄 (CODE 의 인덱스). */
+  /** 강조할 코드 줄 번호. */
   line: number;
   stack: Frame[];
   caption: string;
 };
 
-export const CODE = [
-  "int fact(int n) {",
-  "  if (n <= 1) return 1;",
-  "  return n * fact(n - 1);",
-  "}",
-  "int main() {",
-  "  int r = fact(3);",
-  "}",
-];
 const MAIN_OPEN = 4;
 const CALL = 5;
 const IF = 1;

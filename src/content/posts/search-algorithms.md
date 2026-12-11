@@ -13,11 +13,11 @@ tags:
 
 ## 선형 탐색
 
-처음부터 끝까지 하나씩 확인하는 방법입니다. 정렬이 필요 없다는 점이 장점입니다. 0번 인덱스부터 `arr[i] == target` 인지 보다가 같으면 `i` 를 반환합니다. 끝까지 없으면 `-1` 을 반환합니다.
+처음부터 끝까지 하나씩 확인하는 방법입니다. 정렬이 필요 없다는 점이 장점이고, 끝까지 없으면 `-1` 을 반환합니다.
 
-아래 애니메이션은 `target = 41` 을 찾는 과정입니다. 보라색 테두리는 현재 확인 중인 칸입니다. 찾으면 그 칸이 보라색으로 채워집니다.
+![선형 탐색: 포인터가 0번 칸부터 오른쪽으로 옮겨 가며 41 과 비교해 인덱스 8 에서 찾고, 없는 값 90 은 16칸을 모두 비교해 -1 이 된다](@/assets/images/search-linear.gif)
 
-![선형 탐색 애니메이션: 인덱스 0 부터 한 칸씩 이동하며 값 41 을 찾을 때까지 비교하고 찾으면 해당 칸을 보라색으로 채운다](@/assets/images/search-linear.gif)
+> 값이 없으면 마지막 칸까지 가야 하므로 최악의 비교 횟수는 칸 수 n 에 비례합니다.
 
 ```kotlin
 fun linearSearch(a: IntArray, target: Int): Int {
@@ -36,11 +36,11 @@ fun linearSearch(a: IntArray, target: Int): Int {
 
 ## 이진 탐색
 
-정렬된 배열이라면 가운데 값과 비교해서 탐색 범위를 절반씩 버릴 수 있습니다. `lo = 0`, `hi = n - 1` 로 시작해 `mid = lo + (hi - lo) / 2` 를 구하고 `arr[mid]` 와 `target` 을 비교합니다. `arr[mid] < target` 이면 `lo = mid + 1`, `arr[mid] > target` 이면 `hi = mid - 1`, 같으면 찾은 것입니다. `lo > hi` 가 되면 값이 없다는 뜻입니다.
+정렬된 배열이라면 가운데 값과 비교해서 탐색 범위를 절반씩 버릴 수 있습니다. `mid = lo + (hi - lo) / 2` 를 구해 `arr[mid]` 와 `target` 을 비교하고, `lo > hi` 가 되면 값이 없다는 뜻입니다.
 
-아래 애니메이션은 `target = 52` 입니다. 범위 밖이 된 칸은 흐리게 표시됩니다.
+![이진 탐색: target 52 를 찾으며 lo 와 hi 범위가 좁혀지고 가운데 칸과 비교한 뒤 버려지는 칸이 흐려져 인덱스 10 에서 찾는다](@/assets/images/search-binary.gif)
 
-![이진 탐색 애니메이션: lo 와 hi 포인터가 좁혀지며 mid 값과 52 를 비교하고 범위의 절반이 흐려지다가 값을 찾는다](@/assets/images/search-binary.gif)
+> 후보 칸이 16 → 8 → 3 → 1 로 줄어 4번 비교로 끝났습니다.
 
 ```kotlin
 fun binarySearch(a: IntArray, target: Int): Int {
@@ -68,7 +68,12 @@ fun binarySearch(a: IntArray, target: Int): Int {
 
 ### lower bound 와 upper bound
 
-값이 중복되어 있거나 "처음 나타나는 위치", "삽입 위치"가 필요하다면 경계 탐색을 씁니다. lower bound 는 `target` 이상인 첫 번째 인덱스, upper bound 는 `target` 초과인 첫 번째 인덱스입니다. 둘의 차 `upperBound - lowerBound` 가 곧 `target` 의 개수입니다. 탐색 구간을 `[lo, hi)` 의 반개구간으로 두면 경계 실수가 줄어듭니다.
+값이 중복되어 있거나 "처음 나타나는 위치", "삽입 위치"가 필요하다면 경계 탐색을 씁니다. lower bound 는 `target` 이상인 첫 번째 인덱스, upper bound 는 `target` 초과인 첫 번째 인덱스입니다. 탐색 구간을 `[lo, hi)` 의 반개구간으로 두면 경계 실수가 줄어듭니다.
+
+![lower bound 와 upper bound: 배열 1, 2, 2, 2, 5 에서 2 의 경계를 구하면 인덱스 1 과 4 이고 두 경계 사이 3칸이 개수가 된다](@/assets/images/search-algorithms-bounds.gif)
+
+> lower 는 `<`, upper 는 `<=` 로만 비교 조건이 달라 같은 값 2 의 경계가 인덱스 1 과 4 로 갈립니다.
+> `upperBound - lowerBound = 4 - 1 = 3` 이 `target` 의 개수입니다.
 
 ```kotlin
 fun lowerBound(a: IntArray, target: Int): Int {
@@ -117,11 +122,11 @@ val graph: List<List<Int>> = listOf(
 
 ### BFS
 
-BFS 는 시작 노드에서 가까운 노드부터 한 층씩 방문합니다. 구현에는 큐(FIFO)를 씁니다. 시작 노드를 큐에 넣고 방문 표시를 합니다. 그다음 큐에서 하나 꺼내 방문하고 꺼낸 노드의 방문하지 않은 이웃을 큐에 넣으면서 방문 표시를 합니다. 큐가 빌 때까지 이 과정을 반복합니다.
+BFS 는 시작 노드에서 가까운 노드부터 한 층씩 방문합니다. 구현에는 큐(FIFO)를 씁니다.
 
-그래프 아래의 첫 줄이 큐, 그 아래 줄이 방문 순서입니다. 방문 순서는 `0 → 1 → 2 → 3 → 4 → 5 → 6 → 7` 로, 시작점에서 가까운 순서입니다.
+![BFS: 노드 0 에서 시작해 큐 앞에서 꺼내 방문하고 방문하지 않은 이웃을 큐 뒤에 넣으며 방문 순서 칸이 채워진다](@/assets/images/search-bfs.gif)
 
-![BFS 애니메이션: 노드 0 에서 시작해 큐에서 노드를 꺼내 방문하고 방문하지 않은 이웃을 큐에 넣으며 층별로 퍼져 나간다](@/assets/images/search-bfs.gif)
+> 방문 순서는 `0 → 1 → 2 → 3 → 4 → 5 → 6 → 7` 로 시작점에서 가까운 순서입니다.
 
 ```kotlin
 fun bfs(graph: List<List<Int>>, start: Int): List<Int> {
@@ -148,11 +153,11 @@ fun bfs(graph: List<List<Int>>, start: Int): List<Int> {
 
 ### DFS
 
-DFS 는 한 방향으로 갈 수 있는 끝까지 들어갔다가 막히면 되돌아옵니다. 재귀(콜 스택)나 명시적 스택(LIFO)으로 구현합니다. 현재 노드를 방문 표시하고 처리한 다음, 방문하지 않은 이웃 중 하나로 재귀 호출합니다. 더 갈 곳이 없으면 호출이 끝나면서 이전 노드로 돌아오는데, 이것이 백트래킹입니다.
+DFS 는 한 방향으로 갈 수 있는 끝까지 들어갔다가 막히면 되돌아옵니다. 재귀(콜 스택)나 명시적 스택(LIFO)으로 구현하며, 콜 스택에는 시작점부터 현재 노드까지의 경로가 쌓입니다. 더 갈 곳이 없어 이전 노드로 돌아오는 것을 백트래킹이라고 합니다.
 
-그래프 아래의 첫 줄은 콜 스택(현재 경로)입니다. 방문 순서는 `0 → 1 → 3 → 4 → 7 → 5 → 2 → 6` 으로 BFS 와 확연히 다릅니다.
+![DFS: 노드 0 에서 시작해 1, 3, 4, 7, 5, 2, 6 순으로 콜 스택에 쌓으며 깊이 들어가다 막히면 스택 위부터 빠지며 되돌아온다](@/assets/images/search-dfs.gif)
 
-![DFS 애니메이션: 노드 0 에서 시작해 1, 3, 4, 7, 5, 2, 6 순으로 깊이 들어가며 콜 스택에 쌓이고 막히면 되돌아온다](@/assets/images/search-dfs.gif)
+> 방문 순서는 `0 → 1 → 3 → 4 → 7 → 5 → 2 → 6` 으로 BFS 와 확연히 다르고, 콜 스택은 최대 8칸까지 쌓입니다.
 
 ```kotlin
 fun dfs(graph: List<List<Int>>, start: Int): List<Int> {
